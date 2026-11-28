@@ -172,5 +172,12 @@ window.lmPlantLibrary = {
   list() { return this.call('GET'); },
   save(entry) { return this.call('POST', '', entry); },
   share(id, shared) { return this.call('PATCH', `/${encodeURIComponent(id)}`, { shared }); },
+  /** Eintrag ändern: { folderId?, title?, shared? } */
+  update(id, patch) { return this.call('PATCH', `/${encodeURIComponent(id)}`, patch); },
   remove(id) { return this.call('DELETE', `/${encodeURIComponent(id)}`); },
+  // Ordner (je Lehrkraft, verschachtelt; parentId '' = oben)
+  folders() { return this.call('GET', '/folders'); },
+  createFolder(name, parentId = '') { return this.call('POST', '/folders', { name, parentId }); },
+  updateFolder(id, patch) { return this.call('PATCH', `/folders/${encodeURIComponent(id)}`, patch); },
+  removeFolder(id) { return this.call('DELETE', `/folders/${encodeURIComponent(id)}`); },
 };

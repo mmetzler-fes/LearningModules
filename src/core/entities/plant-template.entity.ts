@@ -21,6 +21,10 @@ export class PlantTemplate extends BaseEntity {
   @Column('simple-json')
   data: Record<string, any>;
 
+  /** Ordner der Lehrkraft (plant_folder.id), '' = oben. */
+  @Column({ default: '' })
+  folderId: string;
+
   /** Für alle Lehrkräfte dieses Servers sichtbar (zum Einsetzen, nicht zum Ändern). */
   @Column({ default: false })
   shared: boolean;

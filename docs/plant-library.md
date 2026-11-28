@@ -10,7 +10,10 @@ Arbeitsblättern wieder einsetzen.
   ✎ umbenennen, „📁 …“ verschieben (auch Ordner), ✕ löschen (Inhalt rückt eine Ebene nach oben). Mit der Maus
   lassen sich Anlagen und Ordner auf einen Ordner ziehen. Aufgeklappte Ordner merkt sich der Browser. 🔎 sucht
   in Name, Beschreibung und Ordnerpfad.
-- **PLC-Lab**: „📂 PLC-Lab-Dateien…“ übernimmt viele .plclab-Dateien auf einmal in den Ordner „PLC-Lab“
+- **Eigener Menüpunkt** „🏭 SPS-Anlagen“ (Seitenleiste der Lehrkraft, js/views/plant-library-view.js): dieselbe Ansicht
+  wie im Labor (lm-editor/src/labs/plant-library-ui.js), ohne „Einsetzen“, mit 👁 Vorschau (Anlage + Symbole) –
+  zum Ordnen, ohne ein Arbeitsblatt zu öffnen.
+- **PLC-Lab**: „📂“ am Ordner übernimmt viele .plclab-Dateien auf einmal in diesen Ordner („📂 PLC-Lab-Dateien…“ oben: ganz oben)
   (Bilder daneben und TIA-Variablentabelle .xml mit auswählen; Hinweise des Imports stehen in der Beschreibung,
   gleichnamige werden ersetzt), wahlweise gleich geteilt. Umsetzung: lm-editor/src/import/plclab.js.
 - **Geteilt**: Schalter „👥 geteilt“ – für alle Lehrkräfte dieses Servers sichtbar (zum Einsetzen, nicht zum Ändern).

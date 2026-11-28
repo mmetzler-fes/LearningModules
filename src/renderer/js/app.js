@@ -13,6 +13,7 @@ import { ResultsView } from './views/results.js';
 import { AdminView } from './views/admin.js';
 import { LinksView } from './views/links.js';
 import { TagsView } from './views/tags.js';
+import { PlantLibraryView } from './views/plant-library-view.js';
 import { ShopView } from './views/shop.js';
 import { SchoolsAdminView, MySchoolView } from './views/schools.js';
 import { SchoolClassesView } from './views/school-classes.js';
@@ -112,6 +113,7 @@ class App {
     this.adminView    = new AdminView(this);
     this.linksView    = new LinksView(this);
     this.tagsView     = new TagsView(this);
+    this.plantLibraryView = new PlantLibraryView(this);
     this.shopView     = new ShopView(this);
     this.schoolsView  = new SchoolsAdminView(this);
     this.mySchoolView = new MySchoolView(this);
@@ -482,6 +484,7 @@ class App {
       case 'teacher-ai-prompt': this.aiPromptView.refresh(); break;
       case 'teacher-help':      this.helpView.refresh(); break;
       case 'teacher-tags':      this.tagsView.refresh(); break;
+      case 'teacher-plants':    this.plantLibraryView.refresh(); break;
       case 'teacher-shop':      this.shopView.refresh(); break;
       case 'admin-settings':    this.adminView.refreshSettings(); break;
       case 'admin-users':       this.adminView.refreshUsers(); break;

@@ -275,6 +275,9 @@
         <button class="nav-btn" data-view="teacher-ai-prompt">
           <span class="nav-icon">🤖</span> KI-Prompt
         </button>
+        <button class="nav-btn" data-view="teacher-plants" title="Bibliothek der Anlagen des SPS-Labors: Ordner, PLC-Lab-Dateien übernehmen">
+          <span class="nav-icon">🏭</span> SPS-Anlagen
+        </button>
         <button class="nav-btn" data-view="teacher-tags">
           <span class="nav-icon">🏷</span> Tags
         </button>
@@ -909,6 +912,17 @@
       </section>
 
       <!-- Teacher: Tags -->
+      <section class="view" id="view-teacher-plants">
+        <div class="view-header">
+          <h2>🏭 SPS-Anlagen</h2>
+          <p class="subtitle">Bibliothek der Anlagen für das SPS-Labor: Ordner anlegen (+📁), umbenennen (✎), verschieben
+            (ziehen oder „📁 …“), PLC-Lab-Dateien direkt in einen Ordner übernehmen (📂 am Ordner – Bilder und TIA-.xml
+            mit auswählen). Im Arbeitsblatt setzt du eine Anlage im Labor über „📚 Anlage aus der Bibliothek“ ein.</p>
+        </div>
+        <div id="plantLibraryStatus" class="lab-hint" style="min-height:1.4em;margin-bottom:6px;"></div>
+        <div id="plantLibraryHost"></div>
+      </section>
+
       <section class="view" id="view-teacher-tags">
         <div class="view-header">
           <h2>🏷 Tags</h2>

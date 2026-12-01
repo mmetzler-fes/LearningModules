@@ -290,7 +290,7 @@ class RenderTest(unittest.TestCase):
             content = zipfile.ZipFile(root / "out" / "blatt.odt").read("content.xml").decode()
             self.assertIn("Umwandeln (6 P)", content)
             self.assertIn("Teil (1,5 P)", content)
-            self.assertNotIn("9 P", content)
+            self.assertIn("Zahlen (9 P)", content)  # Abschnitt mit Punkten (Klassenarbeit)
 
     def test_beschriftung_aus_dem_stift_editor(self):
         """`ink` an einem Baustein: Rahmen mit dem SVG an einem winzigen Absatz davor,

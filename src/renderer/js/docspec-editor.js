@@ -10,7 +10,7 @@
  * deshalb an window.DocSpecEditor.
  */
 import { load as yamlLoad, dump as yamlDump } from './vendor/js-yaml.js';
-import { validateDocSpec, renderDocSpecHtml, docRefSlugs, KARO_MAX_WIDTH_CM, parseSlashCommand, parseUnicodeEscape, headingNumber, latexToMathml, starmathToLatex, inlineHtml, INLINE_MATH_SOURCE, CODE_SIZES, CODE_SIZE_PT } from '../lm-editor/src/doc/docspec.js';
+import { validateDocSpec, renderDocSpecHtml, docRefSlugs, KARO_MAX_WIDTH_CM, parseSlashCommand, parseUnicodeEscape, headingNumber, docPointsTotal, latexToMathml, starmathToLatex, inlineHtml, INLINE_MATH_SOURCE, CODE_SIZES, CODE_SIZE_PT } from '../lm-editor/src/doc/docspec.js';
 import { downloadBlob } from './api.js';
 import { escapeHtml, escapeAttr } from './utils.js';
 import { htmlToDocSpec, specToEditorHtml, widgetHtml } from '../lm-editor/src/doc/docspec-html.js';
@@ -303,6 +303,8 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     errorsEl.innerHTML = errors.map((e) => `<p class="ds-error">⚠️ ${escapeHtml(e)}</p>`).join('')
       + (missing.length ? `<p class="ds-error">⚠️ Verweis auf fehlende Blätter: ${escapeHtml(missing.join(', '))}</p>` : '');
     renderPreview();
+    // Punkte geändert? Dann die Kopfzeile neu (sonst nichts). Später: showTemplateHead steht weiter unten.
+    queueMicrotask(() => { void showTemplateHead(); });
   };
 
   // Vorschau auf einem A4-Blatt wie im Stift-Editor, mit den Seitenumbrüchen
@@ -784,7 +786,10 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     const el = pm?.el;
     if (!el) return;
     const on = templateHeadDefault() && !!ctx?.header;
-    const key = on ? JSON.stringify([ctx.header, ctx.page || null, templateSelect?.value ?? '', moduleId || '', el.classList.contains('lm-landscape')]) : '';
+    // {{PUNKTE}}: Summe der Aufgabenpunkte – der Streifen wird aus einem leeren Blatt gezeichnet, also mitschicken.
+    const total = docPointsTotal(spec || {});
+    const points = total > 0 ? String(total).replace('.', ',') : '';
+    const key = on ? JSON.stringify([ctx.header, ctx.page || null, templateSelect?.value ?? '', moduleId || '', el.classList.contains('lm-landscape'), points]) : '';
     if (key === headKey) return;
     headKey = key;
     const run = ++headRun;
@@ -793,7 +798,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       const res = await fetch('/api/worksheets/render', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}) },
-        body: JSON.stringify({ spec: { ...(spec || {}), content: [] }, title: titleInput?.value.trim() || 'Dokument', output: 'pdf',
+        body: JSON.stringify({ spec: { ...(spec || {}), content: [], meta: { ...(spec?.meta || {}), PUNKTE: points } }, title: titleInput?.value.trim() || 'Dokument', output: 'pdf',
           kind: document.querySelector('select[name="content_kind"]')?.value,
           templateId: templateSelect ? templateSelect.value : undefined, ...(moduleId ? { moduleId } : {}) }),
       });

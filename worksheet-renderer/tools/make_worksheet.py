@@ -43,7 +43,7 @@ import yaml
 from odf import teletype
 from mathml_starmath import NoStarMath, mathml_to_starmath
 from odf.element import Element
-from odf.namespaces import FONS, STYLENS
+from odf.namespaces import FONS, STYLENS, TEXTNS
 from odf.dc import Title
 from odf.opendocument import load
 from odf.style import (
@@ -2812,6 +2812,17 @@ def read_code(block: dict[str, Any], search: list[Path]) -> str:
 # Zusammenbau
 # --------------------------------------------------------------------------
 
+def anchor_master_page(doc, anchor) -> str | None:
+    """Seitenvorlage, die der Absatz über sein Absatzformat setzt (automatisch oder benannt)."""
+    name = anchor.getAttrNS(TEXTNS, "style-name")
+    for pool in (doc.automaticstyles, doc.styles):
+        for st in pool.getElementsByType(Style):
+            if st.getAttrNS(STYLENS, "name") == name:
+                master = st.getAttrNS(STYLENS, "master-page-name")
+                return master or None
+    return None
+
+
 def insert_content(doc, spec: dict[str, Any], styles: dict[str, str], mode: str,
                    search: list[Path]) -> None:
     """Ersetzt den {{INHALT}}-Absatz durch die gerenderten Blöcke."""
@@ -2866,6 +2877,15 @@ def insert_content(doc, spec: dict[str, Any], styles: dict[str, str], mode: str,
         return
 
     parent = anchor.parentNode
+    # Setzt der Platzhalter-Absatz eine Seitenvorlage (z. B. „MP0“ mit Kopfzeile), ginge sie mit
+    # ihm verloren – das Blatt liefe dann ohne Kopfzeile. Ein unscheinbarer Absatz übernimmt sie.
+    master = anchor_master_page(doc, anchor)
+    if master:
+        start = Style(name="AB_SeitenStart", family="paragraph", parentstylename="Standard", masterpagename=master)
+        start.addElement(ParagraphProperties(margintop="0cm", marginbottom="0cm", lineheight="0.05cm"))
+        start.addElement(TextProperties(fontsize="1pt"))
+        doc.automaticstyles.addElement(start)
+        elements.insert(0, P(stylename=start))
     for el in elements:
         parent.insertBefore(el, anchor)
     parent.removeChild(anchor)

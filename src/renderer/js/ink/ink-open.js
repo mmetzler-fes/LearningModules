@@ -327,7 +327,11 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
     // Die neue Beschriftung gleich in der Ansicht zeigen.
     if (sourceEl) void showSavedInk(sourceEl, { mode, up, moduleId: mod.id, landscape: paper.landscape });
   };
-  return openInkEditor({ title: title || solutionTitle || mod.title || 'Arbeitsblatt', key: `${mode}:${mod.id}`, loadPdf, solutions: isDoc && (mode === 'teacher' || JSON.stringify(content.spec || {}).includes('"type":"solution"')), laser: mode === 'teacher', paper, store, onClose, actions: [...runActions(), ...teacherActions()], side, noExport,
+  // Im Modul-Editor „Lösung“ gewählt (Umschalter sichtbar)? Dann öffnet auch der Stift-Editor mit der Lösung.
+  const solBox = document.getElementById('moduleShowSolutions');
+  const solToggle = document.getElementById('moduleSolutionsToggle');
+  const startVariant = mode === 'teacher' && solBox?.checked && solToggle && solToggle.offsetParent !== null ? 'loesung' : 'blatt';
+  return openInkEditor({ title: title || solutionTitle || mod.title || 'Arbeitsblatt', key: `${mode}:${mod.id}`, loadPdf, variant: startVariant, solutions: isDoc && (mode === 'teacher' || JSON.stringify(content.spec || {}).includes('"type":"solution"')), laser: mode === 'teacher', paper, store, onClose, actions: [...runActions(), ...teacherActions()], side, noExport,
     // Quizze auf PC, Tablet und Handy als ganze Seite (⤢) – Dokumente wie bisher (Handy: ganze Breite).
     fit: isDoc ? null : 'page' });
 

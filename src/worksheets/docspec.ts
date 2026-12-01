@@ -13,6 +13,7 @@ export interface DocSpecEngine {
   latexToMathml(src: string, display?: boolean): string;
   formulaMathml(block: unknown): string;
   withFormulaMathml<T>(value: T): T;
+  docPointsTotal(spec: unknown): number;
   useTemml(temml: unknown): void;
   hasLatexEngine(): boolean;
   useLabEngine(engine: unknown): void;

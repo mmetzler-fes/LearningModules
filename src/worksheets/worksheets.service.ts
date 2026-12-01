@@ -633,6 +633,11 @@ export class WorksheetsService {
     const meta = { ...(ctx?.course.meta || {}), ...(rest.meta || {}) };
     // Eine eigene Kopfzeile in meta.TITEL (z. B. Klassenarbeit) hat Vorrang.
     if (!meta.TITEL) meta.TITEL = WorksheetsService.header(ctx, title);
+    // {{PUNKTE}} in der Vorlage (Klassenarbeit): Summe der Aufgabenpunkte, solange nicht eigens gesetzt.
+    if (meta.PUNKTE === undefined || meta.PUNKTE === '') {
+      const total = docSpec().docPointsTotal(resolved);
+      meta.PUNKTE = total > 0 ? String(total).replace('.', ',') : ''; // ohne Punkte: leer statt „{{PUNKTE}}“
+    }
     return {
       job: {
         // templateHead: false – ohne Kopfzeile der Vorlage (Druckdialog); sonst wie die Vorlage.

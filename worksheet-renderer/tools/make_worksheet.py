@@ -371,6 +371,39 @@ def replace_in_element(el: Element, values: dict[str, str]) -> None:
         if ersetzt != node.data:
             node.data = ersetzt
 
+    # Über mehrere Knoten verteilt ({{ | TITEL | }} in eigenen Spans): über die Knoten hinweg
+    # ersetzen – der Wert kommt in den ersten Knoten, die übrigen Teile werden geleert.
+    # Felder (Seitennummer, Seitenzahl) und Formatierung bleiben so erhalten.
+    nodes = list(text_nodes(el))
+    joined = "".join(n.data for n in nodes)
+    starts = []
+    pos = 0
+    for n in nodes:
+        starts.append(pos)
+        pos += len(n.data)
+
+    def locate(at: int, end: bool) -> tuple[int, int]:
+        """Knoten und Stelle zu `at`: Anfang im Knoten, der dort beginnt; Ende im Knoten, der dort endet."""
+        for i, n in enumerate(nodes):
+            lo, hi = starts[i], starts[i] + len(n.data)
+            if (lo < at <= hi) if end else (lo <= at < hi):
+                return i, at - lo
+        return len(nodes) - 1, len(nodes[-1].data)
+
+    for match in reversed(list(PLACEHOLDER_RE.finditer(joined))):
+        value = sub(match)
+        if value == match.group(0):
+            continue
+        i, a = locate(match.start(), False)
+        j, b = locate(match.end(), True)
+        if i == j:
+            nodes[i].data = nodes[i].data[:a] + value + nodes[i].data[b:]
+            continue
+        nodes[i].data = nodes[i].data[:a] + value
+        for k in range(i + 1, j):
+            nodes[k].data = ""
+        nodes[j].data = nodes[j].data[b:]
+
     text = teletype.extractText(el)
     new_text = PLACEHOLDER_RE.sub(sub, text)
     if new_text == text:

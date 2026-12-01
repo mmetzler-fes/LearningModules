@@ -449,6 +449,23 @@ class RenderTest(unittest.TestCase):
             self.assertIn('fo:padding="0.3cm"', content)
 
 
+
+class PlatzhalterTest(unittest.TestCase):
+    def test_verteilter_platzhalter_laesst_seitenfelder_stehen(self):
+        """{{TITEL}} über mehrere Spans verteilt, daneben Seitennummer/-zahl: Felder bleiben Felder."""
+        from odf.text import P, Span, PageNumber, PageCount
+        p = P()
+        for part in ("{{", "TITEL", "}} ("):
+            p.addElement(Span(text=part))
+        p.addElement(PageNumber(selectpage="current", text="1"))
+        p.addText("/")
+        p.addElement(PageCount(text="1"))
+        p.addText(")")
+        mw.replace_in_element(p, {"TITEL": "SPS KA"})
+        self.assertEqual(mw.teletype.extractText(p), "SPS KA (1/1)")
+        self.assertEqual(len(p.getElementsByType(PageNumber)), 1)
+        self.assertEqual(len(p.getElementsByType(PageCount)), 1)
+
 class FormelTest(unittest.TestCase):
     MATHML = ('<math xmlns="http://www.w3.org/1998/Math/MathML" display="block" class="tml-display" '
               'style="display:block math;"><semantics><mrow><mi>I</mi><mo>=</mo><mfrac><mi>U</mi>'

@@ -44,11 +44,13 @@ function showContextMenu(x, y, items) {
     menu.remove();
     document.removeEventListener('pointerdown', onOutside, true);
     document.removeEventListener('keydown', onKey, true);
-    window.removeEventListener('scroll', close, true);
+    window.removeEventListener('scroll', onMenuScroll, true);
     window.removeEventListener('blur', close);
   };
   const onOutside = (e) => { if (!menu.contains(e.target)) close(); };
   const onKey = (e) => { if (e.key === 'Escape') close(); };
+  // Scrollen im Menü selbst (langes Menü) schließt es nicht.
+  function onMenuScroll(e) { if (!menu.contains(e.target)) close(); }
   menu._close = close;
   items.forEach(({ label, onClick, danger }) => {
     const btn = document.createElement('button');
@@ -64,7 +66,7 @@ function showContextMenu(x, y, items) {
   menu.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('keydown', onKey, true);
-  window.addEventListener('scroll', close, true);
+  window.addEventListener('scroll', onMenuScroll, true);
   window.addEventListener('blur', close);
 }
 

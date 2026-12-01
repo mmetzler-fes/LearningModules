@@ -1424,6 +1424,10 @@ body {
   position: fixed;
   z-index: 10000;
   min-width: 160px;
+  /* Lange Menüs (z. B. Einfügen) scrollen, statt unten abgeschnitten zu werden. */
+  max-height: calc(100vh - 8px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 4px;
   background: var(--bg-primary);
   border: 1px solid var(--border);

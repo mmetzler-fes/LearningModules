@@ -2588,7 +2588,7 @@ def render_block_content(block: Any, styles: dict[str, str], ctx: dict[str, Any]
         add_rich_text(heading, str(block["title"] if "title" in block else block["text"]))
         # Punkte der Aufgabe (Klassenarbeit): „(6 P)“ hinter dem Titel.
         points = block.get("points")
-        if kind != "section" and isinstance(points, (int, float)) and not isinstance(points, bool) and points > 0:
+        if isinstance(points, (int, float)) and not isinstance(points, bool) and points > 0:
             heading.addText(f" ({points:g} P)".replace(".", ","))
         out.append(heading)
         if block.get("text") and "title" in block:

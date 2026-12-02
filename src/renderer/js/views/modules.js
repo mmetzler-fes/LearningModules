@@ -1,3 +1,4 @@
+import { lmHost } from '../lm-host.js';
 import { moveDocumentControls } from '../document-bar.js';
 import { escapeHtml, escapeAttr, generateId } from '../utils.js';
 import { localDrafts } from '../local-drafts.js';
@@ -270,6 +271,33 @@ export class ModulesView {
     this._resumeTab = true;
     try { await this.openFrom(tab.from || 'teacher-notebooks', tab.topicId, { id: tab.moduleId }, 'edit'); }
     finally { this._resumeTab = false; }
+  }
+
+  /**
+   * ✏️ an einem Quiz im Dokument (Modul-Editor): das Quiz im Modul-Editor öffnen – auch aus einem
+   * anderen Lernthema. Das Dokument bleibt als Entwurf in seinem Tab; nach Speichern oder Abbrechen
+   * des Quiz geht es dorthin zurück.
+   */
+  async editEmbeddedQuiz(quizId, topicId) {
+    const { state } = this.app;
+    const docId = state.editingModuleId;
+    if (!quizId || !topicId) return;
+    const back = docId ? { quizId, tab: { moduleId: docId, topicId: state.currentTopicId, from: this.backView() } } : null;
+    await this.leaveEditor(); // Dokument als Entwurf sichern (ohne Rückfrage)
+    this._returnToDoc = back;
+    try { await this.openFrom(back?.tab.from || 'teacher-notebooks', topicId, { id: quizId }, 'edit'); }
+    catch (err) { this._returnToDoc = null; this.app.showToast(err.message || 'Das Quiz lässt sich nicht öffnen.', 'error'); }
+  }
+
+  /** Nach Speichern/Abbrechen: zurück ins Dokument, aus dem das Quiz geöffnet wurde – sonst nach `view`. */
+  async _afterEditor(view, closedId) {
+    const back = this._returnToDoc;
+    this._returnToDoc = null;
+    lmHost.forgetEmbedded();
+    if (back && back.quizId === closedId) {
+      try { await this.resumeTab(back.tab); return; } catch (_) { /* Dokument weg: wie sonst */ }
+    }
+    this.app.navigateToView(view);
   }
 
   async openFrom(view, topicId, mod, action = 'edit', preset = null) {
@@ -663,7 +691,7 @@ export class ModulesView {
     this._resetModuleForm();
     if (id) workspace.drop(`m|${id}`);
     before?.();
-    this.app.navigateToView(view);
+    if (before) { this._returnToDoc = null; this.app.navigateToView(view); } else await this._afterEditor(view, id);
   }
 
   /**
@@ -1162,9 +1190,10 @@ export class ModulesView {
       state.currentTopicModules = await api.getTopicModules(state.currentTopicId);
       await this._discardDraft();
       this._newModuleId = null;
-      if (state.editingModuleId) workspace.drop(`m|${state.editingModuleId}`);
+      const savedId = state.editingModuleId;
+      if (savedId) workspace.drop(`m|${savedId}`);
       this._resetModuleForm();
-      this.app.navigateToView(this.backView());
+      await this._afterEditor(this.backView(), savedId);
     } else {
       this.app.showToast(t('module.save.error'), 'error');
     }

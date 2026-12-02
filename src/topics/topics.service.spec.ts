@@ -38,6 +38,7 @@ describe('TopicsService.findEmbeddable', () => {
   svc.moduleRepo = { findOne: async ({ where }: any) => mods.find((m) => m.id === where.id) || null };
   svc.userNames = async () => new Map();
   svc.withCreator = (m: any) => ({ ...m });
+  svc.accessLevel = () => 'owner';
   svc.findOneFor = async (id: string, user: any) => {
     if (user.userId !== 'owner') throw new Error('Keine Berechtigung für dieses Thema.');
     return { id, title: 'Englisch', modules: mods.filter((m) => m.topicId === id) };
@@ -45,7 +46,7 @@ describe('TopicsService.findEmbeddable', () => {
 
   it('liefert das Quiz mit Untermodulen und Herkunft – nur mit Leserecht', async () => {
     const res = await svc.findEmbeddable('q1', { userId: 'owner' });
-    expect(res).toMatchObject({ id: 'q1', embeddedFrom: 'Englisch' });
+    expect(res).toMatchObject({ id: 'q1', embeddedFrom: 'Englisch', canEdit: true });
     expect(res.subModules.map((k: any) => k.id)).toEqual(['k1']);
     await expect(svc.findEmbeddable('q1', { userId: 'fremd' })).rejects.toThrow('Keine Berechtigung');
   });

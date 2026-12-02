@@ -76,6 +76,12 @@ export function useTopicModules(fn) {
   topicModules = fn;
 }
 
+/** Quiz-Baustein im Editor: (box, block) → läuft dort, mit ✏️ in den Quiz-Editor (app.js). */
+let quizView = null;
+export function useQuizView(fn) {
+  quizView = fn;
+}
+
 /** Hat das Konto den Stift-Editor (Freischaltung 'inkEditor')? Dann ✍️ über der Vorschau (app.js). */
 let inkAllowed = () => false;
 export function useInkAllowed(fn) {
@@ -2175,6 +2181,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         status: (text) => { status.textContent = text; },
         tableProps: (td) => tableTools.openProps(td),
         imageFromFile,
+        quizView,
       });
       update();
       void showTemplateHead();

@@ -329,6 +329,7 @@ export class TopicsService {
     return {
       ...this.withCreator(mod, user, names),
       embeddedFrom: topic.title || '',
+      canEdit: TopicsService.RANK[this.accessLevel(topic, user)] >= TopicsService.RANK.write,
       ...(kids.length ? { subModules: kids.map((k) => this.withCreator(k, user, names)) } : {}),
     };
   }

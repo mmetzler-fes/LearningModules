@@ -45,7 +45,7 @@ import { initFolding } from './fold.js';
 import { contentFromPairs, pairsFromContent } from './dnd-pairs.js';
 import { contentFromTable, tableFromContent } from './dnd-table.js';
 // Editor des Modultyps „Dokument“ – hängt sich an window.DocSpecEditor.
-import { useModuleSource, useTopicModules, useTopicSource, useDocumentId, useInkAllowed, useTiptapAllowed } from './docspec-editor.js';
+import { useModuleSource, useTopicModules, useQuizView, useTopicSource, useDocumentId, useInkAllowed, useTiptapAllowed } from './docspec-editor.js';
 
 // ==================== APP COORDINATOR ====================
 
@@ -73,6 +73,32 @@ class App {
     useTopicSource(() => this.state.currentTopicId);
     useDocumentId(() => this.state.editingModuleId || this.modulesView?._newModuleId || null);
     useTopicModules(() => this.state.currentTopicModules || []);
+    // Quiz-Baustein im Modul-Editor: läuft im Blatt; ✏️ öffnet das Quiz im Modul-Editor (auch aus anderem Lernthema).
+    useQuizView((box, block) => this.renderer.fillQuizBox(box, {
+      embedModule: (id) => {
+        const m = (this.state.currentTopicModules || []).find((x) => x.id === id && !x.parentId);
+        return m ? { ...m, topicId: m.topicId || this.state.currentTopicId, canEdit: true } : null;
+      },
+      embedMissingText: 'Dieses Quiz gibt es nicht (mehr), oder es liegt in einem Lernthema, das du nicht lesen darfst.',
+      onQuizMounted: (quizBox, emb) => {
+        const title = quizBox.querySelector('.ds-quiz-title');
+        if (!title || !emb.canEdit || title.querySelector('.ds-quiz-tools')) return;
+        const tools = document.createElement('span');
+        tools.className = 'ds-quiz-tools';
+        tools.contentEditable = 'false';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'btn btn-secondary btn-sm';
+        btn.textContent = '✏️ Quiz bearbeiten';
+        btn.title = `„${emb.title || 'Quiz'}“ im Modul-Editor öffnen${emb.embeddedFrom ? ` (Lernthema „${emb.embeddedFrom}“)` : ''} – das Dokument bleibt als Entwurf offen, danach geht es hierher zurück`;
+        btn.addEventListener('mousedown', (e) => e.preventDefault());
+        btn.addEventListener('click', (e) => { e.stopPropagation(); void this.modulesView.editEmbeddedQuiz(emb.id, emb.topicId); });
+        tools.appendChild(btn);
+        // Ohne eigenen Titel im Baustein: der Name des Quiz statt nur „Quiz“.
+        if (emb.title && title.textContent.trim() === '🧩 Quiz') title.textContent = `🧩 ${emb.title}`;
+        title.appendChild(tools);
+      },
+    }));
     useInkAllowed(() => {
       const user = this.state.currentUser;
       return !!user && user.role !== 'student' && (user.features || []).includes('inkEditor');

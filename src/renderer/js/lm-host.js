@@ -28,6 +28,8 @@ export const lmHost = {
     }
     return embedCache.get(id);
   },
+  /** Nach dem Bearbeiten eines Quiz: neu vom Server holen. */
+  forgetEmbedded() { embedCache.clear(); },
 
   /** Ausführbares Python im Dokument (Code-Block mit run): ▶, Ausgabe, input() – python/python-run.js. */
   pythonBlocks(args) {

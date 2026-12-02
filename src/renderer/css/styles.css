@@ -4068,6 +4068,10 @@ body.html-app-large .quiz-actions { margin-top: 8px; padding-top: 8px; flex-shri
 .docspec .ds-quiz { border: 2px dashed var(--accent, var(--primary)); border-radius: var(--radius-md, 6px); padding: 10px 14px; margin: 0.8em 0; }
 .docspec .ds-quiz-live { border-style: solid; }
 .docspec .ds-quiz-title { margin: 0 0 0.3em; font-weight: 600; }
+.docspec .ds-quiz-tools { margin-left: 0.6em; font-weight: normal; }
+.docspec .ds-quiz-tools .btn { padding: 1px 8px; font-size: 0.8rem; }
+/* Im Modul-Editor läuft das Quiz im Baustein: dort normaler Text-Cursor und Auswahl. */
+.ds-pm-surface .ds-quiz-slot { cursor: auto; user-select: text; }
 .docspec .ds-quiz-hint { margin: 0; color: var(--text-secondary); font-size: 0.9em; }
 .docspec .ds-quiz-slot { margin-top: 0.5em; }
 .docspec .ds-quiz { position: relative; }

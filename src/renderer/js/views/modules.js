@@ -1,6 +1,7 @@
 import { moveDocumentControls } from '../document-bar.js';
 import { escapeHtml, escapeAttr, generateId } from '../utils.js';
 import { localDrafts } from '../local-drafts.js';
+import { workspace } from '../workspace.js';
 import { nestEmbedded, quizIdsOf } from '../../lm-editor/src/doc/doc-quiz.js';
 import { quizUsage, usageText, isDocLike, topicIcon } from '../quiz-usage.js';
 import { ModuleDescriptionEditor } from '../desc-editor.js';
@@ -260,13 +261,24 @@ export class ModulesView {
 
   /** Modul aus einer anderen Ansicht heraus bearbeiten, neu anlegen (mod = null) oder ansehen. */
   /** `preset` (nur bei neuem Modul): { type, title } vorbelegen – z. B. „📄 Neues Dokument“ im Notizbuch. */
+  /** Tab des Modul-Editors wieder öffnen: Entwurf ohne Rückfrage fortsetzen. */
+  async resumeTab(tab) {
+    const id = this.app.state.editingModuleId;
+    if (id === tab.moduleId && document.getElementById('view-create-module')?.classList.contains('active')) return; // ist schon offen
+    const all = await this.app.api.getTopicModules(tab.topicId).catch(() => null);
+    if (!Array.isArray(all) || !all.some((m) => m.id === tab.moduleId)) throw new Error('Das Modul gibt es nicht mehr.');
+    this._resumeTab = true;
+    try { await this.openFrom(tab.from || 'teacher-notebooks', tab.topicId, { id: tab.moduleId }, 'edit'); }
+    finally { this._resumeTab = false; }
+  }
+
   async openFrom(view, topicId, mod, action = 'edit', preset = null) {
     this.app.state.returnView = view;
     this.app.state.currentTopicId = topicId;
     this.app.state.currentTopicModules = await this.app.api.getTopicModules(topicId);
     const full = mod ? this.app.state.currentTopicModules.find((m) => m.id === mod.id) || mod : null;
     if (action === 'preview' && full) this._openPlayer(full);
-    else if (full) this._openEditor(full);
+    else if (full) await this._openEditor(full);
     else await this.openNew(preset);
   }
 
@@ -647,7 +659,9 @@ export class ModulesView {
       if (!ok) return;
     }
     await this._discardDraft();
+    const id = this.app.state.editingModuleId;
     this._resetModuleForm();
+    if (id) workspace.drop(`m|${id}`);
     before?.();
     this.app.navigateToView(view);
   }
@@ -735,6 +749,9 @@ export class ModulesView {
     if (tagsFold) tagsFold.open = false;
 
     this.app.navigateToView('create-module');
+    // Eigener Tab für das Modul im Modul-Editor (🏠 führt zurück, der Tab wieder hinein).
+    workspace.mark({ id: `m|${mod.id}`, kind: 'module', moduleId: mod.id, topicId: this.app.state.currentTopicId,
+      from: this.app.state.returnView || 'teacher-notebooks', title: mod.title || 'Modul', icon: '✏️' });
     void this._renderContext(mod);
     this.app.state.contentEditor.render(mod.type, mod.content || {});
     this._foldDescription();
@@ -886,7 +903,8 @@ export class ModulesView {
       const fromBrowser = !!local && (!existing || local.updatedAt > new Date(existing.updatedAt).getTime() + 5000);
       const found = fromBrowser ? { data: local.data, updatedAt: local.updatedAt, title: local.title } : existing;
       if (found && JSON.stringify(found.data) !== baseline) {
-        const restore = await this.app.appConfirm(
+        // Zurück über den Tab (oder nach dem Neuladen): einfach weitermachen, ohne Rückfrage.
+        const restore = this._resumeTab ? true : await this.app.appConfirm(
           `Für „${title || found.title || 'dieses Modul'}“ gibt es einen nicht gespeicherten Entwurf vom ${new Date(found.updatedAt).toLocaleString('de-DE')}`
           + (fromBrowser ? ' – in diesem Browser gesichert.' : ' – vielleicht von einem anderen Gerät.')
           + '\n\nWiederherstellen? Mit „Abbrechen“ wird er verworfen.',
@@ -1144,6 +1162,7 @@ export class ModulesView {
       state.currentTopicModules = await api.getTopicModules(state.currentTopicId);
       await this._discardDraft();
       this._newModuleId = null;
+      if (state.editingModuleId) workspace.drop(`m|${state.editingModuleId}`);
       this._resetModuleForm();
       this.app.navigateToView(this.backView());
     } else {

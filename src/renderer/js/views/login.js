@@ -850,8 +850,18 @@ export class LoginView {
     workspace.start({
       key: `t:${user.id || user.email || 'lehrkraft'}`,
       hideEmpty: true,
-      onHome: () => {},
+      // 🏠 aus dem Modul-Editor: zurück, woher er geöffnet wurde (der Entwurf wird dabei gesichert, der Tab bleibt).
+      onHome: () => {
+        if (document.getElementById('view-create-module')?.classList.contains('active')) this.app.navigateToView(this.app.modulesView.backView());
+      },
       onOpen: async (tab) => {
+        if (tab.kind === 'module') {
+          try { await this.app.modulesView.resumeTab(tab); } catch (err) {
+            this.app.showToast(`${tab.title}: ${err.message}`, 'error');
+            workspace.close(tab.id);
+          }
+          return;
+        }
         try {
           let all = await api.getTopicModules(tab.topicId).catch(() => null);
           if (!Array.isArray(all)) {

@@ -5,6 +5,7 @@ import '../lm-editor/src/labs/register.js'; // Labore im Dokument (Zeiger, Bode,
 import { startUpdateCheck } from './update-check.js';
 import { lmHost } from './lm-host.js';
 import { appConfirm, showToast, escapeHtml } from './utils.js';
+import { workspace } from './workspace.js';
 import { LoginView } from './views/login.js';
 import { TopicsView } from './views/topics.js';
 import { ModulesView } from './views/modules.js';
@@ -420,6 +421,8 @@ class App {
     if (viewName !== 'create-module' && this.modulesView?._draft
       && document.getElementById('view-create-module')?.classList.contains('active')) {
       this.modulesView.leaveEditor();
+      // Der Tab des Moduls bleibt (zum Zurückkehren), aktiv ist jetzt Home.
+      if (String(workspace.active).startsWith('m|')) workspace.markHome();
     }
     if (document.querySelector(`.sidebar-nav .nav-btn[data-view="${viewName}"]`)) {
       try { sessionStorage.setItem('lm_last_view', viewName); } catch (_) {}

@@ -153,6 +153,15 @@ class Workspace {
     this.render();
   }
 
+  /** Tab entfernen, ohne etwas zu öffnen (der Gastgeber hat ihn schon verlassen, z. B. gespeichert). */
+  drop(id) {
+    if (!this.on || !this.tabs.some((t) => t.id === id)) return;
+    this.tabs = this.tabs.filter((t) => t.id !== id);
+    if (this.active === id) this.active = 'home';
+    this._save();
+    this.render();
+  }
+
   /** Home ist aktiv (ohne es zu öffnen). */
   markHome() {
     if (!this.on) return;

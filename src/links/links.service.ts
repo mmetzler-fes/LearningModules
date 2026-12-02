@@ -227,7 +227,8 @@ export class LinksService {
         // Ein alter Bereichs-Link steht nicht im Baum, gilt aber weiter – das soll man sehen.
         const name = link.classId ? `${classes.get(link.classId)?.name || 'Klasse'}${oldLink ? ' (alter Link)' : ''}` : null;
         if (name) { if (!e.classes.includes(name)) e.classes.push(name); }
-        else if (!link.classId) e.anonymous.push({ id: link.id, name: link.name });
+        // Je Link nur einmal – auch wenn das Lernthema mehrfach in seiner Auswahl steht.
+        else if (!link.classId && !e.anonymous.some((a) => a.id === link.id)) e.anonymous.push({ id: link.id, name: link.name });
       }
     }
     for (const e of Object.values(out)) e.classes.sort((a, b) => a.localeCompare(b, 'de'));

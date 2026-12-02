@@ -12,6 +12,7 @@ import { openSicherungCompare } from './sicherung-compare.js';
 import { openGoodnotesDialog } from './goodnotes-dialog.js';
 import { nestEmbedded } from '../../lm-editor/src/doc/doc-quiz.js';
 import { quizUsage, usageText, isDocLike, reachedViaDocs } from '../quiz-usage.js';
+import { showContextMenu } from '../../lm-editor/src/util/dom.js';
 
 /** 🔢 Nummerierung eines Ordners (src/worksheets/numbering.ts). */
 const DOC_KIND_LABEL = { text: 'Text', klassenarbeit: 'Klassenarbeit', skript: 'Skript' };
@@ -339,8 +340,12 @@ export class NotebooksView {
     slot.innerHTML = this._reachLine(topic);
     slot.querySelector('.nb-reach-anon')?.addEventListener('click', (e) => {
       e.stopPropagation();
-      const anon = this._reach?.[topic.id]?.anonymous?.[0];
-      if (anon) this.app.linksView._openShareDialog({ id: anon.id, name: anon.name }, 'practice');
+      const list = this._reach?.[topic.id]?.anonymous || [];
+      const open = (anon) => this.app.linksView._openShareDialog({ id: anon.id, name: anon.name }, 'practice');
+      if (list.length === 1) { open(list[0]); return; }
+      // Mehrere anonyme Links: erst wählen, welcher.
+      const r = e.currentTarget.getBoundingClientRect();
+      showContextMenu(r.left, r.bottom + 4, list.map((anon) => ({ label: `🌐 ${anon.name || 'Link ohne Namen'}`, onClick: () => open(anon) })));
     });
   }
 
@@ -702,7 +707,7 @@ export class NotebooksView {
     if (topic.teacherOnly || !this._reach) return '';
     const r = this._reach[topic.id] || { classes: [], anonymous: [], exam: false };
     const anon = r.anonymous.length
-      ? ` <button type="button" class="nb-reach-anon" title="Link ansehen oder zurückziehen">${r.anonymous.length === 1 ? 'anonymer Link' : `${r.anonymous.length} anonyme Links`}</button>` : '';
+      ? ` <button type="button" class="nb-reach-anon" title="${escapeAttr(`Link ansehen oder zurückziehen: ${r.anonymous.map((a) => a.name || 'ohne Namen').join(', ')}`)}">${r.anonymous.length === 1 ? 'anonymer Link' : `${r.anonymous.length} anonyme Links`}</button>` : '';
     const span = (cls, html, title) => `<span class="nb-reach ${cls}" title="${escapeAttr(title)}">${html}</span>`;
     if (topic.isOwn && !topic.selected) {
       // Quizze, die in Dokumenten anderer Lernthemen stecken, kommen trotzdem mit diesen Dokumenten zu den Schülern.

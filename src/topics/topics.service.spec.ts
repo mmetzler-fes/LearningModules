@@ -27,3 +27,30 @@ describe('TopicsService.attachQuizIds (echte Datenbank)', () => {
     await ds.destroy();
   });
 });
+
+describe('TopicsService.findEmbeddable', () => {
+  const svc: any = Object.create(TopicsService.prototype);
+  const mods: any[] = [
+    { id: 'q1', topicId: 't1', type: 'multipleChoice', title: 'Quiz' },
+    { id: 'k1', topicId: 't1', parentId: 'q1', type: 'trueFalse', orderIndex: 1 },
+    { id: 'd1', topicId: 't1', type: 'document' },
+  ];
+  svc.moduleRepo = { findOne: async ({ where }: any) => mods.find((m) => m.id === where.id) || null };
+  svc.userNames = async () => new Map();
+  svc.withCreator = (m: any) => ({ ...m });
+  svc.findOneFor = async (id: string, user: any) => {
+    if (user.userId !== 'owner') throw new Error('Keine Berechtigung für dieses Thema.');
+    return { id, title: 'Englisch', modules: mods.filter((m) => m.topicId === id) };
+  };
+
+  it('liefert das Quiz mit Untermodulen und Herkunft – nur mit Leserecht', async () => {
+    const res = await svc.findEmbeddable('q1', { userId: 'owner' });
+    expect(res).toMatchObject({ id: 'q1', embeddedFrom: 'Englisch' });
+    expect(res.subModules.map((k: any) => k.id)).toEqual(['k1']);
+    await expect(svc.findEmbeddable('q1', { userId: 'fremd' })).rejects.toThrow('Keine Berechtigung');
+  });
+
+  it('kein Dokument, kein Untermodul, nichts Unbekanntes', async () => {
+    for (const id of ['d1', 'k1', 'nix']) await expect(svc.findEmbeddable(id, { userId: 'owner' })).rejects.toThrow('Quiz nicht gefunden');
+  });
+});

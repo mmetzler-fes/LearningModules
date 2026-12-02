@@ -319,6 +319,20 @@ export class TopicsService {
   }
 
   /** Module eines Themas mit Creator-Angabe – für die Modulverwaltung. */
+  /** Ein Quiz (kein Dokument) samt Untermodulen, wenn `user` sein Lernthema lesen darf. */
+  async findEmbeddable(moduleId: string, user: any) {
+    const mod = await this.moduleRepo.findOne({ where: { id: moduleId } });
+    if (!mod || mod.parentId || mod.type === 'document' || !mod.topicId) throw new NotFoundException('Quiz nicht gefunden');
+    const topic = await this.findOneFor(mod.topicId, user, 'read');
+    const names = await this.userNames();
+    const kids = (topic.modules || []).filter((m) => m.parentId === mod.id).sort((a, b) => a.orderIndex - b.orderIndex);
+    return {
+      ...this.withCreator(mod, user, names),
+      embeddedFrom: topic.title || '',
+      ...(kids.length ? { subModules: kids.map((k) => this.withCreator(k, user, names)) } : {}),
+    };
+  }
+
   async findModules(id: string, user: any) {
     const topic = await this.findOneFor(id, user, 'read');
     const names = await this.userNames();

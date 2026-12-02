@@ -9,8 +9,25 @@ const authToken = () => sessionStorage.getItem('lm_token') || localStorage.getIt
 // Schüler im Durchlauf: über ihren Link (options.upload trägt den Zugang).
 const inRun = (up) => !!(up && (up.linkToken || up.quickToken));
 
+// Eingebettete Quizze aus anderen Lernthemen (Lehrkraft): einmal je Seite vom Server.
+const embedCache = new Map();
+
 export const lmHost = {
   nextButton: () => document.getElementById('btnQuizNext'),
+
+  /**
+   * Quiz, das im Dokument eingebettet ist, aber nicht im eigenen Lernthema liegt (Verweis) –
+   * nur für angemeldete Lehrkräfte; Schüler bekommen solche Quizze mit dem Dokument. null = nicht da.
+   */
+  loadEmbedded(id, options = {}) {
+    if (inRun(options.upload) || !authToken() || !id) return Promise.resolve(null);
+    if (!embedCache.has(id)) {
+      embedCache.set(id, fetch(`/api/topics/embed/${encodeURIComponent(id)}`, { headers: { Authorization: `Bearer ${authToken()}` } })
+        .then((r) => (r.ok ? r.json() : null)).catch(() => null)
+        .then((m) => { if (!m) embedCache.delete(id); return m; }));
+    }
+    return embedCache.get(id);
+  },
 
   /** Ausführbares Python im Dokument (Code-Block mit run): ▶, Ausgabe, input() – python/python-run.js. */
   pythonBlocks(args) {

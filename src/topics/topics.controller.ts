@@ -69,6 +69,15 @@ export class TopicsController {
     return this.topicsService.findGranted(req.user);
   }
 
+  /**
+   * Quiz, das ein Dokument aus einem anderen Lernthema einbettet (Verweis) – für die Ansichten der
+   * Lehrkraft (Modul-Editor, Stift-Editor, Vorschau). Nur mit Leserecht auf dessen Lernthema.
+   */
+  @Get('embed/:moduleId')
+  async embedded(@Param('moduleId') moduleId: string, @Request() req: any) {
+    return this.topicsService.findEmbeddable(moduleId, req.user);
+  }
+
   /** Ein Thema mit Nutzungsrecht nur zum Ansehen. */
   @Get(':id/shared-view')
   async sharedView(@Param('id') id: string, @Request() req: any) {

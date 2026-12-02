@@ -443,6 +443,7 @@ class App {
 
   navigateToView(viewName) {
     const { state } = this;
+    document.documentElement.classList.remove('lm-boot'); // Schüler-Link geladen (index.html)
     // Den Modul-Editor ohne Speichern verlassen: letzten Stand als Entwurf sichern.
     if (viewName !== 'create-module' && this.modulesView?._draft
       && document.getElementById('view-create-module')?.classList.contains('active')) {
@@ -860,6 +861,16 @@ class App {
       // Start-Bildschirm: Schüler melden sich mit dem Schulkonto an und sehen alle ihre Klassen.
       void this.classbookStudent.offerAppSso(document.getElementById('studentEntry'), { before: document.getElementById('btnStudentScan') });
 
+      try { await this._startFromUrl(); } finally {
+        // Schüler-Link: Bis hier war die Anmeldung verborgen (index.html, lm-boot) – jetzt steht fest, was zu sehen ist.
+        document.documentElement.classList.remove('lm-boot');
+      }
+    }
+  }
+
+  /** Start je nach Adresse: Link für Schüler, Rückkehr von Anmeldungen, sonst die Sitzung der Lehrkraft. */
+  async _startFromUrl() {
+    {
       const params = new URLSearchParams(window.location.search);
       // Start aus Moodle (LTI 1.3): Schüler mit ?l=, Lehrkraft (auch Deep Linking) ohne.
       if (params.get('lti') || params.get('ltiError')) {

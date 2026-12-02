@@ -102,6 +102,7 @@ export function setStudentLiveInk(on) { liveDefault = !!on; }
 export const studentLiveInk = () => liveDefault;
 
 export async function openDocumentInk({ mode, mod, up = null, embedModule = null, store = null, title = null, sourceEl = null, editable = false, onSaved = null, topicModules = null, examMode = false, examRun = false, shuffleKey = null, live = liveDefault && mode === 'student' && !!sourceEl }) {
+  document.documentElement.classList.remove('lm-boot'); // Ladehinweis eines Schüler-Links (index.html) weg
   const isDoc = (mod?.type || 'document') === 'document';
   if (live) {
     const { closeInkEditor } = await import('../../lm-editor/src/ink/ink-editor.js');

@@ -14,6 +14,11 @@
     // und Edge Lehrer- und Schüler-App nebeneinander installieren).
     (function () {
       var p = new URLSearchParams(location.search);
+      // Schüler-Link: Die Anmeldung erst zeigen, wenn klar ist, dass sie gebraucht wird (app.js nimmt lm-boot weg).
+      if (['k', 'l', 'q', 'tb', 'wh'].some(function (x) { return p.get(x); })) {
+        document.documentElement.classList.add('lm-boot');
+        setTimeout(function () { document.documentElement.classList.remove('lm-boot'); }, 15000);
+      }
       var k = ['k', 'l', 'q'].filter(function (x) { return p.get(x); })[0];
       var student = location.pathname.indexOf('/schueler/') === 0;
       // Schüler-Startseite ohne Link: die Schüler-App zum Installieren (PC).
@@ -29,6 +34,11 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="LernModule" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <style>
+    /* Schüler-Link lädt: statt kurz aufblitzender Anmeldung nur ein ruhiger Hinweis. */
+    .lm-boot #loginScreen { visibility: hidden; }
+    .lm-boot body::after { content: 'Wird geladen …'; position: fixed; inset: 0; display: grid; place-items: center; font: 1rem system-ui, sans-serif; color: #64748b; pointer-events: none; }
+  </style>
   <link rel="stylesheet" href="css/styles.css" />
   <!-- Stift-Editor und A4-Blatt (lm-editor), nach styles.css wie zuvor ihr Abschnitt darin -->
   <link rel="stylesheet" href="lm-editor/src/vendor/temml/temml.css" />

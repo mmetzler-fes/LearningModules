@@ -31,6 +31,19 @@ export class ModulesView {
     // markiert, in Titel, Feldern und im Dokument. Schreiben mit dem Stift gehört in die Stift-Ansicht.
     const editView = document.getElementById('view-create-module');
     if (editView) penSelects(editView);
+    // Erste echte Eingabe (Tippen, Tippen/Klicken, Einfügen, Ziehen): Was der Editor bis dahin selbst
+    // geändert hat (nachgeladene Bausteine, Python-Ausgaben, Umformen beim Öffnen), gehört zum
+    // gespeicherten Stand – sonst läge ohne jede Änderung ein Entwurf auf dem Server, der z. B. die
+    // KI-Schnittstelle blockiert. Capture-Phase: Der Stand wird genommen, bevor die Eingabe wirkt.
+    if (editView) {
+      const touch = () => {
+        const d = this._draft;
+        if (!d || d.touched) return;
+        d.baseline = this._snapshot();
+        d.touched = true;
+      };
+      for (const type of ['pointerdown', 'keydown', 'beforeinput', 'paste', 'drop']) editView.addEventListener(type, touch, true);
+    }
     // Fassung der Vorschau: die Knöpfe setzen das Häkchen, auf das der Dokument-Editor hört.
     document.getElementById('moduleSolutionsToggle')?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-sol]');
@@ -910,7 +923,7 @@ export class ModulesView {
   }
 
   _isDirty() {
-    return !!this._draft && this._snapshot() !== this._draft.baseline;
+    return !!this._draft && this._draft.touched && this._snapshot() !== this._draft.baseline;
   }
 
   /**
@@ -946,8 +959,9 @@ export class ModulesView {
     }
     // baseline bleibt der gespeicherte Stand: Ein wiederhergestellter Entwurf
     // gilt damit als Änderung und wird weiter gesichert.
-    this._draft = { key, topicId, moduleId, baseline, sent: null, status: document.getElementById('moduleDraftStatus') };
-    if (this._snapshot() !== baseline) this._draft.sent = baseline; // sofort sichern lassen
+    this._draft = { key, topicId, moduleId, baseline, sent: null, touched: false, status: document.getElementById('moduleDraftStatus') };
+    // Wiederhergestellter Entwurf: zählt als Änderung und wird sofort gesichert.
+    if (this._snapshot() !== baseline) { this._draft.sent = baseline; this._draft.touched = true; }
     this._setDraftStatus('');
     this._draft.timer = setInterval(() => this._tickDraft(), 4000);
   }
@@ -965,6 +979,8 @@ export class ModulesView {
     const d = this._draft;
     if (!d || d.busy) return;
     const snap = this._snapshot();
+    // Noch keine Eingabe: Änderungen kommen vom Editor selbst und gehören zum gespeicherten Stand.
+    if (!d.touched) { d.baseline = snap; return; }
     if (snap === (d.sent ?? d.baseline)) return;
     d.busy = true;
     const user = this._userKey();

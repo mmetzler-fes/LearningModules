@@ -13,7 +13,8 @@ async function bootstrap() {
   // Zuerst: Die App-Adresse liefert nur die Rahmen der HTML-Apps (docs/html-apps.md).
   app.use(htmlAppHostGuard());
   // Python für den Python-Block (pyodide-static.ts): vor der Oberfläche, damit nichts ins SPA fällt.
-  for (const handler of pyodideStatic()) app.use('/vendor/pyodide', handler);
+  // Auch für den lm-editor, den dieser Server unter /lm-editor/ ausliefert (dort sucht er vendor/pyodide/ neben sich).
+  for (const handler of pyodideStatic()) { app.use('/vendor/pyodide', handler); app.use('/lm-editor/vendor/pyodide', handler); }
   // draw.io (Grafikbereiche im Dokument-Editor) aus dem internen Container – vor der Oberfläche.
   const drawio = drawioProxy();
   if (drawio) app.use('/drawio', drawio);

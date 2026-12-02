@@ -6796,6 +6796,11 @@ body.lm-app-big .ink-scroll { overflow: hidden; }
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; background: #fff; color: #111827; }
 .py-out .py-err { color: #b91c1c; }
 .py-out.py-quiet { color: #6b7280; font-style: italic; }
+/* Python lädt nicht bzw. etwas läuft nur online (lm-editor, .zlm offline): Hinweis statt Quelltext. */
+.py-offline { white-space: normal; font-family: inherit; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius-md, 8px); background: var(--surface-2, #f8fafc); color: var(--text, #1e293b); line-height: 1.5; }
+.py-offline a { font-weight: 600; }
+.py-offline .py-retry { margin-top: 6px; }
+.py-out .py-offline { font-family: var(--font-sans, system-ui, -apple-system, 'Segoe UI', sans-serif); font-size: 0.95rem; text-align: left; }
 .py-out .py-img { display: block; max-width: 100%; height: auto; margin: 6px 0; }
 .py-ask { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-top: 1px dashed var(--border); background: #fff; color: #111827; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.85em; }
 .py-ask input { flex: 1 1 auto; min-width: 6em; font: inherit; padding: 2px 6px; }

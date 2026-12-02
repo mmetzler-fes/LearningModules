@@ -1,4 +1,4 @@
-/* Service Worker nur für input() im Python-Block (js/python/py-worker.js).
+/* Service Worker nur für input() im Python-Block (lm-editor/src/python/py-worker.js).
  *
  * Python läuft in einem eigenen Thread und muss bei input() anhalten, bis die Antwort da ist. Dafür
  * fragt er synchron …/__py-input__?key=… an; diese Anfrage beantwortet dieser Service Worker erst, wenn

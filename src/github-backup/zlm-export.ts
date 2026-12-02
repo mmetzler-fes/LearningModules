@@ -106,8 +106,13 @@ async function extractMedia(spec: any, load: (url: string) => Promise<{ type: st
   return media;
 }
 
-/** Bytes der .zlm. `local`: Bilder dieses Servers ohne HTTP-Umweg (Nextcloud). */
-export async function buildZlm(src: ZlmSource, opts: { fetchImpl?: typeof fetch; local?: LocalImage } = {}) {
+/**
+ * Bytes der .zlm. `local`: Bilder dieses Servers ohne HTTP-Umweg (Nextcloud). `appHtml`: HTML einer
+ * eingebetteten HTML-App zur Kennung auf dem Server – dann liegt sie in media/ und läuft auch im lm-editor
+ * (ohne: bleibt der Verweis, wie im Backup). `source`: Adresse des Dokuments in LearningModules
+ * (manifest.source) – der lm-editor verweist dorthin, wo etwas nur online läuft.
+ */
+export async function buildZlm(src: ZlmSource, opts: { fetchImpl?: typeof fetch; local?: LocalImage; appHtml?: (fileId: string) => Promise<string | null>; source?: string | null } = {}) {
   const fetchImpl = opts.fetchImpl || fetch;
   const content = contentOf(src.doc);
   const spec = structuredClone(content.spec && typeof content.spec === 'object' ? content.spec : { content: [] });
@@ -119,7 +124,21 @@ export async function buildZlm(src: ZlmSource, opts: { fetchImpl?: typeof fetch;
   const picked = src.modules
     .filter((m) => wanted.has(String(m.id)) && /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(String(m.id)))
     .map((m) => ({ id: String(m.id), ...(m.parentId ? { parentId: String(m.parentId) } : {}), type: m.type, title: m.title || '', description: m.description || '', content: contentOf(m) }));
+  const appMedia = new Map<string, Buffer>();
+  if (opts.appHtml) {
+    for (const m of picked as any[]) {
+      const fileId = m.type === 'htmlApp' ? m.content?.app?.fileId : null;
+      const html = fileId ? await opts.appHtml(String(fileId)) : null;
+      if (!html) continue;
+      const data = Buffer.from(html, 'utf-8');
+      const name = `app-${crypto.createHash('sha1').update(data).digest('hex').slice(0, 16)}.html`;
+      appMedia.set(name, data);
+      const { fileId: _f, ...app } = m.content.app;
+      m.content = { ...m.content, app: { ...app, file: `media/${name}` } };
+    }
+  }
   const { modules } = await inlineRemoteImages(picked, fetchImpl, opts.local);
+  for (const [name, data] of appMedia) media.set(name, data);
 
   const times = [src.doc.updatedAt, src.ink?.updatedAt].filter((d): d is Date => d instanceof Date).map((d) => d.getTime());
   const created = src.doc.createdAt instanceof Date ? src.doc.createdAt : new Date(Math.min(...times, Date.UTC(2020, 0, 1)));
@@ -130,6 +149,7 @@ export async function buildZlm(src: ZlmSource, opts: { fetchImpl?: typeof fetch;
     title: src.doc.title || spec.titel || 'Dokument',
     kind: zlmKind(content.kind),
     ...(src.student ? { variant: 'student' } : {}),
+    ...(opts.source ? { source: opts.source } : {}),
     lang: 'de',
     created: created.toISOString(),
     modified: new Date(times.length ? Math.max(...times) : created.getTime()).toISOString(),

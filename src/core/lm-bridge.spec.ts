@@ -25,6 +25,11 @@ function load(hosted: boolean) {
 }
 
 describe('lm-bridge.js', () => {
+  it('der lm-editor hat dieselbe Fassung (HTML-Apps offline in einer .zlm)', () => {
+    const here = fs.readFileSync(path.resolve(__dirname, '../renderer/lm-bridge.js'), 'utf8');
+    expect(fs.readFileSync(path.resolve(__dirname, '../renderer/lm-editor/src/apps/lm-bridge.js'), 'utf8')).toBe(here);
+  });
+
   it('meldet sich, startet erst mit lm.init und sagt dann Bescheid', () => {
     const { LM, sent, receive } = load(true);
     const seen: any[] = [];

@@ -111,6 +111,21 @@ describe('Hilfen', () => {
     expect(teacherLayer({ layer: { blocks: {} }, forms: { q1: ['42'] } })).toMatchObject({ forms: { q1: ['42'] } });
   });
 
+  it('Download: eingebettete HTML-App als Datei in media/, Adresse in manifest.source', async () => {
+    const buf = await buildZlm({
+      doc: { id: 'doc12345', title: 'Blatt', content: { spec: { content: [{ type: 'quiz', module: 'app1' }] } } },
+      modules: [{ id: 'app1', type: 'htmlApp', title: 'App', content: { app: { fileId: 'f1', title: 'App' } } }],
+      ink: null,
+    }, { appHtml: async (id) => (id === 'f1' ? '<!doctype html><p>App</p>' : null), source: 'https://lm.example/?l=t&mod=doc12345' });
+    const zip = new AdmZip(buf);
+    const json = (n: string) => JSON.parse(zip.getEntry(n)!.getData().toString('utf-8'));
+    const app = json('modules/app1.json');
+    expect(app.content.app.fileId).toBeUndefined();
+    expect(app.content.app.file).toMatch(/^media\/app-[0-9a-f]{16}\.html$/);
+    expect(zip.getEntry(app.content.app.file)!.getData().toString('utf-8')).toContain('<p>App</p>');
+    expect(json('manifest.json').source).toBe('https://lm.example/?l=t&mod=doc12345');
+  });
+
   it('Schülerfassung: Ebene „student“, variant student, eigene Kennung', async () => {
     const buf = await buildZlm({
       doc: { id: 'doc12345', title: 'Blatt', content: { spec: { content: [{ type: 'text', text: 'A' }] } } },

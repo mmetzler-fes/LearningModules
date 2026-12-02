@@ -31,6 +31,7 @@ import { contentOf, forStudents, studentModule, withoutSolutionBlocks } from './
 import { studentInkSpec, studentViewMatches, MAX_INK_BYTES } from './student-ink-pdf';
 import { buildZlm, ZLM_MIME } from '../../github-backup/zlm-export';
 import { NextcloudService } from '../../nextcloud/nextcloud.service';
+import { HtmlAppFile } from '../entities/html-app-file.entity';
 import * as crypto from 'crypto';
 import { cleanPcName } from './pc-name';
 import { isQuickRule, splitQuickToken } from '../../links/quick-token';
@@ -73,6 +74,7 @@ export class PublicController {
     private readonly exams: ExamService,
     private readonly htmlApps: HtmlAppsService,
     private readonly classbook: ClassbookService,
+    @InjectRepository(HtmlAppFile) private readonly appFileRepo: Repository<HtmlAppFile>,
     @Optional() private readonly nextcloud?: NextcloudService,
   ) {}
 
@@ -179,9 +181,11 @@ export class PublicController {
   async documentZlm(
     @Param('moduleId') moduleId: string,
     @Body() body: { linkToken?: string; quickToken?: string; password?: string; studentTicket?: string; spec?: unknown; ink?: any },
+    @Req() req: any,
     @Res() res: Response,
   ) {
     let modules: LearningModule[] = [];
+    let classLink: TopicLink | null = null;
     if (body?.linkToken) {
       const { link, access } = await this.findAccessByToken(String(body.linkToken));
       noExamAccess(access);
@@ -189,6 +193,7 @@ export class PublicController {
         throw new ForbiddenException('Falsches Passwort.');
       }
       modules = (await this.linksService.resolveModules(link, { exam: modesFor(link, access).includes('exam') })).flatMap((r) => r.modules);
+      classLink = link;
     } else if (body?.quickToken) {
       const { topic } = await this.resolveQuickToken(String(body.quickToken));
       modules = (topic.modules || []).filter((m) => m.moduleSelected !== false);
@@ -211,12 +216,26 @@ export class PublicController {
     const foreign = await foreignEmbeddedQuizzes({ modules: this.moduleRepo, topics: this.topicRepo }, [mod], topic.ownerId, new Set(here.map((m) => m.id)));
     const quizModules = [...here, ...foreign.flatMap((m: any) => [m, ...(m.subModules || [])])].filter((m) => m.type !== 'document');
     const local = this.nextcloud ? (url: string) => this.nextcloud!.readImageByUrl(url) : undefined;
+    // Zurück zum Blatt (der lm-editor verweist dorthin, wo etwas nur online läuft): über den Link, mit dem der Schüler kam.
+    const base = baseUrl(req);
+    const classQuiz = classLink?.classId ? await this.classbook.quizLinkFor(classLink, base) : null;
+    const source = classQuiz ? `${classQuiz}${encodeURIComponent(mod.id)}`
+      : body?.linkToken ? `${base}/?l=${encodeURIComponent(String(body.linkToken))}&mod=${encodeURIComponent(mod.id)}`
+        : `${base}/?q=${encodeURIComponent(String(body!.quickToken))}&mod=${encodeURIComponent(mod.id)}`;
     const bytes = await buildZlm({
       doc: { id: mod.id, title: mod.title, content: { ...contentOf(mod), spec }, createdAt: mod.createdAt, updatedAt: new Date() },
       modules: quizModules,
       ink: ink ? { data: ink, updatedAt: new Date() } : null,
       student: true,
-    }, { local });
+    }, {
+      local,
+      source,
+      // HTML-Apps als Datei (laufen dann im lm-editor) – nicht, wenn der Admin sie gesperrt hat.
+      appHtml: async (id) => {
+        const file = await this.appFileRepo.findOne({ where: { id: String(id) }, select: ['id', 'html', 'shopBlockedAt'] });
+        return file && !file.shopBlockedAt ? file.html ?? null : null;
+      },
+    });
     res.setHeader('Content-Type', ZLM_MIME);
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${mod.title || 'Dokument'}.zlm`)}`);
     res.send(bytes);

@@ -21,6 +21,8 @@ import { GithubRepo, parseRepo } from './github-api';
 import { BackupTopic, INDEX_PATH, parseDocIndex, parseIndex, pickModules, planBackup, topicIdOf } from './backup-plan';
 import { buildZlm, buildModuleZlm } from './zlm-export';
 import { HtmlAppFile } from '../core/entities/html-app-file.entity';
+import { TopicLink } from '../core/entities/topic-link.entity';
+import { IsNull, Not } from 'typeorm';
 
 /**
  * GitHub-Backup je Lehrkraft (docs/github-backup.md).
@@ -77,6 +79,7 @@ export class GithubBackupService implements OnApplicationBootstrap, OnModuleDest
     private readonly importService: ImportService,
     @Optional() private readonly nextcloud?: NextcloudService,
     @Optional() @InjectRepository(HtmlAppFile) private readonly appFileRepo?: Repository<HtmlAppFile>,
+    @Optional() @InjectRepository(TopicLink) private readonly linkRepo?: Repository<TopicLink>,
   ) {}
 
   // ---- Freigabe durch den Admin ----
@@ -307,7 +310,7 @@ export class GithubBackupService implements OnApplicationBootstrap, OnModuleDest
    * Ein Dokument als .zlm zum Herunterladen (für den lm-editor) – wie im Backup:
    * nur eigene Dokumente, mit den eingebetteten Quizzen und der eigenen Beschriftung.
    */
-  async documentZlm(user: any, moduleId: string): Promise<{ fileName: string; data: string }> {
+  async documentZlm(user: any, moduleId: string, base = ''): Promise<{ fileName: string; data: string }> {
     const mod = moduleId ? await this.moduleRepo.findOne({ where: { id: String(moduleId) } }) : null;
     if (mod && !mod.parentId && mod.type !== 'document' && mod.type !== 'worksheet' && mod.type !== 'attachment') return this.moduleZlm(user, mod);
     if (!mod || mod.type !== 'document') throw new NotFoundException('Dokument nicht gefunden.');
@@ -317,9 +320,23 @@ export class GithubBackupService implements OnApplicationBootstrap, OnModuleDest
     const ink = await this.inkRepo.findOne({ where: { id: mod.id, ownerId: user.userId } });
     const local = this.nextcloud ? (url: string) => this.nextcloud!.readImageByUrl(url) : undefined;
     const extra = ownModules(await ownEmbeddedQuizzes({ modules: this.moduleRepo, topics: this.topicRepo }, [mod], user.userId, new Set(modules.map((x) => x.id))), user.userId);
-    const bytes = await buildZlm({ doc: mod, modules: [...modules, ...extra], ink }, { local });
+    // Zum Herunterladen (lm-editor, auch offline): HTML-Apps als Datei, Adresse über den Quick-Link des Lernthemas.
+    const quick = base && this.linkRepo && mod.topicId
+      ? await this.linkRepo.findOne({ where: { ownerId: user.userId, quickTopicId: mod.topicId, classId: IsNull(), token: Not(IsNull()) } }) : null;
+    const bytes = await buildZlm({ doc: mod, modules: [...modules, ...extra], ink }, {
+      local,
+      appHtml: (id) => this.appHtmlOf(id),
+      source: quick?.token ? `${base}/?l=${encodeURIComponent(quick.token)}&mod=${encodeURIComponent(mod.id)}` : null,
+    });
     const name = (mod.title || 'Dokument').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Dokument';
     return { fileName: `${name}.zlm`, data: Buffer.from(bytes).toString('base64') };
+  }
+
+  /** HTML einer App für die .zlm – nicht, wenn der Admin sie gesperrt hat. */
+  private async appHtmlOf(fileId: string): Promise<string | null> {
+    if (!this.appFileRepo) return null;
+    const file = await this.appFileRepo.findOne({ where: { id: String(fileId) }, select: ['id', 'html', 'shopBlockedAt'] });
+    return file && !file.shopBlockedAt ? file.html ?? null : null;
   }
 
   /** Quiz, Übung oder HTML-App ohne Dokument als .zlm der Art „module“ – nur eigene, samt Untermodulen. */

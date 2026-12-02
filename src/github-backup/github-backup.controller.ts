@@ -1,3 +1,4 @@
+import { baseUrl } from '../core/share/link-url';
 import { Controller, Get, Post, Delete, Body, Query, UseGuards, Request, ForbiddenException } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { GithubBackupService } from './github-backup.service';
@@ -37,7 +38,7 @@ export class GithubBackupController {
   /** Ein eigenes Dokument als .zlm (`{ fileName, data }`, data base64) – unabhängig vom Backup. */
   @Get('zlm')
   async zlm(@Request() req: any, @Query('id') id: string) {
-    return this.backup.documentZlm(req.user, id);
+    return this.backup.documentZlm(req.user, id, baseUrl(req));
   }
 
   @Get('files')

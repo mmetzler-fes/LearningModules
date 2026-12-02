@@ -925,6 +925,13 @@ window.appDrawings = {
 window.appImages = {
   store: (input, name) => storeImage(app, input, name),
 };
+// Grafikbereiche mit draw.io (lm-editor/src/editor/drawio.js): nur, wenn der Server einen eigenen draw.io-Container
+// hat (DRAWIO_URL, src/drawio-proxy.ts). lmDrawio steuert die Knöpfe, lmDrawioEdit braucht der alte Editor.
+fetch('/api/drawio/config', { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).then((c) => {
+  if (!c?.available || !c.url) return;
+  window.lmDrawio = { url: c.url };
+  window.lmDrawioEdit = async (blocks, opts) => (await import('../lm-editor/src/editor/drawio.js')).drawioToBlock(blocks, opts);
+}).catch(() => { /* ohne draw.io */ });
 // Kurzlinks (views/short-link-dialog.js) für das ➕ im Dokument-Editor: open({ onInsert })
 window.appShortLinks = { open: (opts) => openShortLinkDialog(app.api, opts) };
 app.init();

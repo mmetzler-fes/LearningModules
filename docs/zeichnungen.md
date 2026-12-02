@@ -76,3 +76,34 @@ gleich neu.
 
 Code: `src/drawings/`, `worksheet-renderer/tools/export_drawings.py`,
 `src/renderer/js/views/drawings-dialog.js`.
+
+## Grafikbereich mit draw.io
+
+Für Grafiken, die beim Import nicht ganz stimmen (z. B. eine Kurve, die über
+einem Achsenbild liegen sollte, aber darunter steht), gibt es den
+**Grafikbereich**: Das Bild öffnet sich im Vollbild in **draw.io** und lässt
+sich dort Teil für Teil bearbeiten. Gespeichert wird ein SVG, das die
+draw.io-Zeichnung mitträgt – im Blatt, im Druck, als PDF, in OneNote und
+GoodNotes ist es ein gewöhnliches Bild, „📐 In draw.io bearbeiten“ öffnet
+es wieder mit allen Elementen.
+
+Im Dokument-Editor:
+
+- **Rechtsklick auf ein Bild → 📐 In draw.io bearbeiten …** (auch im
+  Bild-Dialog: **📐 draw.io**, im alten Editor in der Bildleiste). Besteht ein
+  importiertes Bild aus mehreren Teilen (Bild und Kurve), wird jeder Teil
+  ein eigenes Element – verschieben, vergrößern, Linien, Text und Formen
+  ergänzen.
+- **Mehrere Bilder untereinander → 📐 In draw.io übereinanderlegen (n
+  Bilder) …**: Die Bilder kommen untereinander in eine Grafik; dort
+  übereinanderschieben, **Speichern & Beenden** – sie werden ein Bild.
+- **➕ → 📐 Grafik zeichnen (draw.io)…**: eine neue, leere Grafik.
+
+Nach dem Bearbeiten gehört die .odg (🖍 In Draw bearbeiten) nicht mehr zum
+Bild. Das neue SVG wird wie andere Bilder abgelegt (Nextcloud bzw. App).
+
+**Einrichten:** draw.io läuft als eigener Container im internen Netz
+(`jgraph/drawio`, docker-compose.example.yaml), die App bekommt
+`DRAWIO_URL: http://drawio:8080` und reicht `/drawio/` an ihn weiter. Ohne
+`DRAWIO_URL` fehlen die Knöpfe. Der Editor lädt nichts von fremden Seiten.
+

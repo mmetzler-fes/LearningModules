@@ -1,5 +1,6 @@
 import { join } from 'path';
 import { uiVersion } from './core/ui-version';
+import { drawioUrl } from './drawio-proxy';
 
 let cachedVersion = '';
 import { Controller, Get } from '@nestjs/common';
@@ -19,5 +20,11 @@ export class AppController {
   uiVersion() {
     if (!cachedVersion) cachedVersion = uiVersion(join(__dirname, '..', 'src', 'renderer'));
     return { version: cachedVersion };
+  }
+
+  /** draw.io für Grafikbereiche (src/drawio-proxy.ts): nur wenn DRAWIO_URL gesetzt ist, unter /drawio/. */
+  @Get('drawio/config')
+  drawioConfig() {
+    return { available: !!drawioUrl(), url: drawioUrl() ? '/drawio/' : null };
   }
 }

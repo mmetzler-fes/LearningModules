@@ -45,6 +45,9 @@ services:
       # Arbeitsblätter (.odt/.pdf) – nur mit dem Renderer unten:
       # WORKSHEET_RENDERER_URL: http://worksheet-renderer:8090
       # WORKSHEET_RENDERER_TOKEN: ${WORKSHEET_RENDERER_TOKEN}
+      # Grafikbereiche mit draw.io im Dokument-Editor – nur mit dem Dienst drawio unten.
+      # Die App reicht /drawio/ an ihn weiter (kein eigener Hostname nötig):
+      # DRAWIO_URL: http://drawio:8080
       # PDF-Import mit KI-Erkennung – nur mit dem Dienst pdf-ai unten:
       # PDF_AI_URL: http://pdf-ai:8091
       # PDF_AI_TOKEN: ${PDF_AI_TOKEN}
@@ -73,6 +76,19 @@ services:
   #     WORKSHEET_RENDERER_TOKEN: ${WORKSHEET_RENDERER_TOKEN}
   #     RENDERER_WORKERS: "2"
   #     RENDERER_PDF_MEM_MB: "1024" # je PDF-Import, darunter mem_limit halten
+
+  # Optional: draw.io (jgraph/drawio, Apache 2.0) für Grafikbereiche im Dokument-Editor
+  # (docs/zeichnungen.md). Nur im internen Netz, kein Port nach außen – die App reicht
+  # /drawio/ weiter, Zeichnungen verlassen den Server nicht. Großes Image (~900 MB).
+  # drawio:
+  #   image: jgraph/drawio:latest
+  #   container_name: drawio
+  #   restart: always
+  #   networks:
+  #     - proxy-nw
+  #   mem_limit: 768m
+  #   logging:
+  #     options: { max-size: "10m", max-file: "3" }
 
   # Optional: PDF-Import mit KI-Erkennung (pdf-ai/README.md). Großes Image
   # (PyTorch, Modelle), braucht während einer Erkennung 1,5–2 GB Speicher.

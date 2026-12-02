@@ -2087,6 +2087,12 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       { label: '◌ Platz (unsichtbar)', onClick: () => putAndEdit(STARTERS.spacer) },
       { label: '⤓ Seitenumbruch', onClick: () => put([STARTERS.pagebreak]) },
       { label: '🖼 Bild…', onClick: () => pickImageFile().then((b) => { if (b) put([b]); }) },
+      // Grafikbereich: neue Zeichnung im Vollbild mit draw.io (lm-editor/src/editor/drawio.js), nur mit eigenem draw.io.
+      ...(window.lmDrawio?.url ? [{ label: '📐 Grafik zeichnen (draw.io)…', onClick: async () => {
+        const { drawioToBlock } = await import('../lm-editor/src/editor/drawio.js');
+        const next = await drawioToBlock([]);
+        if (next) put([{ type: 'image', align: 'center', alt: 'Grafik', ...next }]);
+      } }] : []),
       ...(typeof window.openImageComposer === 'function' ? [{ label: '🧩 Bilder zusammenstellen…', onClick: async () => {
         const composed = await window.openImageComposer();
         if (!composed) return;

@@ -315,6 +315,7 @@
           <button type="button" class="rt-btn ws-up" title="Einen Absatz nach oben">▲</button>
           <button type="button" class="rt-btn ws-down" title="Einen Absatz nach unten">▼</button>
           <button type="button" class="rt-btn ws-draw hidden" title="Die Zeichnung als .odg in LibreOffice Draw bearbeiten (Nextcloud)">🖍 In Draw bearbeiten</button>
+          <button type="button" class="rt-btn ws-drawio hidden" title="Im Vollbild mit draw.io bearbeiten – Teile verschieben, Linien, Text und Formen ergänzen">📐 draw.io</button>
           <button type="button" class="rt-btn ws-copy" title="Bild in die Zwischenablage – z. B. für LibreOffice Draw, Word, OneNote">📋 Kopieren</button>
           <button type="button" class="rt-btn ws-save" title="Bild als Datei speichern (SVG bleibt SVG)">⬇</button>
           <button type="button" class="rt-btn ws-replace" title="Anderes Bild an derselben Stelle">⟳ Ersetzen</button>
@@ -357,6 +358,22 @@
           this.changed();
         });
       });
+      // Grafikbereich (draw.io vom eigenen Server, lm-editor/src/editor/drawio.js über window.lmDrawioEdit).
+      panel.querySelector('.ws-drawio').addEventListener('click', async () => {
+        const img = this.selected;
+        if (!img || !window.lmDrawioEdit) return;
+        const w = Number(img.getAttribute('width')) || Math.round(img.getBoundingClientRect().width);
+        try {
+          const next = await window.lmDrawioEdit([{ src: img.getAttribute('src'), width: w ? `${w}px` : undefined }]);
+          if (!next || !img.isConnected) return;
+          img.setAttribute('src', next.src);
+          img.removeAttribute('data-source'); // die .odg passt nicht mehr dazu
+          const cm = Number(/^([\d.]+)cm$/.exec(next.width || '')?.[1]);
+          if (cm) img.setAttribute('width', String(Math.min(this.contentWidth(), Math.round((cm * 96) / 2.54))));
+          this.select(img);
+          this.changed();
+        } catch (err) { tell({ ok: false, message: err.message || 'draw.io ging nicht.' }); }
+      });
       panel.querySelector('.ws-delete').addEventListener('click', () => this.remove());
       panel.querySelector('.ws-close').addEventListener('click', () => this.select(null));
       return panel;
@@ -371,6 +388,7 @@
       this.panel.querySelector('.ws-border').checked = img.classList.contains('ws-img-border');
       this.panel.querySelector('.ws-alt').value = img.getAttribute('alt') || '';
       this.panel.querySelector('.ws-draw').classList.toggle('hidden', !(img.getAttribute('data-source') && window.appDrawings));
+      this.panel.querySelector('.ws-drawio').classList.toggle('hidden', !window.lmDrawioEdit);
       const current = LAYOUT_CLASSES.find((c) => img.classList.contains(c)) || '';
       this.panel.querySelectorAll('.ws-layout').forEach((b) => b.classList.toggle('active', b.dataset.cls === current));
       const width = Number(img.getAttribute('width')) || img.getBoundingClientRect().width;

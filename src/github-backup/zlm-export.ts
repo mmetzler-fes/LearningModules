@@ -24,8 +24,14 @@ export interface ZlmSource {
   doc: { id: string; title?: string; content?: any; createdAt?: Date; updatedAt?: Date };
   /** Module des Themas – darunter die im Dokument eingebetteten Quizze samt Untermodulen. */
   modules: Array<{ id: string; parentId?: string | null; type: string; title?: string; description?: string; content?: any }>;
-  /** Stand des Stift-Editors der Lehrkraft (document_inks.data) oder null. */
+  /** Stand des Stift-Editors der Lehrkraft (document_inks.data) oder null – bei `student` der des Schülers. */
   ink?: { data: any; updatedAt?: Date } | null;
+  /**
+   * Schülerfassung (Speichern über einen Link): `doc.content.spec` ist schon ohne Lösungen, die Ebene heißt
+   * „student“, das Manifest `variant: 'student'` und eine eigene Kennung (sonst träfe der lm-editor auf
+   * einem gemeinsamen Gerät den Entwurf der Lehrkraft). Lehrerlösung und Lösungen kommen nie hinein.
+   */
+  student?: boolean;
 }
 
 /** Art im lm-editor: Klassenarbeit, Arbeitsblatt, sonst Text. */
@@ -41,19 +47,24 @@ export function zlmId(id: string) {
   return /^[a-z0-9]{8,64}$/.test(plain) ? plain : crypto.createHash('sha1').update(String(id)).digest('hex').slice(0, 32);
 }
 
-/** Stand des Stift-Editors → Ebene der Datei (wie layerOf im lm-editor, mit den eingefügten Feldern). Null, wenn nichts darauf ist. */
-export function teacherLayer(stand: any) {
+/**
+ * Stand des Stift-Editors → Ebene der Datei (wie layerOf im lm-editor, mit den eingefügten Feldern und den
+ * Eingaben in den Quizzen, `forms`). Null, wenn nichts darauf ist.
+ */
+export function teacherLayer(stand: any, { id = 'teacher', role = 'teacher' }: { id?: string; role?: string } = {}) {
   if (!stand || typeof stand !== 'object') return null;
   const blocks = stand.layer?.blocks && typeof stand.layer.blocks === 'object' ? stand.layer.blocks : {};
   const inserts = Array.isArray(stand.layer?.inserts) ? stand.layer.inserts : [];
   const pages = Array.isArray(stand.pages) ? stand.pages : [];
-  const empty = !Object.keys(blocks).length && !inserts.length && !pages.some((p: any) => p?.items?.length);
+  const forms = stand.forms && typeof stand.forms === 'object' && !Array.isArray(stand.forms) && Object.keys(stand.forms).length ? stand.forms : null;
+  const empty = !Object.keys(blocks).length && !inserts.length && !forms && !pages.some((p: any) => p?.items?.length);
   if (empty) return null;
   return {
-    id: 'teacher',
-    role: 'teacher',
+    id,
+    role,
     blocks,
     ...(inserts.length ? { inserts } : {}),
+    ...(forms ? { forms } : {}),
     editor: { bg: stand.bg || 'paper', ruler: stand.ruler, pages: pages.length ? pages : [{ items: [] }] },
   };
 }
@@ -115,9 +126,10 @@ export async function buildZlm(src: ZlmSource, opts: { fetchImpl?: typeof fetch;
   const manifest = {
     format: 'zlm',
     version: 1,
-    id: zlmId(src.doc.id),
+    id: zlmId(src.student ? `${src.doc.id}student` : src.doc.id),
     title: src.doc.title || spec.titel || 'Dokument',
     kind: zlmKind(content.kind),
+    ...(src.student ? { variant: 'student' } : {}),
     lang: 'de',
     created: created.toISOString(),
     modified: new Date(times.length ? Math.max(...times) : created.getTime()).toISOString(),
@@ -137,8 +149,8 @@ export async function buildZlm(src: ZlmSource, opts: { fetchImpl?: typeof fetch;
   add('document.json', json({ spec }));
   for (const m of [...modules].sort((a, b) => a.id.localeCompare(b.id))) add(`modules/${m.id}.json`, json(m));
   for (const name of [...media.keys()].sort()) add(`media/${name}`, media.get(name)!);
-  const layer = teacherLayer(src.ink?.data);
-  if (layer) add('layers/teacher.json', json(layer));
+  const layer = src.student ? teacherLayer(src.ink?.data, { id: 'student', role: 'student' }) : teacherLayer(src.ink?.data);
+  if (layer) add(`layers/${layer.id}.json`, json(layer));
   return zip.toBuffer();
 }
 

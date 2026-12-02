@@ -19,9 +19,10 @@ import { WorksheetsModule } from '../../worksheets/worksheets.module';
 import { FeaturesModule } from '../../features/features.module';
 import { WorkModule } from '../../work/work.module';
 import { HtmlAppsModule } from '../../html-apps/html-apps.module';
+import { NextcloudModule } from '../../nextcloud/nextcloud.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([User, LearningTopic, LearningModule, Result, TopicLink, TopicQuickLink]), HtmlAppsModule, ClassbookModule, LinksModule, TopicsModule, GroupsModule, CompanionModule, ClassesModule, TimingsModule, UsageModule, WorksheetsModule, FeaturesModule, WorkModule],
+  imports: [TypeOrmModule.forFeature([User, LearningTopic, LearningModule, Result, TopicLink, TopicQuickLink]), HtmlAppsModule, ClassbookModule, LinksModule, TopicsModule, GroupsModule, CompanionModule, ClassesModule, TimingsModule, UsageModule, WorksheetsModule, FeaturesModule, WorkModule, NextcloudModule],
   controllers: [PublicController],
 })
 export class PublicModule {}

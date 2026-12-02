@@ -2,7 +2,7 @@ import { resultSaved } from '../result-events';
 import { contentCounts } from '../../links/content-counts';
 import { withoutLocked } from '../../topics/student-lock';
 import { foreignEmbeddedQuizzes } from '../../topics/embedded-quizzes';
-import { Controller, Get, Post, Body, Param, Req, Res, HttpCode, NotFoundException, ForbiddenException, BadRequestException, UseInterceptors, UploadedFile } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Req, Res, HttpCode, Optional, NotFoundException, ForbiddenException, BadRequestException, UseInterceptors, UploadedFile } from '@nestjs/common';
 import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { uploadToNextcloud, fileStamp } from '../share/nextcloud-upload';
@@ -28,7 +28,9 @@ import { isTestStudent, isTestName } from '../../classes/test-student';
 import { TimingsService } from '../../timings/timings.service';
 import { UsageService } from '../../impact/usage.service';
 import { contentOf, forStudents, studentModule, withoutSolutionBlocks } from './student-view';
-import { studentInkSpec } from './student-ink-pdf';
+import { studentInkSpec, studentViewMatches, MAX_INK_BYTES } from './student-ink-pdf';
+import { buildZlm, ZLM_MIME } from '../../github-backup/zlm-export';
+import { NextcloudService } from '../../nextcloud/nextcloud.service';
 import * as crypto from 'crypto';
 import { cleanPcName } from './pc-name';
 import { isQuickRule, splitQuickToken } from '../../links/quick-token';
@@ -71,6 +73,7 @@ export class PublicController {
     private readonly exams: ExamService,
     private readonly htmlApps: HtmlAppsService,
     private readonly classbook: ClassbookService,
+    @Optional() private readonly nextcloud?: NextcloudService,
   ) {}
 
   /**
@@ -162,6 +165,61 @@ export class PublicController {
     res.setHeader('Content-Type', 'application/pdf');
     res.setHeader('Content-Disposition', `inline; filename*=UTF-8''${encodeURIComponent(`${mod.title || 'Dokument'}.pdf`)}`);
     res.send(file);
+  }
+
+  /**
+   * POST /public/document/:moduleId/zlm – das Blatt mit der eigenen Beschriftung und den Eingaben des
+   * Schülers als .zlm (öffnet der lm-editor, auch offline). Über einen anonymen Link der einzige Weg,
+   * den Stand zu behalten. Zugang wie beim Dokument-PDF, nie bei Klassenarbeiten. In der Datei: das
+   * Dokument ohne Lösungsblöcke (auch wenn sie freigegeben sind), die eingebetteten Quizze vollständig
+   * (sie prüfen beim „Überprüfen“ selbst) und nur die Ebene des Schülers – nie die Lehrerlösung.
+   */
+  @Post('document/:moduleId/zlm')
+  @HttpCode(200)
+  async documentZlm(
+    @Param('moduleId') moduleId: string,
+    @Body() body: { linkToken?: string; quickToken?: string; password?: string; studentTicket?: string; spec?: unknown; ink?: any },
+    @Res() res: Response,
+  ) {
+    let modules: LearningModule[] = [];
+    if (body?.linkToken) {
+      const { link, access } = await this.findAccessByToken(String(body.linkToken));
+      noExamAccess(access);
+      if (link.accessPassword && (body.password || '') !== link.accessPassword && !readTicket(body.studentTicket, link.id)) {
+        throw new ForbiddenException('Falsches Passwort.');
+      }
+      modules = (await this.linksService.resolveModules(link, { exam: modesFor(link, access).includes('exam') })).flatMap((r) => r.modules);
+    } else if (body?.quickToken) {
+      const { topic } = await this.resolveQuickToken(String(body.quickToken));
+      modules = (topic.modules || []).filter((m) => m.moduleSelected !== false);
+    } else {
+      throw new BadRequestException('Link fehlt.');
+    }
+    if (!modules.some((m) => m.id === moduleId)) throw new NotFoundException('Dokument nicht gefunden.');
+    const mod = await this.moduleRepo.findOne({ where: { id: moduleId } });
+    if (!mod || mod.type !== 'document' || !mod.content?.spec) throw new NotFoundException('Dokument nicht gefunden.');
+    if (isExamDocument(mod)) throw new ForbiddenException(EXAM_NO_DOWNLOAD);
+    studentViewMatches(body?.spec, mod.content.spec, withoutSolutionBlocks(mod.content.spec));
+    const ink = body?.ink && typeof body.ink === 'object' ? body.ink : null;
+    if (ink && JSON.stringify(ink).length > MAX_INK_BYTES) throw new BadRequestException('Die Beschriftung ist zu groß.');
+    // Lösungen nie – auch nicht, wenn die Lehrkraft sie im Link freigegeben hat (dann sah sie der Schüler).
+    const spec = withoutSolutionBlocks(body!.spec);
+    // Eingebettete Quizze: aus dem Lernthema (ohne Gesperrtes) und aus anderen Lernthemen der Lehrkraft.
+    const topic = await this.topicRepo.findOne({ where: { id: mod.topicId }, relations: ['modules'] });
+    if (!topic) throw new NotFoundException('Dokument nicht gefunden.');
+    const here = withoutLocked(topic, (topic.modules || []).filter((m) => m.moduleSelected !== false), true);
+    const foreign = await foreignEmbeddedQuizzes({ modules: this.moduleRepo, topics: this.topicRepo }, [mod], topic.ownerId, new Set(here.map((m) => m.id)));
+    const quizModules = [...here, ...foreign.flatMap((m: any) => [m, ...(m.subModules || [])])].filter((m) => m.type !== 'document');
+    const local = this.nextcloud ? (url: string) => this.nextcloud!.readImageByUrl(url) : undefined;
+    const bytes = await buildZlm({
+      doc: { id: mod.id, title: mod.title, content: { ...contentOf(mod), spec }, createdAt: mod.createdAt, updatedAt: new Date() },
+      modules: quizModules,
+      ink: ink ? { data: ink, updatedAt: new Date() } : null,
+      student: true,
+    }, { local });
+    res.setHeader('Content-Type', ZLM_MIME);
+    res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(`${mod.title || 'Dokument'}.zlm`)}`);
+    res.send(bytes);
   }
 
   /**

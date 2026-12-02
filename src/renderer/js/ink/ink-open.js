@@ -225,17 +225,19 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   const paper = {
     landscape,
     page,
-    // 🖨-Menü „Als Datei“: das eigene Dokument als .zlm – läuft im lm-editor auch offline (Lehrkraft).
-    files: mode === 'teacher' && editable && isDoc && mod?.id ? [{
-      label: 'Als .zlm (lm-editor)',
-      title: 'auch offline',
-      async onClick() {
-        try {
+    // 💾 (und 🖨 „Als Datei“): das eigene Dokument als .zlm samt Lehrerlösung – läuft im lm-editor auch offline.
+    // Schüler über einen Link: siehe unten (paper.files).
+    ...(mode === 'teacher' && editable && isDoc && mod?.id ? {
+      saveLabel: '🔑 Lehrerlösung in LearningModules speichern',
+      files: [{
+        label: 'Als .zlm-Datei speichern',
+        title: 'Dokument mit Quizzen und deiner Lehrerlösung – öffnet der lm-editor, auch offline',
+        async onClick() {
           const { downloadModuleZlm } = await import('../zlm-download.js');
           await downloadModuleZlm(mod.id);
-        } catch (err) { window.appToast?.(`.zlm: ${err.message}`, 'error'); }
-      },
-    }] : [],
+        },
+      }],
+    } : {}),
     // Eigene Bausteine (Text, Tabelle, Bild über ⊕) – nicht in Klassenarbeiten: Dort ändert niemand den Aufbau.
     ownBlocks: !(examMode || examRun || content.kind === 'klassenarbeit'),
     mount(el, { solutions }) {
@@ -294,8 +296,17 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   if (mode === 'student' && isDoc && !noExport && (up?.linkToken || up?.quickToken)) {
     const { canShareFiles } = await import('../share-file.js');
     paper.printWindow = !canShareFiles();
-    paper.share = { title: 'An GoodNotes – das Blatt mit deiner Beschriftung als PDF teilen' };
+    paper.share = { title: 'Teilen: als PDF an GoodNotes oder als .zlm-Datei', label: 'Als PDF an GoodNotes teilen', hint: 'mit deiner Beschriftung' };
     paper.printPdf = (data, { solutions, win }) => studentPdf(data, solutions, win);
+    // Über einen anonymen Link der einzige Weg, den Stand mitzunehmen: das Blatt als .zlm – ohne Lösungen
+    // und ohne Lehrerlösung, mit der eigenen Beschriftung und den Eingaben (Quizze prüfen darin selbst).
+    if (!store) paper.saveLabel = 'Speichern – nur in diesem Browser';
+    paper.files = [{
+      label: 'Als .zlm-Datei speichern',
+      shareLabel: 'Als .zlm-Datei teilen',
+      title: 'Dein Blatt mit Beschriftung und Eingaben – öffnet der lm-editor, auch offline',
+      onClick: ({ record, share }) => studentZlm(record, share),
+    }];
   }
   // Lehrkraft: Drucken über den Renderer – mit Vorlage und, wenn gewünscht, Beschriftung.
   if (mode === 'teacher') {
@@ -398,6 +409,28 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
     const { deliverPdf, fileNameOf } = await import('../share-file.js');
     deliverPdf(await res.blob(), fileNameOf(res, mod.title || 'Arbeitsblatt'), win);
     return [];
+  }
+
+  /** Schüler: das Blatt als .zlm über den Server (POST /api/public/document/:id/zlm) – speichern oder teilen. */
+  async function studentZlm(record, share) {
+    const res = await fetch(`/api/public/document/${encodeURIComponent(mod.id)}/zlm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        linkToken: up?.linkToken || undefined, quickToken: up?.quickToken || undefined, password: up?.password || undefined,
+        studentTicket: up?.studentTicket || undefined, spec: content.spec || { content: [] }, ink: record,
+      }),
+    });
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `HTTP ${res.status}`);
+    const blob = await res.blob();
+    const name = `${String(mod.title || 'Arbeitsblatt').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Arbeitsblatt'}.zlm`;
+    if (share) {
+      const { shareFile } = await import('../share-file.js');
+      shareFile(blob, name, 'application/zip');
+    } else {
+      const { downloadBlob } = await import('../api.js');
+      downloadBlob(blob, name);
+    }
   }
 
   /**

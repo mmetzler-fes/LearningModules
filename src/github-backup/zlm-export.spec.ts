@@ -106,6 +106,27 @@ describe('Hilfen', () => {
     expect(layer).toMatchObject({ inserts: [{ id: 'ins1' }], editor: { bg: 'paper', pages: [{ items: [] }] } });
     expect(teacherLayer({ layer: { blocks: {} }, pages: [{ items: [] }] })).toBeNull();
   });
+
+  it('nimmt die Eingaben in Quizzen (forms) in die Ebene', () => {
+    expect(teacherLayer({ layer: { blocks: {} }, forms: { q1: ['42'] } })).toMatchObject({ forms: { q1: ['42'] } });
+  });
+
+  it('Schülerfassung: Ebene „student“, variant student, eigene Kennung', async () => {
+    const buf = await buildZlm({
+      doc: { id: 'doc12345', title: 'Blatt', content: { spec: { content: [{ type: 'text', text: 'A' }] } } },
+      modules: [],
+      ink: { data: { layer: { blocks: { b1: { items: [{ id: 's1', type: 'stroke', points: [[0, 0, 0.5]] }] } } }, forms: { q1: ['x'] } } },
+      student: true,
+    });
+    const zip = new AdmZip(buf);
+    const names = zip.getEntries().map((e) => e.entryName);
+    expect(names).toContain('layers/student.json');
+    expect(names).not.toContain('layers/teacher.json');
+    const manifest = JSON.parse(zip.getEntry('manifest.json')!.getData().toString('utf-8'));
+    expect(manifest.variant).toBe('student');
+    expect(manifest.id).not.toBe(zlmId('doc12345'));
+    expect(JSON.parse(zip.getEntry('layers/student.json')!.getData().toString('utf-8'))).toMatchObject({ role: 'student', forms: { q1: ['x'] } });
+  });
 });
 
 describe('.zlm der Art module (Quiz oder HTML-App ohne Dokument)', () => {

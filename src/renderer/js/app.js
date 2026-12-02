@@ -937,6 +937,8 @@ class App {
 }
 
 const app = new App();
+// Für Module ohne Zugriff auf die Instanz (z. B. ink/ink-open.js: „✏️ Vorlage bearbeiten“, Meldungen).
+window.app = app;
 window.appNavigate = (v) => app.navigateToView(v);
 // Persönliche Einstellungen (views/user-settings.js) – z. B. für den Stift-Editor.
 window.appSettings = { get: () => app.userSettings.get(), set: (patch) => app.userSettings.set(patch) };

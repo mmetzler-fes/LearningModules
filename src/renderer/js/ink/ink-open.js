@@ -225,6 +225,17 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   const paper = {
     landscape,
     page,
+    // 🖨-Menü „Als Datei“: das eigene Dokument als .zlm – läuft im lm-editor auch offline (Lehrkraft).
+    files: mode === 'teacher' && editable && isDoc && mod?.id ? [{
+      label: 'Als .zlm (lm-editor)',
+      title: 'auch offline',
+      async onClick() {
+        try {
+          const { downloadModuleZlm } = await import('../zlm-download.js');
+          await downloadModuleZlm(mod.id);
+        } catch (err) { window.appToast?.(`.zlm: ${err.message}`, 'error'); }
+      },
+    }] : [],
     // Eigene Bausteine (Text, Tabelle, Bild über ⊕) – nicht in Klassenarbeiten: Dort ändert niemand den Aufbau.
     ownBlocks: !(examMode || examRun || content.kind === 'klassenarbeit'),
     mount(el, { solutions }) {

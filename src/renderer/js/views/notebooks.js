@@ -1697,10 +1697,8 @@ export class NotebooksView {
 
   /** Modul als .zlm herunterladen (Dokument oder Lernmodul ohne Dokument, Art „module“). */
   async _downloadZlm(mod) {
-    const res = await this.app.api._fetch(`/api/github-backup/zlm?id=${encodeURIComponent(mod.id)}`);
-    if (!res?.data) { this.app.showToast(res?.message || '.zlm ließ sich nicht erstellen.', 'error'); return; }
-    const bytes = Uint8Array.from(atob(res.data), (c) => c.charCodeAt(0));
-    downloadBlob(new Blob([bytes], { type: 'application/vnd.lm-editor.zlm+zip' }), res.fileName || 'Lernmodul.zlm');
+    const { downloadModuleZlm } = await import('../zlm-download.js');
+    try { await downloadModuleZlm(mod.id); } catch (err) { this.app.showToast(err.message, 'error'); }
   }
 
   async _downloadIpynb(topic, mod) {

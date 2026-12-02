@@ -140,3 +140,17 @@ Bild. Das neue SVG wird wie andere Bilder abgelegt (Nextcloud bzw. App).
 `DRAWIO_URL: http://drawio:8080` und reicht `/drawio/` an ihn weiter. Ohne
 `DRAWIO_URL` fehlen die Knöpfe. Der Editor lädt nichts von fremden Seiten.
 
+
+## Grafik aus LibreOffice Draw verlustfrei einfügen
+
+Draw legt beim Kopieren (Strg+C) neben PNG/EMF/SVXB auch ein **SVG der markierten Grafik** in die
+Zwischenablage. Der Editor nimmt beim Einfügen (Strg+V) zuerst dieses SVG – als Vektorgrafik, auf den
+Inhalt zugeschnitten, in Originalgröße – und nur sonst das PNG. Chrome fragt beim ersten Mal, ob die
+Seite die Zwischenablage lesen darf.
+
+- **Windows:** Draw meldet das SVG als `image/svg+xml` – Strg+C in Draw, Strg+V im Dokument.
+- **Linux:** Draw meldet es als `image/svg+xml;windows_formatname="image/svg+xml"`, das erkennt kein
+  Browser. Nach Strg+C in Draw `scripts/draw-svg-clipboard.sh` starten (am besten als Tastenkürzel),
+  dann Strg+V. SVXB, EMF und GDI-Metafile kann eine Webseite grundsätzlich nicht lesen.
+- Ohne Zwischenablage: in Draw *Exportieren → SVG* und die Datei über ➕ → 🖼 Bild… einfügen
+  (wird ebenso zugeschnitten).

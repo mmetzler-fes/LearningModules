@@ -66,6 +66,8 @@ export class NotebooksView {
   constructor(app) {
     this.app = app;
     this._tree = document.getElementById('notebookTree');
+    // Quick-Link erstellt oder zurückgezogen: „Erreichbar über“ ohne Neuladen nachziehen.
+    window.addEventListener('lm-links-changed', () => { if (this._data) void this._loadReach(); });
     this._cloudBtn = document.getElementById('btnNbCloud');
     this._cloudBtn?.addEventListener('click', (e) => {
       e.stopPropagation();

@@ -203,6 +203,7 @@ export class LinksView {
     if (!res.exists) {
       res = await this.app.api.saveQuickLink(kind, id, []).catch(() => null);
       if (!res?.exists) { this.app.showToast('Fehler: ' + (res?.message || 'Quick-Link konnte nicht erstellt werden.'), 'error'); return; }
+      linksChanged();
     } else if (kind === 'node') {
       // Der Inhalt folgt dem Knoten: neu dazugekommene Lernthemen gleich aufnehmen.
       const again = await this.app.api.saveQuickLink(kind, id, res.quick.classes.map((c) => c.id)).catch(() => null);
@@ -451,6 +452,7 @@ export class LinksView {
       if (!(await this.app.appConfirm(`Anonymen Link von „${link.name}“ zurückziehen?\n\nVerteilte und gedruckte QR-Codes funktionieren danach nicht mehr. Die Freigabe und ihre Klassenlinks bleiben.`))) return;
       await this.app.api.revokeLink(link.id, 'practice');
       if (link.hasExamLink) await this.app.api.revokeLink(link.id, 'exam');
+      linksChanged();
       this.app.showToast('Anonymer Link zurückgezogen', 'info');
       this.refresh();
     });
@@ -958,6 +960,7 @@ export class LinksView {
         return;
       }
       const wasEdit = !!this._editId;
+      linksChanged();
       this._closeEditor();
       // Geänderte Freigabe mit Klassenlinks: fragen, wer den neuen Stand übernimmt.
       const pending = !res.classId ? (res.classLinks || []).filter((c) => c.differs) : [];
@@ -1311,11 +1314,17 @@ export class LinksView {
       );
       if (!ok) return;
       await this.app.api.revokeLink(this._shareLink.id, this._shareAccess);
+      linksChanged();
       overlay.classList.add('hidden');
       this.app.showToast('Link zurückgezogen', 'info');
       this.refresh();
     });
   }
+}
+
+/** Links erstellt oder zurückgezogen: Ansichten, die „Erreichbar über“ zeigen (Notizbuch), laden neu. */
+function linksChanged() {
+  window.dispatchEvent(new CustomEvent('lm-links-changed'));
 }
 
 /**

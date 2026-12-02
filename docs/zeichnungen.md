@@ -97,6 +97,10 @@ Im Dokument-Editor:
 - **Mehrere Bilder untereinander → 📐 In draw.io übereinanderlegen (n
   Bilder) …**: Die Bilder kommen untereinander in eine Grafik; dort
   übereinanderschieben, **Speichern & Beenden** – sie werden ein Bild.
+- **Mehrere Bilder mit der Maus markieren** (auch über Überschriften und
+  Text hinweg), Rechtsklick → **📐 n markierte Bilder in draw.io
+  übereinanderlegen …**: Die Grafik steht danach an der Stelle des ersten
+  Bilds, der Text dazwischen bleibt.
 - **➕ → 📐 Grafik zeichnen (draw.io)…**: eine neue, leere Grafik.
 
 Nach dem Bearbeiten gehört die .odg (🖍 In Draw bearbeiten) nicht mehr zum

@@ -2061,11 +2061,13 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       if (sel) void pmEditBlock(sel.block, sel.apply);
     };
     return [
+      // Text zuerst: das Häufigste (z. B. zwischen zwei Bildern) – die Schreibmarke steht danach im neuen Absatz.
+      { label: '¶ Text', onClick: () => put([{ type: 'text', text: '' }]) },
+      '-',
       ...quizzes.slice(0, QUIZ_MENU_MAX).map((m) => ({
         label: `${window.H5P_TYPES?.[m.type]?.icon || '🧩'} ${m.title || m.type}`,
         onClick: () => put([{ type: 'quiz', module: m.id, title: m.title || 'Quiz' }]),
       })),
-      { label: '¶ Textabsatz', onClick: () => put([{ type: 'text', text: '' }]) },
       { label: '▦ Schreibfeld (Karo, Linien)', onClick: () => putAndEdit(STARTERS.karo) },
       { label: '🧩 Quiz aus dem Lernnotizbuch…', onClick: async () => { const b = await pickQuiz(); if (b) put([b]); } },
       ...(pdfAllowed ? [{ label: '📄 PDF an dieser Stelle', onClick: async () => { const b = await insertPdfBlocks(); if (b) put(b); } }] : []),

@@ -97,8 +97,12 @@ Im Dokument-Editor:
 - **Mehrere Bilder untereinander → 📐 In draw.io übereinanderlegen (n
   Bilder) …**: Die Bilder kommen untereinander in eine Grafik; dort
   übereinanderschieben, **Speichern & Beenden** – sie werden ein Bild.
-- **Mehrere Bilder mit der Maus markieren** (auch über Überschriften und
-  Text hinweg), Rechtsklick → **📐 n markierte Bilder in draw.io
+- **Mehrere Bilder markieren:** erstes Bild anklicken, **Umschalt+Klick**
+  auf das letzte (alle dazwischen), **Strg+Klick** schaltet einzelne dazu
+  oder weg – markierte Bilder haben einen orangen Rahmen, ein Klick ohne
+  Taste hebt die Markierung auf. Über Text hinweg geht auch Markieren mit
+  der Maus (im Text beginnen, nicht auf einem Bild – das verschiebt es).
+  Dann Rechtsklick → **📐 n markierte Bilder in draw.io
   übereinanderlegen …**: Die Grafik steht danach an der Stelle des ersten
   Bilds, der Text dazwischen bleibt.
 - **➕ → 📐 Grafik zeichnen (draw.io)…**: eine neue, leere Grafik.

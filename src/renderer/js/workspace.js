@@ -181,6 +181,8 @@ class Workspace {
     cover.show('home');
     try {
       await closeInk();
+      // Vollbild-Ansichten über der App (Dokument-Betrachter von „Datei öffnen“) schließen – 🏠 führt immer zurück.
+      document.querySelectorAll('.zlm-viewer .zlm-viewer-close').forEach((b) => b.click());
       this.markHome();
       await this.onHome?.();
       await frame();

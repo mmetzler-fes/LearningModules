@@ -21,7 +21,13 @@ Kopf und Leiste stehen fest; nur der Baum und die Vorschau rollen, jeder für
 sich. Suche, Ansicht und Knöpfe bleiben so auch tief im Baum erreichbar (auf
 schmalen Bildschirmen rollt die ganze Seite). In der Leiste:
 
-- **➕ Neues Book** und **📥 Hinzufügen ▾** mit 📂 Datei öffnen, 📥 Importieren,
+- **➕ Neu ▾** mit Neues Book, Neuer Bereich, Neuer Abschnitt, Neues Lernthema und
+  Neues Dokument. Angelegt wird dort, wo gerade ausgewählt ist: der Eintrag in der
+  Vorschau, sonst die zuletzt angetippte Zeile, sonst der Ordner, in den man
+  hineingewechselt ist. Das Menü nennt jeweils das Ziel; ein
+  Lernthema oder Dokument kommt direkt hinter das gewählte Lernthema, ein Bereich
+  oder Abschnitt aus einem Abschnitt heraus eine Ebene höher.
+- **📥 Hinzufügen ▾** mit 📂 Datei öffnen, 📥 Importieren,
   🧱 Struktur importieren und 🟪 OneNote übernehmen.
 - **⊞** alles aufklappen, **⊟** alles zuklappen, **☑** auswählen.
 - **☁️** Stand des Nextcloud-Abbilds (✓ abgeglichen, ⟳ läuft, ⚠ Fehler) –

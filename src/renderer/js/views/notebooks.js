@@ -91,7 +91,18 @@ export class NotebooksView {
     this._btnSelect = document.getElementById('btnNotebookSelect');
     this._btnSelect?.addEventListener('click', () => this._setSelMode(!this._selMode));
 
-    document.getElementById('btnNotebookNewBook')?.addEventListener('click', () => this._createNode('book', null));
+    // ➕ Neu ▾: Book, Bereich, Abschnitt, Lernthema, Dokument – dorthin, wo gerade ausgewählt ist (_newTarget).
+    const newBtn = document.getElementById('btnNotebookNew');
+    newBtn?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this._menuAnchor === newBtn) { this._closeMenu(); return; }
+      this._openMenu(this._newMenu(), ...this._below(newBtn), { anchor: newBtn });
+    });
+    // Zuletzt angetippte Zeile im Baum: gilt als ausgewählt, wenn die Vorschau zu ist.
+    this._tree?.addEventListener('click', (e) => {
+      const row = e.target.closest?.('.nb-row[data-key]');
+      if (row && /^[ntm]:/.test(row.dataset.key)) this._picked = row.dataset.key;
+    }, true);
     // 📥 Hinzufügen ▾: die selten gebrauchten Wege, Inhalte ins Notizbuch zu holen.
     const addBtn = document.getElementById('btnNotebookAdd');
     addBtn?.addEventListener('click', (e) => {
@@ -525,7 +536,7 @@ export class NotebooksView {
         : this._view === 'quizzes' && this._data.topics.length
           ? '<div class="empty-state"><span class="empty-icon">🧩</span><p>Noch keine Quizze. Unter <strong>Alles</strong> stehen die Lernthemen mit Dokumenten.</p></div>'
         : `<div class="empty-state"><span class="empty-icon">📓</span>
-            <p>Noch keine Notebooks. Mit <strong>➕ Neues Book</strong> geht es los – oder lege Lernthemen an, sie erscheinen dann unter „Unsortiert“.</p></div>`;
+            <p>Noch keine Notebooks. Mit <strong>➕ Neu ▾ → Neues Book</strong> geht es los – oder lege Lernthemen an, sie erscheinen dann unter „Unsortiert“.</p></div>`;
     }
   }
 
@@ -1855,6 +1866,56 @@ export class NotebooksView {
     });
   }
 
+  /**
+   * Wo „➕ Neu“ anlegt: der gewählte Eintrag – in der Vorschau geöffnet, sonst zuletzt angetippt, sonst der
+   * Ordner, in den man hineingewechselt ist. Liefert { node, topic }: den Ordner und ggf. das gewählte Lernthema.
+   */
+  _newTarget() {
+    const keys = [this._preview?.open ? this._preview.currentKey : null, this._picked];
+    for (const key of keys) {
+      if (!key) continue;
+      const id = key.slice(2);
+      if (key.startsWith('n:') && this._nodes.has(id)) return { node: this._nodes.get(id), topic: null };
+      let topic = key.startsWith('t:') ? this._topics.get(id) : null;
+      if (key.startsWith('m:')) topic = [...this._topics.values()].find((t) => (t.modules || []).some((m) => m.id === id)) || null;
+      if (topic && topic.isOwn !== false && this._placeOf.has(topic.id)) {
+        const nodeId = this._placeOf.get(topic.id).nodeId;
+        return { node: nodeId ? this._nodes.get(nodeId) || null : null, topic };
+      }
+    }
+    return { node: (this._focus && this._nodes.get(this._focus)) || null, topic: null };
+  }
+
+  /** Einträge von ➕ Neu ▾ – mit dem Ziel im Namen, damit man sieht, wohin es kommt. */
+  _newMenu() {
+    const { node, topic } = this._newTarget();
+    const q = (n) => `„${n.title}“`;
+    // Bereich/Abschnitt: in den gewählten Ordner, in einem Abschnitt eine Ebene höher (Abschnitte enthalten nur Lernthemen).
+    let holder = node;
+    while (holder && !canHoldNode(holder.kind, 'area')) holder = this._nodes.get(holder.parentId) || null;
+    // Lernthema/Dokument: in den Ordner, direkt hinter das gewählte Lernthema.
+    const after = () => {
+      if (!topic) return null;
+      const i = (this._childTopics.get(node?.id || '') || []).findIndex((t) => t.id === topic.id);
+      return i < 0 ? null : i + 1;
+    };
+    const where = node ? ` in ${q(node)}` : ' (Unsortiert)';
+    const items = [
+      { label: '📓 Neues Book', run: () => this._createNode('book', null) },
+      holder
+        ? { label: `📂 Neuer Bereich in ${q(holder)}`, run: () => this._createNode('area', holder.id) }
+        : { label: '📂 Neuer Bereich', title: 'Erst ein Book oder einen Bereich auswählen – ein Bereich gehört in ein Book', disabled: true, run: () => {} },
+      holder
+        ? { label: `📑 Neuer Abschnitt in ${q(holder)}`, run: () => this._createNode('section', holder.id) }
+        : { label: '📑 Neuer Abschnitt', title: 'Erst ein Book oder einen Bereich auswählen – ein Abschnitt gehört in ein Book oder einen Bereich', disabled: true, run: () => {} },
+      { label: `➕ Neues Lernthema${where}`, title: topic ? `Hinter „${topic.title}“` : '', run: () => this._createTopic(node?.id || null, after()) },
+    ];
+    if ((this.app.state.currentUser?.features || []).includes('worksheets')) {
+      items.push({ label: `📄 Neues Dokument${where}`, title: `Lernthema und gleichnamiges Dokument in einem Schritt – der Editor öffnet sich gleich${topic ? ` (hinter „${topic.title}“)` : ''}`, run: () => this._createDocument(node?.id || null, after()) });
+    }
+    return items;
+  }
+
   async _createNode(kind, parentId) {
     const title = await this._ask(`➕ ${KIND[kind].label} anlegen`, 'Name');
     if (!title) return;
@@ -1907,13 +1968,13 @@ export class NotebooksView {
     await this.refresh();
   }
 
-  async _createTopic(nodeId) {
+  async _createTopic(nodeId, index = null) {
     const title = await this._ask('➕ Neues Lernthema', 'Titel');
     if (!title) return;
     const topic = await this.app.api.saveTopic({ title, description: '' });
     if (failed(topic) || !topic.id) { this.app.showToast('Fehler: ' + (topic?.message || 'Anlegen fehlgeschlagen'), 'error'); return; }
-    await this.app.api.moveInNotebook('topic', topic.id, nodeId, null);
-    this._open.add('n:' + nodeId);
+    await this.app.api.moveInNotebook('topic', topic.id, nodeId, index);
+    this._open.add('n:' + (nodeId || ''));
     this._open.add('t:' + topic.id);
     this._saveOpen();
     await this.refresh();
@@ -1923,13 +1984,13 @@ export class NotebooksView {
    * 📄 Neues Dokument: einmal den Titel – daraus das Lernthema im Ordner und ein Dokument
    * gleichen Namens (der Modul-Editor öffnet sich mit Typ und Titel; gespeichert wird dort).
    */
-  async _createDocument(nodeId) {
+  async _createDocument(nodeId, index = null) {
     const title = await this._ask('📄 Neues Dokument', 'Titel');
     if (!title) return;
     const topic = await this.app.api.saveTopic({ title, description: '' });
     if (failed(topic) || !topic.id) { this.app.showToast('Fehler: ' + (topic?.message || 'Anlegen fehlgeschlagen'), 'error'); return; }
-    await this.app.api.moveInNotebook('topic', topic.id, nodeId, null);
-    this._open.add('n:' + nodeId);
+    await this.app.api.moveInNotebook('topic', topic.id, nodeId, index);
+    this._open.add('n:' + (nodeId || ''));
     this._open.add('t:' + topic.id);
     this._saveOpen();
     await this.app.modulesView.openFrom('teacher-notebooks', topic.id, null, 'edit', { type: 'document', title });

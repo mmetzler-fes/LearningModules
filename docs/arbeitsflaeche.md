@@ -25,6 +25,9 @@ Wie in GoodNotes steht oben eine Leiste mit **🏠 Home** und je offenem Dokumen
 
 - Jedes Dokument eines Lernthemas, das im Stift-Editor geöffnet wird, bekommt einen Tab. **Home** ist die App (Notizbuch).
 - Die Leiste erscheint erst mit dem ersten Tab.
+- Auch ein Modul im **Modul-Editor** ist ein Tab (✏️). 🏠 oder ein Menüpunkt der Seitenleiste führt
+  zurück; der Stand bleibt als Entwurf gesichert und der Tab offen. Ein Klick auf den Tab macht ohne
+  Rückfrage dort weiter. Speichern oder Abbrechen schließen den Tab, ✕ sichert vorher den Entwurf.
 
 ## Im Stift-Editor
 

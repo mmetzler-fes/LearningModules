@@ -2902,6 +2902,19 @@ body.html-app-large .quiz-actions { margin-top: 8px; padding-top: 8px; flex-shri
   box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.06);
 }
 
+/* Text und Wörter in einem zweigeteilten Rahmen: mit Platz nebeneinander (Wörter rechts, laufen beim
+   Scrollen oben mit), schmal untereinander (Wörter unten, bleiben unten im Bild). Kein Streifen neben dem Blatt. */
+.dtw-container { container-type: inline-size; }
+.dtw-split { display: flex; flex-direction: column; gap: 12px; }
+.dtw-split > .dtw-text-area { min-width: 0; margin-bottom: 0; }
+@container (min-width: 34rem) {
+  .dtw-split { flex-direction: row; align-items: flex-start; }
+  .dtw-split > .dtw-text-area { flex: 1 1 auto; }
+  .dtw-split > .dtw-word-bank {
+    flex: 0 0 clamp(9rem, 30%, 16rem); align-content: flex-start;
+    position: sticky; top: 8px; bottom: auto; max-height: 80vh; box-shadow: none;
+  }
+}
 .dtw-chip {
   display: inline-block;
   padding: 6px 14px;

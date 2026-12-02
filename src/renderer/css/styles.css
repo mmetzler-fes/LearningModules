@@ -3900,6 +3900,17 @@ body.html-app-large .quiz-actions { margin-top: 8px; padding-top: 8px; flex-shri
 
 .docspec { line-height: 1.55; overflow-wrap: anywhere; }
 .docspec .ds-heading { margin: 1.2em 0 0.5em; }
+/* Inhaltsverzeichnis (Baustein toc): Einträge aus den Überschriften, eingerückt je Ebene, anklickbar. */
+.docspec .ds-toc { margin: 0.8em 0 1.2em; }
+.docspec .ds-toc-title { font-weight: 700; margin: 0 0 0.4em; }
+.docspec .ds-toc-entry { margin: 0.15em 0; }
+.docspec .ds-toc-l1 { font-weight: 600; }
+.docspec .ds-toc-l2 { padding-left: 1.6em; }
+.docspec .ds-toc-l3 { padding-left: 3.2em; font-size: 0.95em; }
+.docspec .ds-toc-num { display: inline-block; min-width: 2.4em; color: #475569; }
+.docspec .ds-toc-link { color: inherit; text-decoration: none; }
+.docspec .ds-toc-link:hover { text-decoration: underline; }
+.docspec .ds-toc-empty { color: #64748b; font-style: italic; }
 .docspec h2.ds-heading { font-size: 1.35em; }
 .docspec h3.ds-heading { font-size: 1.15em; }
 .docspec h4.ds-heading { font-size: 1em; }

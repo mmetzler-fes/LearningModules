@@ -2065,6 +2065,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     return [
       // Text zuerst: das Häufigste (z. B. zwischen zwei Bildern) – die Schreibmarke steht danach im neuen Absatz.
       { label: '¶ Text', onClick: () => put([{ type: 'text', text: '' }]) },
+      { label: '📑 Inhaltsverzeichnis', onClick: () => put([{ type: 'toc' }]) },
       '-',
       ...quizzes.slice(0, QUIZ_MENU_MAX).map((m) => ({
         label: `${window.H5P_TYPES?.[m.type]?.icon || '🧩'} ${m.title || m.type}`,

@@ -64,6 +64,8 @@ from odf.style import (
 from odf.draw import A as DrawA, CustomShape, EnhancedGeometry, Frame, G, Image, Object, Rect, TextBox
 from odf.table import CoveredTableCell, Table, TableCell, TableColumn, TableRow
 from odf.text import A, H, LineBreak, List, ListItem, ListLevelStyleBullet, ListLevelStyleNumber, ListStyle, P, S, Span
+from odf.text import (IndexBody, IndexEntryChapter, IndexEntryPageNumber, IndexEntryTabStop, IndexEntryText,
+                      IndexTitleTemplate, TableOfContent, TableOfContentEntryTemplate, TableOfContentSource)
 
 # Zwei Wurzeln: GEN ist dieser Generator (Code, Grundvorlage, styles.yaml),
 # ROOT das Projekt mit kurse/, eigenen Vorlagen und build/ – beim CLI-Aufruf
@@ -217,6 +219,56 @@ def ensure_style(doc, name: str, family: str, present: set[str]) -> None:
     doc.styles.addElement(style)
     present.add(name)
     print(f"  ! Formatvorlage '{name}' fehlt in der Vorlage – Ersatz angelegt", file=sys.stderr)
+
+
+TOC_DEFAULT_TITLE = "Inhaltsverzeichnis"
+
+
+def ensure_toc_styles(doc, present: set[str], levels: int) -> None:
+    """Absatzvorlagen des Inhaltsverzeichnisses (wie Writers „Verzeichnis 1 …“), falls die Vorlage
+    sie nicht mitbringt: Ebene 1 fett, darunter je 0,6 cm eingerückt."""
+    names = {s.getAttribute("name") for s in doc.styles.childNodes if getattr(s, "qname", None) == (STYLENS, "style")}
+    wanted = [("Contents_20_Heading", "Contents Heading", None)] + [(f"Contents_20_{n}", f"Contents {n}", n) for n in range(1, levels + 1)]
+    for name, display, level in wanted:
+        if name in names or name in present:
+            continue
+        style = Style(name=name, displayname=display, family="paragraph", parentstylename="Standard")
+        if level is None:
+            style.addElement(ParagraphProperties(marginbottom="0.2cm", keepwithnext="always"))
+            style.addElement(TextProperties(fontweight="bold", fontsize="13pt"))
+        else:
+            style.addElement(ParagraphProperties(marginleft=f"{0.6 * (level - 1):.1f}cm", margintop="0.06cm", marginbottom="0.06cm"))
+            if level == 1:
+                style.addElement(TextProperties(fontweight="bold"))
+        doc.styles.addElement(style)
+        present.add(name)
+
+
+def toc_element(block: dict[str, Any], ctx: dict) -> TableOfContent:
+    """Echtes Writer-Inhaltsverzeichnis (Nummer, Text, Punkte, Seitenzahl). Die Einträge füllt
+    LibreOffice beim Aktualisieren (update_indexes.py, vor dem PDF) – bis dahin ein Hinweis."""
+    levels = block.get("levels") if block.get("levels") in (1, 2, 3) else 2
+    shift = ctx.get("level_shift", 0)
+    title = block.get("title") if isinstance(block.get("title"), str) else TOC_DEFAULT_TITLE
+    ensure_toc_styles(ctx["doc"], ctx["present"], levels + shift)
+    ctx["toc_index"] = ctx.get("toc_index", 0) + 1
+    ctx["has_toc"] = True
+    toc = TableOfContent(name=f"Inhaltsverzeichnis{ctx['toc_index']}", protected="true")
+    source = TableOfContentSource(outlinelevel=levels + shift, useoutlinelevel="true", useindexmarks="false")
+    if title.strip():
+        source.addElement(IndexTitleTemplate(stylename="Contents_20_Heading", text=title.strip()))
+    for level in range(1, levels + shift + 1):
+        tpl = TableOfContentEntryTemplate(outlinelevel=level, stylename=f"Contents_20_{level}")
+        tpl.addElement(IndexEntryChapter(display="number"))
+        tpl.addElement(IndexEntryText())
+        tpl.addElement(IndexEntryTabStop(type="right", leaderchar="."))
+        tpl.addElement(IndexEntryPageNumber())
+        source.addElement(tpl)
+    toc.addElement(source)
+    body = IndexBody()
+    body.addElement(P(stylename="Contents_20_1", text="Inhaltsverzeichnis – in LibreOffice mit Extras › Aktualisieren füllen."))
+    toc.addElement(body)
+    return toc
 
 
 def ensure_pagebreak_style(doc, present: set[str], name: str = "AB_Seitenumbruch") -> str:
@@ -2810,6 +2862,9 @@ def render_block_content(block: Any, styles: dict[str, str], ctx: dict[str, Any]
     elif kind == "pagebreak":
         out.append(P(stylename=ctx["pagebreak_style"], text=""))
 
+    elif kind == "toc":
+        out.append(toc_element(block, ctx))
+
     elif kind == "quiz":
         # Quiz aus LearningModules: Die App setzt vor dem Druck QR-Code und
         # Adresse ein. Hier (Kurs-Projekt) bleibt nur ein Hinweis.
@@ -3041,6 +3096,32 @@ def resolve_path(name: str, search: list[Path]) -> Path:
     raise SystemExit(f"Datei nicht gefunden: {name} (gesucht in {', '.join(map(str, search))})")
 
 
+def has_toc(path: Path) -> bool:
+    try:
+        with zipfile.ZipFile(path) as z:
+            return b"<text:table-of-content " in z.read("content.xml")
+    except (OSError, KeyError, zipfile.BadZipFile):
+        return False
+
+
+def update_indexes(paths: list[Path]) -> None:
+    """Inhaltsverzeichnisse füllen (Einträge, Seitenzahlen) – soffice --convert-to tut das nicht.
+    Braucht Python mit UNO (RENDERER_UNO_PYTHON, sonst /usr/bin/python3); fehlt es, bleibt der Hinweis."""
+    todo = [p for p in paths if p.suffix == ".odt" and has_toc(p)]
+    if not todo:
+        return
+    uno_python = os.environ.get("RENDERER_UNO_PYTHON", "/usr/bin/python3")
+    if not Path(uno_python).exists():
+        print("  ! Inhaltsverzeichnis nicht gefüllt: Python mit UNO fehlt", file=sys.stderr)
+        return
+    profile = os.environ.get("SOFFICE_PROFILE")
+    profile_dir = Path(f"{profile}-uno") if profile else ROOT / ".lo-uno"
+    proc = subprocess.run([uno_python, str(Path(__file__).resolve().parent / "update_indexes.py"), str(profile_dir.resolve()), *map(str, todo)],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, timeout=240)
+    if proc.returncode != 0:
+        print(f"  ! Inhaltsverzeichnis nicht gefüllt: {proc.stderr.strip()[-300:]}", file=sys.stderr)
+
+
 def convert_to_pdf(paths: list[Path]) -> None:
     """Alle erzeugten Dokumente in einem einzigen soffice-Aufruf nach PDF.
 
@@ -3164,6 +3245,7 @@ def main() -> int:
         if args.loesung or args.nur_loesung:
             created.append(build(spec_path, args.out, args.template, mode="loesung"))
 
+    update_indexes(created)
     if args.pdf:
         convert_to_pdf(created)
     return 0

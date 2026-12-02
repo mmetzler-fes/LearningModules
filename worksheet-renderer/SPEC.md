@@ -61,6 +61,9 @@ content:
   - type: spacer                # nur Leerraum, ohne Raster
     lines: 4
   - type: pagebreak
+  - type: toc                   # Inhaltsverzeichnis (Writer): Nummer, Titel, Seitenzahl
+    levels: 2                   # optional: 1–3 Ebenen (Vorgabe 2)
+    title: Inhaltsverzeichnis   # optional, leer = ohne Überschrift; gefüllt per update_indexes.py (UNO)
   - type: heading               # Überschrift OHNE Nummer, zählt nicht mit
     level: 1                    # 1–3 (wie section/task/subtask)
     text: Vorwort

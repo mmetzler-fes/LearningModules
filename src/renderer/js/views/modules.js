@@ -866,10 +866,7 @@ export class ModulesView {
       if (restore) {
         const full = d.local ? { data: d.local.data } : await this.app.api.getDraft(d.draftKey).catch(() => null);
         if (full && full.data) { this._applyDraftData(full.data); key = d.draftKey; preset = null; }
-      } else {
-        await this.app.api.deleteDraft(d.draftKey).catch(() => {});
-        await localDrafts.remove(user, d.draftKey);
-      }
+      } else await this._deleteDraftEverywhere(d.draftKey);
     }
     // Vorbelegt (z. B. „📄 Neues Dokument“): Typ und Titel stehen schon, der Editor ist offen.
     if (preset) {
@@ -943,6 +940,9 @@ export class ModulesView {
       const local = await localDrafts.get(this._userKey(), key);
       const fromBrowser = !!local && (!existing || local.updatedAt > new Date(existing.updatedAt).getTime() + 5000);
       const found = fromBrowser ? { data: local.data, updatedAt: local.updatedAt, title: local.title } : existing;
+      // Entwurf ohne Unterschied zum Geöffneten (z. B. nur anders gegliedert gesichert): nichts zu
+      // fragen, aber weg damit – sonst bliebe er liegen und blockierte z. B. die KI-Schnittstelle.
+      if ((existing || local) && !(found && JSON.stringify(found.data) !== baseline)) await this._deleteDraftEverywhere(key);
       if (found && JSON.stringify(found.data) !== baseline) {
         // Zurück über den Tab (oder nach dem Neuladen): einfach weitermachen, ohne Rückfrage.
         const restore = this._resumeTab ? true : await this.app.appConfirm(
@@ -951,10 +951,7 @@ export class ModulesView {
           + '\n\nWiederherstellen? Mit „Abbrechen“ wird er verworfen.',
         );
         if (restore) this._applyDraftData(found.data);
-        else {
-          await this.app.api.deleteDraft(key).catch(() => {});
-          await localDrafts.remove(this._userKey(), key);
-        }
+        else await this._deleteDraftEverywhere(key);
       }
     }
     // baseline bleibt der gespeicherte Stand: Ein wiederhergestellter Entwurf
@@ -1035,10 +1032,20 @@ export class ModulesView {
   async _discardDraft() {
     const d = this._draft;
     this._stopDraft();
-    if (d) {
-      await localDrafts.remove(this._userKey(), d.key);
-      await this.app.api.deleteDraft(d.key).catch(() => {});
-    }
+    if (d) await this._deleteDraftEverywhere(d.key);
+  }
+
+  /**
+   * Entwurf verwerfen – im Browser und auf dem Server. Klappt das auf dem Server nicht (Netz, Anmeldung),
+   * sagt eine Meldung es, statt den Entwurf still liegen zu lassen. Gibt true zurück, wenn er weg ist.
+   */
+  async _deleteDraftEverywhere(key) {
+    await localDrafts.remove(this._userKey(), key).catch(() => {});
+    let res = null;
+    try { res = await this.app.api.deleteDraft(key); } catch (_) { res = null; }
+    if (res && res.success === true) return true;
+    this.app.showToast('Der Entwurf ließ sich auf dem Server nicht verwerfen (Netz oder Anmeldung?). Bitte das Modul später noch einmal öffnen und verwerfen.', 'error');
+    return false;
   }
 
   /** Wem die lokalen Entwürfe gehören (getrennt je Konto auf geteilten Rechnern). */

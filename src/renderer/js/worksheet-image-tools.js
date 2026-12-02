@@ -110,11 +110,102 @@
   // Datei ablegen (verkleinert große Fotos) – auch für den neuen Editor.
   window.appImageStore = (file) => storeImage(file);
 
-  /** Datei → data:-URL; Fotos über MAX_EDGE werden verkleinert. */
+  const SVG_UNIT_CM = { cm: 1, mm: 0.1, in: 2.54, pt: 2.54 / 72, pc: 2.54 / 6, px: 2.54 / 96, '': 2.54 / 96 };
+  const SVG_SHAPES = 'path,rect,circle,ellipse,line,polyline,polygon,text,image,use';
+
+  /**
+   * SVG auf den sichtbaren Inhalt zuschneiden: LibreOffice Draw exportiert die ganze Seite
+   * (A4), die Zeichnung ist nur ein kleiner Teil davon – sonst bleibt der leere Rand im Bild
+   * (und in draw.io). Misst die sichtbaren Formen im Browser, setzt viewBox/Breite/Höhe neu.
+   * → { text, widthCm? } (unverändert, wenn es nichts abzuschneiden gibt).
+   */
+  function trimSvg(text) {
+    let doc;
+    try { doc = new DOMParser().parseFromString(text, 'image/svg+xml'); } catch (_) { return { text }; }
+    const svg = doc.documentElement;
+    if (!svg || svg.nodeName !== 'svg' || doc.querySelector('parsererror')) return { text };
+    const host = document.createElement('div');
+    host.style.cssText = 'position:fixed;left:-20000px;top:0;width:2000px;height:2000px;opacity:0;pointer-events:none;overflow:hidden';
+    const live = document.importNode(svg, true);
+    // Unsichtbar messen, ohne Skripte (Bild-SVG soll ohnehin keine haben).
+    live.querySelectorAll('script, foreignObject script').forEach((x) => x.remove());
+    host.appendChild(live);
+    document.body.appendChild(host);
+    let box = null;
+    let vb = null;
+    try {
+      const root = live.getScreenCTM();
+      if (!root) return { text };
+      const inv = root.inverse();
+      const base = live.viewBox?.baseVal;
+      vb = base && base.width ? { x: base.x, y: base.y, w: base.width, h: base.height } : null;
+      for (const el of live.querySelectorAll(SVG_SHAPES)) {
+        if (el.closest('defs, clipPath, mask, pattern, marker, symbol')) continue;
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') continue;
+        const tag = el.localName;
+        if (!['text', 'image', 'use'].includes(tag) && cs.fill === 'none' && cs.stroke === 'none') continue;
+        if (tag === 'text' && !el.textContent.trim()) continue;
+        let b;
+        try { b = el.getBBox(); } catch (_) { continue; }
+        if (!b || (!b.width && !b.height)) continue;
+        const ctm = el.getScreenCTM();
+        if (!ctm) continue;
+        const m = inv.multiply(ctm);
+        const sw = cs.stroke !== 'none' ? (parseFloat(cs.strokeWidth) || 0) / 2 : 0;
+        for (const [x, y] of [[b.x - sw, b.y - sw], [b.x + b.width + sw, b.y - sw], [b.x - sw, b.y + b.height + sw], [b.x + b.width + sw, b.y + b.height + sw]]) {
+          const p = new DOMPoint(x, y).matrixTransform(m);
+          box = box ? { x0: Math.min(box.x0, p.x), y0: Math.min(box.y0, p.y), x1: Math.max(box.x1, p.x), y1: Math.max(box.y1, p.y) }
+            : { x0: p.x, y0: p.y, x1: p.x, y1: p.y };
+        }
+      }
+    } finally {
+      host.remove();
+    }
+    if (!box || box.x1 <= box.x0 || box.y1 <= box.y0) return { text };
+    // Ohne viewBox: Nutzereinheiten = Pixel der angegebenen Breite/Höhe.
+    const len = (v) => { const m = /^\s*([\d.]+)\s*([a-z]*)\s*$/i.exec(v || ''); return m ? { n: Number(m[1]), unit: m[2].toLowerCase() } : null; };
+    const wAttr = len(svg.getAttribute('width'));
+    const hAttr = len(svg.getAttribute('height'));
+    if (!vb) vb = { x: 0, y: 0, w: wAttr?.n || box.x1, h: hAttr?.n || box.y1 };
+    const pad = Math.max(box.x1 - box.x0, box.y1 - box.y0) * 0.02;
+    const x = box.x0 - pad;
+    const y = box.y0 - pad;
+    const w = box.x1 - box.x0 + 2 * pad;
+    const h = box.y1 - box.y0 + 2 * pad;
+    // Kaum Rand: lassen, wie es ist.
+    if (w * h > vb.w * vb.h * 0.85) return { text };
+    const r = (n) => Math.round(n * 1000) / 1000;
+    svg.setAttribute('viewBox', `${r(x)} ${r(y)} ${r(w)} ${r(h)}`);
+    let widthCm;
+    if (wAttr && hAttr && wAttr.unit in SVG_UNIT_CM && wAttr.unit !== '%') {
+      const sx = wAttr.n / vb.w;
+      const sy = hAttr.n / vb.h;
+      svg.setAttribute('width', `${r(w * sx)}${wAttr.unit}`);
+      svg.setAttribute('height', `${r(h * sy)}${hAttr.unit}`);
+      widthCm = w * sx * SVG_UNIT_CM[wAttr.unit];
+    } else {
+      svg.setAttribute('width', String(r(w)));
+      svg.setAttribute('height', String(r(h)));
+      widthCm = w * SVG_UNIT_CM.px;
+    }
+    return { text: new XMLSerializer().serializeToString(svg), widthCm };
+  }
+  window.appTrimSvg = trimSvg;
+
+  /** Datei → data:-URL; Fotos über MAX_EDGE werden verkleinert, SVG auf den Inhalt zugeschnitten. */
   function readImage(file) {
     return new Promise((resolve, reject) => {
       if (!file || !/^image\/(png|jpeg|gif|webp|svg\+xml)$/.test(file.type)) {
         reject(new Error('Bitte ein Bild wählen (PNG, JPEG, GIF, WebP oder SVG).'));
+        return;
+      }
+      if (/svg/.test(file.type)) {
+        file.text().then((text) => {
+          const trimmed = trimSvg(text);
+          const src = `data:image/svg+xml;base64,${btoa(unescape(encodeURIComponent(trimmed.text)))}`;
+          resolve({ src, ...(trimmed.widthCm ? { widthCm: trimmed.widthCm } : {}) });
+        }, () => reject(new Error('Die Datei ließ sich nicht lesen.')));
         return;
       }
       const reader = new FileReader();

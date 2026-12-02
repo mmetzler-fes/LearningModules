@@ -2110,7 +2110,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
   };
   /** Bilddatei wählen: über dieselbe Ablage wie der alte Editor, sonst als data:-Adresse. */
   const pickImageFile = () => new Promise((resolve) => {
-    const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp' });
+    const input = Object.assign(document.createElement('input'), { type: 'file', accept: 'image/png,image/jpeg,image/gif,image/webp,image/svg+xml,.svg' });
     input.onchange = () => { if (input.files?.[0]) void imageFromFile(input.files[0]).then(resolve); else resolve(null); };
     input.click();
   });
@@ -2124,7 +2124,10 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         reader.onerror = no;
         reader.readAsDataURL(file);
       });
-      return { type: 'image', src, width: '12cm', alt: (file.name || '').replace(/\.[^.]+$/, '') };
+      // Zugeschnittene Zeichnung (SVG aus Draw): in ihrer echten Größe, höchstens Satzbreite.
+      const cm = Number(stored?.widthCm);
+      const width = cm > 0 ? `${Math.round(Math.max(1, Math.min(Number(fullWidthCm()) || 16.5, cm)) * 10) / 10}cm` : '12cm';
+      return { type: 'image', src, width, alt: (file.name || '').replace(/\.[^.]+$/, '') };
     } catch (err) {
       status.textContent = `❌ Bild: ${err.message}`;
       return null;

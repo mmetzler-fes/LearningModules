@@ -18,7 +18,7 @@ describe('WorksheetsService.prepare', () => {
 
   it('ohne Notebook: Titel des Moduls ist die Kopfzeile', async () => {
     const { job } = await service.prepare({ titel: 'alt', nummer: 3, kurs: 'X', content: ['x'] }, 'Ohmsches Gesetz', ['odt']);
-    expect(job.spec).toEqual({ titel: 'Ohmsches Gesetz', meta: { TITEL: 'Ohmsches Gesetz' }, content: ['x'] });
+    expect(job.spec).toEqual({ titel: 'Ohmsches Gesetz', meta: { TITEL: 'Ohmsches Gesetz', PUNKTE: '' }, content: ['x'] });
     expect(job.outputs).toEqual(['odt']);
   });
 
@@ -32,7 +32,7 @@ describe('WorksheetsService.prepare', () => {
   it('mit Notebook: Kopfzeile aus dem Kurs, Verweise aufgelöst, Kurs-Meta übernommen', async () => {
     const { job, warnings } = await service.prepare(
       { content: ['Siehe Blatt {{blatt:06_v}} und {{blatt:weg}}'] }, 'Der AD-Wandler', ['pdf'], ctx());
-    expect(job.spec.meta).toEqual({ SCHULE: 'FES', TITEL: 'Arduino 2.1 – Der AD-Wandler' });
+    expect(job.spec.meta).toEqual({ SCHULE: 'FES', TITEL: 'Arduino 2.1 – Der AD-Wandler', PUNKTE: '' });
     expect(job.spec.content).toEqual(['Siehe Blatt 1.6 und ⚠ Blatt fehlt: weg']);
     expect(job.course).toEqual({ autor: 'M. M.' });
     expect(warnings).toEqual(['Verweis auf fehlende Blätter: weg']);

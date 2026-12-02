@@ -1,7 +1,7 @@
 import { mountPlantLibrary } from '../../lm-editor/src/labs/plant-library-ui.js';
 
 /**
- * 🏭 SPS-Anlagen: die Bibliothek der Anlagen des SPS-Labors als eigener Menüpunkt – Ordner anlegen,
+ * 🧪 E-Labore (Menüpunkt, früher „🏭 SPS-Anlagen“): Reiter SPS-Labor und SPS-Labor Pro, darunter die Bibliothek der Anlagen des SPS-Labors als eigener Menüpunkt – Ordner anlegen,
  * umbenennen, verschieben, Anlagen ansehen, teilen, PLC-Lab-Dateien direkt in einen Ordner übernehmen.
  * Dieselbe Ansicht wie im Labor („📚 Anlage aus der Bibliothek“), nur ohne „Einsetzen“.
  * Docs: docs/plant-library.md.
@@ -13,6 +13,17 @@ export class PlantLibraryView {
   }
 
   refresh() {
+    // Reiter SPS-Labor | SPS-Labor Pro: je Labor seine Hinweise; die Anlagen-Bibliothek gilt für beide.
+    const tabs = document.getElementById('elabTabs');
+    if (tabs && !tabs.dataset.ready) {
+      tabs.dataset.ready = '1';
+      tabs.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-elab]');
+        if (!btn) return;
+        tabs.querySelectorAll('[data-elab]').forEach((b) => b.classList.toggle('active', b === btn));
+        document.querySelectorAll('[data-elab-info]').forEach((p) => p.classList.toggle('hidden', p.dataset.elabInfo !== btn.dataset.elab));
+      });
+    }
     const host = document.getElementById('plantLibraryHost');
     if (!host) return;
     const status = document.getElementById('plantLibraryStatus');

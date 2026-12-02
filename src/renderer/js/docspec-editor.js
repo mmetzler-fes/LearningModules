@@ -2079,6 +2079,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         { label: '⤿ Ortskurve', onClick: () => putAndEdit({ type: 'lab', lab: 'ortskurve' }) },
         { label: '& Logikschaltung', onClick: () => putAndEdit({ type: 'lab', lab: 'logik' }) },
         { label: '⏭ SPS-Labor (Ablaufkette)', onClick: () => putAndEdit({ type: 'lab', lab: 'sps' }) },
+        { label: '🧩 SPS-Labor Pro (SCL/FUP)', onClick: () => putAndEdit({ type: 'lab', lab: 'spspro' }) },
       ] },
       { label: '▤ Tabelle…', onClick: async () => { const block = await askTable(); if (block) put([block]); } },
       { label: '▢ Kasten', onClick: () => put([STARTERS.box]) },

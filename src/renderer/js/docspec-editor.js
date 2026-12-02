@@ -2097,6 +2097,12 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         const { drawioToBlock } = await import('../lm-editor/src/editor/drawio.js');
         const next = await drawioToBlock([], { page: { landscape: Number(fullWidthCm()) > 20 } });
         if (next) put([{ type: 'image', align: 'center', alt: 'Grafik', ...next }]);
+      } }, { label: '📐 Zeichenrahmen in draw.io (Grafik + Text)…', onClick: async () => {
+        // Wie „Grafik zeichnen“, aber Textfelder auf der Ebene „Text (Dokument)“ bleiben Dokumenttext.
+        const { drawioGroupToBlock } = await import('../lm-editor/src/editor/drawio.js');
+        const next = await drawioGroupToBlock({ type: 'group', width: `${fullWidthCm()}cm`, ratio: 0.5, align: 'center', items: [] },
+          { page: { landscape: Number(fullWidthCm()) > 20 }, lockText: false });
+        if (next) put([next]);
       } }] : []),
       ...(typeof window.openImageComposer === 'function' ? [{ label: '🧩 Bilder zusammenstellen…', onClick: async () => {
         const composed = await window.openImageComposer();

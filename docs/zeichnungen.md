@@ -154,3 +154,14 @@ Seite die Zwischenablage lesen darf.
   dann Strg+V. SVXB, EMF und GDI-Metafile kann eine Webseite grundsätzlich nicht lesen.
 - Ohne Zwischenablage: in Draw *Exportieren → SVG* und die Datei über ➕ → 🖼 Bild… einfügen
   (wird ebenso zugeschnitten).
+
+## Zeichenrahmen direkt in draw.io anlegen
+
+➕ → **📐 Zeichenrahmen in draw.io (Grafik + Text)…** öffnet draw.io mit leerer Seite und zwei Ebenen:
+
+- **Zeichnen** (die Ebene, die beim Öffnen aktiv ist): alles hier wird die Grafik des Rahmens.
+- **Text (Dokument)**: Textfelder auf dieser Ebene bleiben Dokumenttext über der Grafik – scharf,
+  durchsuchbar, mit Größe, Ausrichtung und Hintergrund. Dazu im Ebenen-Fenster die Ebene anklicken
+  und dann ein Textfeld aufziehen. Gezeichnetes ohne Text auf dieser Ebene kommt zur Grafik.
+
+Bei einem bestehenden Rahmen bleibt die Textebene gesperrt (Text ändert man im Dokument).

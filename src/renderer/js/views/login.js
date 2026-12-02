@@ -436,8 +436,9 @@ export class LoginView {
 
     const form = document.getElementById('linkEntryForm');
     const errText = document.getElementById('linkEntryFormError');
-    form?.addEventListener('submit', async (e) => {
-      e.preventDefault();
+    // Abschicken: per Knopf, oder ohne Rückfrage gleich hier (anonym, LTI) – dann wartet der Start darauf,
+    // damit das Formular nicht kurz aufblitzt (app.js, lm-boot).
+    const submit = async () => {
       errText?.classList.add('hidden');
 
       const studentName = nameInput.value.trim();
@@ -482,12 +483,13 @@ export class LoginView {
       if (data.deviceTicket) rememberStudent(data.classId, { ticket: data.deviceTicket, name: data.studentName });
       if (data.pin) await this.app.appConfirm(`Deine PIN ist ${data.pin}.\n\nSchreib sie dir auf. Auf einem anderen Gerät brauchst du sie wieder.`);
       await this._enterLinkRun(runAs, data, password, onlyModule);
-    });
+    };
+    form?.addEventListener('submit', (e) => { e.preventDefault(); void submit(); });
 
     // Anonym mit nur einem Modus und ohne Passwort: gleich los, es gibt nichts zu fragen.
-    if (anonymous && !wantsFreeName && !multi && !info.requiresPassword) form?.requestSubmit();
+    if (anonymous && !wantsFreeName && !multi && !info.requiresPassword) await submit();
     // Aus Moodle (LTI): Das Gerät kennt den Schüler schon – ohne Rückfrage starten.
-    else if (opts.auto && device && !multi && !info.requiresPassword) form?.requestSubmit();
+    else if (opts.auto && device && !multi && !info.requiresPassword) await submit();
 
     return true;
   }

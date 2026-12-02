@@ -443,7 +443,6 @@ class App {
 
   navigateToView(viewName) {
     const { state } = this;
-    document.documentElement.classList.remove('lm-boot'); // Schüler-Link geladen (index.html)
     // Den Modul-Editor ohne Speichern verlassen: letzten Stand als Entwurf sichern.
     if (viewName !== 'create-module' && this.modulesView?._draft
       && document.getElementById('view-create-module')?.classList.contains('active')) {
@@ -862,8 +861,12 @@ class App {
       void this.classbookStudent.offerAppSso(document.getElementById('studentEntry'), { before: document.getElementById('btnStudentScan') });
 
       try { await this._startFromUrl(); } finally {
-        // Schüler-Link: Bis hier war die Anmeldung verborgen (index.html, lm-boot) – jetzt steht fest, was zu sehen ist.
-        document.documentElement.classList.remove('lm-boot');
+        // Schüler-Link: Bis hier waren Anmeldung und App verborgen (index.html, lm-boot). Öffnet sich gleich der
+        // Stift-Editor, nimmt er den Schleier weg (ink-open.js) – die Ansicht darunter sehen Schüler so nie.
+        const unveil = () => document.documentElement.classList.remove('lm-boot');
+        const qs = this.state.quizState;
+        const step = qs?.modules?.[qs.currentIndex];
+        if (qs?.inkOnly && step && !String(step.type).startsWith('htmlApp')) setTimeout(unveil, 4000); else unveil();
       }
     }
   }

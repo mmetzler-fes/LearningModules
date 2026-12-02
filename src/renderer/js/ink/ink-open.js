@@ -102,7 +102,6 @@ export function setStudentLiveInk(on) { liveDefault = !!on; }
 export const studentLiveInk = () => liveDefault;
 
 export async function openDocumentInk({ mode, mod, up = null, embedModule = null, store = null, title = null, sourceEl = null, editable = false, onSaved = null, topicModules = null, examMode = false, examRun = false, shuffleKey = null, live = liveDefault && mode === 'student' && !!sourceEl }) {
-  document.documentElement.classList.remove('lm-boot'); // Ladehinweis eines Schüler-Links (index.html) weg
   const isDoc = (mod?.type || 'document') === 'document';
   if (live) {
     const { closeInkEditor } = await import('../../lm-editor/src/ink/ink-editor.js');
@@ -332,9 +331,18 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   const solBox = document.getElementById('moduleShowSolutions');
   const solToggle = document.getElementById('moduleSolutionsToggle');
   const startVariant = mode === 'teacher' && solBox?.checked && solToggle && solToggle.offsetParent !== null ? 'loesung' : 'blatt';
-  return openInkEditor({ title: title || solutionTitle || mod.title || 'Arbeitsblatt', key: `${mode}:${mod.id}`, loadPdf, variant: startVariant, solutions: isDoc && (mode === 'teacher' || JSON.stringify(content.spec || {}).includes('"type":"solution"')), laser: mode === 'teacher', paper, store, onClose, actions: [...runActions(), ...teacherActions()], side, noExport,
+  const opened = openInkEditor({ title: title || solutionTitle || mod.title || 'Arbeitsblatt', key: `${mode}:${mod.id}`, loadPdf, variant: startVariant, solutions: isDoc && (mode === 'teacher' || JSON.stringify(content.spec || {}).includes('"type":"solution"')), laser: mode === 'teacher', paper, store, onClose, actions: [...runActions(), ...teacherActions()], side, noExport,
     // Quizze auf PC, Tablet und Handy als ganze Seite (⤢) – Dokumente wie bisher (Handy: ganze Breite).
     fit: isDoc ? null : 'page' });
+  // Schüler-Link: Anmeldung und Ansicht darunter waren bis hier verborgen (index.html, lm-boot) – weg damit,
+  // sobald die Fläche des Editors über allem liegt (er lädt vorher noch den gespeicherten Stand).
+  if (document.documentElement.classList.contains('lm-boot')) {
+    const unveil = () => { document.documentElement.classList.remove('lm-boot'); seen.disconnect(); };
+    const seen = new MutationObserver(() => { if (document.querySelector('body > .ink-overlay')) unveil(); });
+    seen.observe(document.body, { childList: true });
+    opened.finally(unveil);
+  }
+  return opened;
 
   /**
    * PDF über den Renderer (wie „Drucken“ im Modul-Editor): das Dokument mit

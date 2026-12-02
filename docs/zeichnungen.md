@@ -117,6 +117,13 @@ Die misst der Renderer mit einem unsichtbaren Hilfsrahmen am selben Anker, so
 wie Writer die Seite setzt (`tools/export_drawings.py --layouts`). Ohne die
 Probe bleibt der Import wie bisher.
 
+Einen solchen Zeichenrahmen öffnet **Rechtsklick → 📐 In draw.io bearbeiten …**:
+Die Bilder werden draw.io-Elemente, die Textfenster liegen auf der gesperrten
+Ebene **„Text (Dokument)“** darüber – sichtbar beim Verschieben, aber nicht
+versehentlich änderbar. Entsperrt (Schloss in der Ebenen-Liste) lassen sie sich
+mitverschieben. Beim Speichern werden die übrigen Ebenen ein Bild, die Texte
+bleiben Text im Rahmen, mit ihrer neuen Lage.
+
 **Seite und Raster:** Neue Grafiken (und Bilder, die zum ersten Mal in
 draw.io geöffnet werden) beginnen auf einer A4-Seite – hoch oder quer wie
 das Dokument – mit einem Raster von 1 mm. Beides lässt sich unter

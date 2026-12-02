@@ -40,6 +40,8 @@ const USER_SETTINGS: Record<string, 'boolean' | 'string' | 'number'> = {
   // draw.io (Grafikbereiche): Seite 'doc' (wie das Dokument) | 'portrait' | 'landscape', Raster in mm
   drawioOrientation: 'string',
   drawioGridMm: 'number',
+  // Import (.odt/.docx): überlappende Bilder/Zeichnungen/Textrahmen als Zeichenrahmen (Probe)
+  importLayouts: 'boolean',
 };
 
 @Injectable()

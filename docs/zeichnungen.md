@@ -107,6 +107,16 @@ Im Dokument-Editor:
   Bilds, der Text dazwischen bleibt.
 - **➕ → 📐 Grafik zeichnen (draw.io)…**: eine neue, leere Grafik.
 
+**Import mit Zeichenebenen (Probe):** Unter **⚙️ Einstellungen → 🧪 Import
+(Probe)** übernimmt der .odt/.docx-Import Bilder, Zeichnungen und Textrahmen,
+die in LibreOffice übereinanderliegen (Kurve über einem Achsenbild,
+Beschriftung auf einem Foto), als **einen Zeichenrahmen**: die Bilder in ihrer
+Ebene übereinander, Textrahmen als echter Text darüber (Schrift wächst mit dem
+Rahmen). LibreOffice zeichnet weiter jedes Teil selbst; neu ist nur die Lage.
+Die misst der Renderer mit einem unsichtbaren Hilfsrahmen am selben Anker, so
+wie Writer die Seite setzt (`tools/export_drawings.py --layouts`). Ohne die
+Probe bleibt der Import wie bisher.
+
 **Seite und Raster:** Neue Grafiken (und Bilder, die zum ersten Mal in
 draw.io geöffnet werden) beginnen auf einer A4-Seite – hoch oder quer wie
 das Dokument – mit einem Raster von 1 mm. Beides lässt sich unter

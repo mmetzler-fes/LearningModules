@@ -1,4 +1,5 @@
 import { Injectable, Logger, ServiceUnavailableException, UnprocessableEntityException } from '@nestjs/common';
+import type { OdtLayout } from '../core/interchange/odt/odt';
 
 /**
  * Anbindung an den Arbeitsblatt-Renderer (worksheet-renderer/, eigener
@@ -180,13 +181,13 @@ export class WorksheetRendererClient {
    * null, wenn der Renderer fehlt, es nicht kann oder scheitert – dann baut der
    * Import die Zeichnungen wie bisher selbst nach.
    */
-  async exportDrawings(odt: Buffer): Promise<{ odt: Buffer; drawings: Map<string, { svg: Buffer; odg?: Buffer; widthMm: number }>; warnings: string[] } | null> {
+  async exportDrawings(odt: Buffer, opts: { layouts?: boolean } = {}): Promise<{ odt: Buffer; drawings: Map<string, { svg: Buffer; odg?: Buffer; widthMm: number }>; layouts: OdtLayout[]; warnings: string[] } | null> {
     if (!this.configured()) return null;
     try {
       const res = await fetch(`${this.base()}/export-drawings`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(process.env.WORKSHEET_RENDERER_TOKEN ? { Authorization: `Bearer ${process.env.WORKSHEET_RENDERER_TOKEN}` } : {}) },
-        body: JSON.stringify({ odt: odt.toString('base64') }),
+        body: JSON.stringify({ odt: odt.toString('base64'), ...(opts.layouts ? { layouts: true } : {}) }),
         signal: AbortSignal.timeout(RENDER_TIMEOUT_MS),
       });
       const body: any = await res.json().catch(() => ({}));
@@ -202,7 +203,7 @@ export class WorksheetRendererClient {
           ...(typeof d.odg === 'string' ? { odg: Buffer.from(d.odg, 'base64') } : {}),
         });
       }
-      return { odt: Buffer.from(body.odt, 'base64'), drawings, warnings: Array.isArray(body.warnings) ? body.warnings.map(String) : [] };
+      return { odt: Buffer.from(body.odt, 'base64'), drawings, layouts: parseLayouts(body.layouts), warnings: Array.isArray(body.warnings) ? body.warnings.map(String) : [] };
     } catch (err: any) {
       this.logger.warn(`Zeichnungen exportieren: ${err?.message || err}`);
       return null;
@@ -282,4 +283,16 @@ export function withoutInteractiveCode<T>(value: T): T {
   const out: Record<string, any> = {};
   for (const [k, v] of Object.entries(obj)) out[k] = v && typeof v === 'object' ? withoutInteractiveCode(v) : v;
   return out as T;
+}
+
+/** Nur wohlgeformte Zeichenebenen übernehmen. */
+export function parseLayouts(raw: unknown): OdtLayout[] {
+  if (!Array.isArray(raw)) return [];
+  const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : NaN);
+  return raw.slice(0, 200).map((g: any) => ({
+    members: (Array.isArray(g?.members) ? g.members : []).slice(0, 40)
+      .filter((m: any) => typeof m?.name === 'string' && ['drawing', 'image', 'text'].includes(m.kind))
+      .map((m: any) => ({ name: m.name, kind: m.kind, x: num(m.x_mm), y: num(m.y_mm), w: num(m.w_mm), h: num(m.h_mm) }))
+      .filter((m: any) => [m.x, m.y, m.w, m.h].every(Number.isFinite) && m.w > 0 && m.h > 0),
+  })).filter((g) => g.members.length > 1);
 }

@@ -612,6 +612,8 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         const form = new FormData();
         form.append('file', file);
         if (!isPdf && topicSource()) form.append('topicId', topicSource());
+        // Probe (⚙️ Einstellungen): überlappende Bilder, Zeichnungen und Textrahmen als ein Zeichenrahmen.
+        if (!isPdf && window.appSettings?.get?.()?.importLayouts) form.append('layouts', '1');
         if (isPdf) {
           form.append('mode', choice.mode);
           if (choice.ocr) form.append('ocr', 'true');

@@ -46,6 +46,9 @@ export class UserSettingsDialog {
           </select></label>
         </div>
         <p class="hint">Gilt für neue Grafiken und Bilder, die zum ersten Mal in draw.io geöffnet werden; danach merkt sich jede Grafik ihre Einstellung (draw.io: Datei → Seite einrichten).</p>
+        <label class="tag-filter-mode"><input type="checkbox" name="importLayouts" ${s.importLayouts ? 'checked' : ''} />
+          <span>🧪 Import (Probe): übereinanderliegende Bilder, Zeichnungen und Textrahmen als ein Zeichenrahmen übernehmen</span></label>
+        <p class="hint">Bilder, über denen in LibreOffice Kurven, Linien oder Beschriftungen liegen, bleiben dann zusammen: unten die Grafik, darüber die Textrahmen als Text. Nur beim Import mit LibreOffice (.odt, .docx).</p>
         <div class="confirm-actions"><button type="button" class="btn btn-primary" data-close>Fertig</button></div>
       </div>`;
     document.body.appendChild(overlay);

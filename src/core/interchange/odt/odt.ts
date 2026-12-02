@@ -15,6 +15,11 @@ export interface OdtResult {
   stats: { headings: number; paragraphs: number; tables: number; images: number; drawings: number; exported: number };
 }
 
+/** Zeichenebene aus /export-drawings (Probe): Teile mit Lage in mm, oben links der Gruppe = 0. */
+export interface OdtLayout {
+  members: { name: string; kind: 'drawing' | 'image' | 'text'; x: number; y: number; w: number; h: number }[];
+}
+
 export interface OdtOptions {
   /**
    * Zeichnungen, die LibreOffice schon gezeichnet hat (Renderer, POST
@@ -28,6 +33,11 @@ export interface OdtOptions {
    * Quelle (data-source) zum Bearbeiten in LibreOffice Draw.
    */
   stored?: Map<string, { url: string; source: string }>;
+  /**
+   * Zeichenebenen (Renderer mit `layouts`, Probe): überlappende Zeichnungen, Bilder
+   * und Textrahmen – der Importer macht daraus je einen Zeichenrahmen (Baustein group).
+   */
+  layouts?: OdtLayout[];
 }
 
 interface OdtPackage {
@@ -36,7 +46,7 @@ interface OdtPackage {
 }
 
 interface OdtCore {
-  odtPackageToHtml(pkg: OdtPackage, fileName: string, opts: { drawings?: Map<string, { svgBase64: string; widthMm: number }>; stored?: OdtOptions['stored'] }): OdtResult;
+  odtPackageToHtml(pkg: OdtPackage, fileName: string, opts: { drawings?: Map<string, { svgBase64: string; widthMm: number }>; stored?: OdtOptions['stored']; layouts?: OdtLayout[] }): OdtResult;
   wrapLine(text: string, size: number, bold: boolean, maxWidth: number): string[];
   usableTitle(t: string): boolean;
 }
@@ -74,7 +84,7 @@ export function odtToHtml(buffer: Buffer, fileName = '', opts: OdtOptions = {}):
   const drawings = opts.drawings
     ? new Map([...opts.drawings].map(([k, d]) => [k, { widthMm: d.widthMm, svgBase64: Buffer.from(symbolFont().fixSymbolSvg(d.svg.toString('utf8')), 'utf8').toString('base64') }]))
     : undefined;
-  return core().odtPackageToHtml(pkg, fileName, { drawings, stored: opts.stored });
+  return core().odtPackageToHtml(pkg, fileName, { drawings, stored: opts.stored, layouts: opts.layouts });
 }
 
 export function wrapLine(text: string, size: number, bold: boolean, maxWidth: number): string[] {

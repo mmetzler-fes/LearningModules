@@ -132,6 +132,16 @@ gewöhnlichen Bilder, nichts aus Kopf- und Fußzeile. Läuft über
 `RENDERER_UNO_PYTHON`, Vorgabe `/usr/bin/python3`); `GET /health` meldet es als
 `"drawings": true` (API-Stand 2).
 
+Mit `"layouts": true` im Auftrag kommen Zeichenebenen dazu (Probe):
+`"layouts": [{ "members": [{ "name": "lmpart-1", "kind": "image", "x_mm": 0,
+"y_mm": 0, "w_mm": 104.4, "h_mm": 73.4, "z": 4 }, { "name": "lmdraw-1",
+"kind": "drawing", … }] }]` – Zeichnungen, Bilder und reine Textrahmen, die
+sich auf der Seite überlappen (Kurve über Achsenbild, Beschriftung auf einem
+Foto). Bilder und Textrahmen darin heißen im Dokument `lmpart-<n>`. Die Lage
+misst ein unsichtbarer Hilfsrahmen am selben Anker – so, wie Writer die Seite
+setzt; damit fassen auch lose Formen richtig zusammen, wenn Bilder den
+Absatztext nach unten schieben.
+
 Jeder Auftrag läuft als eigener Prozess in einem frischen Temp-Verzeichnis, das
 danach gelöscht wird. Gleichzeitig laufen höchstens `RENDERER_WORKERS`
 Aufträge, jeder mit eigenem LibreOffice-Profil – sonst gibt ein zweiter

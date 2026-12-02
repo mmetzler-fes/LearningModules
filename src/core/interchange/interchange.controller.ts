@@ -108,7 +108,9 @@ export class InterchangeController {
     // Zeichnungen, wie LibreOffice sie zeichnet – sonst baut der Import sie nach
     // (nur in Writer-Dokumenten; Folien liest der Import selbst).
     const slides = /\.(odp|odg)$/i.test(fileName);
-    const exported = slides ? null : await this.renderer.exportDrawings(odt);
+    // Probe: überlappende Bilder, Zeichnungen und Textrahmen als ein Zeichenrahmen (docs/zeichnungen.md).
+    const layouts = ['1', 'true'].includes(String(req.body?.layouts || ''));
+    const exported = slides ? null : await this.renderer.exportDrawings(odt, { layouts });
     // Mit Lernthema und Nextcloud: jede Zeichnung als .odg + .svg ablegen –
     // bearbeitbar in LibreOffice Draw (docs/zeichnungen.md).
     const topicId = String(req.body?.topicId || '') || undefined;
@@ -123,7 +125,7 @@ export class InterchangeController {
     }
     try {
       const result = exported
-        ? odtToHtml(exported.odt, fileName, { drawings: exported.drawings, stored })
+        ? odtToHtml(exported.odt, fileName, { drawings: exported.drawings, stored, layouts: exported.layouts })
         : odtToHtml(odt, fileName);
       return { success: true, ...result, warnings: [...result.warnings, ...warnings] };
     } catch (err: any) {

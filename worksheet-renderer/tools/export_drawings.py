@@ -6,6 +6,7 @@ Servers):
 
     python3 export_drawings.py eingabe.odt ausgabe-ordner [profil-ordner]
     python3 export_drawings.py --render zeichnung.odg ausgabe-ordner [profil-ordner]
+    python3 export_drawings.py --layouts eingabe.odt ausgabe-ordner [profil-ordner]   (mit Zeichenebenen)
 
 LibreOffice öffnet das Dokument unsichtbar. Jede Zeichnung oben auf der
 Zeichenebene (Gruppe, Form, Linie, Grafik in einem Fremdformat wie SVM/WMF)
@@ -16,7 +17,15 @@ dem Importer überlassen. Ergebnis im Ausgabeordner:
     marked.odt      das Dokument mit den Namen
     lmdraw-<n>.svg  je Zeichnung
     lmdraw-<n>.odg  je Zeichnung ein Draw-Dokument zum Bearbeiten (Seite so groß wie die Zeichnung)
-    result.json     {"drawings": [{"name", "file", "odg", "width_mm", "height_mm"}], "warnings": [...]}
+    result.json     {"drawings": [{"name", "file", "odg", "width_mm", "height_mm"}], "layouts": [...], "warnings": [...]}
+
+Zeichenebenen (``layouts``): Zeichnungen, Bilder und Textrahmen, die sich auf
+der Seite überlappen (z. B. eine Kurve über einem Achsenbild, eine Beschriftung
+auf einem Foto), gehören zusammen. Je Gruppe die Teile mit Lage in mm (oben links
+der Gruppe = 0) und Ebene: ``{"members": [{"name", "kind": "drawing"|"image"|"text",
+"x_mm", "y_mm", "w_mm", "h_mm", "z"}]}``. Bilder und Textrahmen darin heißen
+``lmpart-<n>``. Der Importer macht daraus einen Zeichenrahmen (Baustein
+``group``): Bilder unten, Textrahmen als Text darüber.
 
 Einzelne Formen, die sich berühren oder fast berühren (z. B. ein Schaltzeichen
 aus losen Linien, jede an einem anderen Absatz einer Tabellenzelle verankert),
@@ -126,7 +135,7 @@ def in_header(shape, tables: set[str]) -> bool:
     return False
 
 
-def layout_box(shape, view_cursor) -> tuple[str, tuple[int, int, int, int]] | None:
+def layout_box(shape, view_cursor, doc=None) -> tuple[str, tuple[int, int, int, int]] | None:
     """Gruppe und Rechteck (1/100 mm) einer frei am Absatz bzw. Zeichen verankerten
     Form im Layout – oder None, wenn sie nicht zusammengefasst werden soll.
 
@@ -158,6 +167,10 @@ def layout_box(shape, view_cursor) -> tuple[str, tuple[int, int, int, int]] | No
         group = f"{group}@{view_cursor.getPage()}"
         size = shape.getSize()
         x, y = shape.HoriOrientPosition, top + shape.VertOrientPosition
+        # Mit Zeichenebenen (--layouts): die echte Lage auf der Seite – die Zeile des
+        # View-Cursors steht unter Bildern, die den Absatztext nach unten schieben.
+        if doc is not None and (box := page_box(doc, shape)):
+            x, y = box[1], box[2]
         big = shape.getShapeType() == "com.sun.star.drawing.GroupShape" or max(size.Width, size.Height) > CLUSTER_MAX
         return group, (x, y, x + size.Width, y + size.Height), (top if big else None), top
     except Exception:  # noqa: BLE001 – dann bleibt die Form für sich
@@ -225,6 +238,135 @@ def cluster_head(members: list[int], boxes: dict, shapes: list) -> int:
     anchors = [anchor_name(shapes[i]) for i in members]
     counts = [anchors.count(a) for a in anchors]
     return members[counts.index(max(counts))]
+
+
+def page_box(doc, shape) -> tuple[int, int, int, int, int] | None:
+    """Lage auf der Seite (Seite, x, y, Breite, Höhe in 1/100 mm) einer am Absatz bzw.
+    Zeichen verankerten Form, eines Bilds oder Textrahmens – so, wie Writer sie setzt.
+
+    Writer nennt die Lage nur relativ zum Absatz, und der View-Cursor liefert die
+    Zeile, die ein Bild ohne Umlauf unter sich schiebt – nicht den Absatz. Darum ein
+    unsichtbarer Hilfsrahmen am selben Anker mit derselben Bezugsfläche (Umlauf
+    „durch“, schiebt also nichts): An die Seite verankert, rechnet Writer seine
+    Lage selbst um; dazu kommt die Lage der Form im Absatz."""
+    try:
+        if shape.AnchorType.value not in ("AT_PARAGRAPH", "AT_CHARACTER"):
+            return None
+        from com.sun.star.awt import Size  # type: ignore
+        from com.sun.star.text.TextContentAnchorType import AT_PAGE  # type: ignore
+        from com.sun.star.text.WrapTextMode import THROUGH  # type: ignore
+        anchor = shape.getAnchor()
+        probe = doc.createInstance("com.sun.star.drawing.RectangleShape")
+        probe.AnchorType = shape.AnchorType
+        probe.setSize(Size(10, 10))
+        anchor.getText().insertTextContent(anchor.getStart(), probe, False)
+        try:
+            probe.TextWrap = THROUGH
+            probe.HoriOrient = 0
+            probe.HoriOrientRelation = shape.HoriOrientRelation
+            probe.HoriOrientPosition = 0
+            probe.VertOrient = 0
+            probe.VertOrientRelation = shape.VertOrientRelation
+            probe.VertOrientPosition = 0
+            probe.AnchorType = AT_PAGE
+            x0, y0, page_no = probe.HoriOrientPosition, probe.VertOrientPosition, probe.AnchorPageNo
+        finally:
+            doc.getDrawPage().remove(probe)
+        # Writer trägt auch bei „zentriert“, „oben“ … die gesetzte Lage ein.
+        size = shape.getSize()
+        return page_no, x0 + shape.HoriOrientPosition, y0 + shape.VertOrientPosition, size.Width, size.Height
+    except Exception:  # noqa: BLE001 – dann gehört die Form zu keiner Ebene
+        return None
+
+
+def plain_text_frame(shape) -> bool:
+    """Textrahmen mit nichts als Absätzen (keine Tabelle, kein Bild darin) – der darf als Text über ein Bild."""
+    try:
+        e = shape.getText().createEnumeration()
+        while e.hasMoreElements():
+            if not e.nextElement().supportsService("com.sun.star.text.Paragraph"):
+                return False
+        return bool(shape.getText().getString().strip())
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def container_of(shape) -> str:
+    """Text, in dem die Form verankert ist: Haupttext oder Tabelle:Spalte – nur darin wird gruppiert."""
+    try:
+        anchor = shape.getAnchor()
+        text = anchor.getText()
+        if text.getImplementationName() == "SwXCell":
+            return f"{anchor.TextTable.getName()}:{re.sub(r'[0-9]+$', '', text.getPropertyValue('CellName'))}"
+        return text.getImplementationName()
+    except Exception:  # noqa: BLE001
+        return ""
+
+
+def layouts(doc, shapes: list, kinds: list, tables: set[str], drawn: dict[str, list[int]]) -> list[dict]:
+    """Zeichenebenen: Zeichnungen (``drawn``: Name → Formen darin), Bilder und reine Textrahmen,
+    die sich auf derselben Seite überlappen. Textrahmen zählen nur über einem Bild bzw. einer Zeichnung."""
+    units = []  # (Art, Name oder Index, Seite, Container, Rechteck, Ebene)
+    for name, members in drawn.items():
+        boxes = [page_box(doc, shapes[i]) for i in members]
+        if not boxes or any(b is None for b in boxes) or len({b[0] for b in boxes}) > 1:
+            continue
+        rect = (min(b[1] for b in boxes), min(b[2] for b in boxes),
+                max(b[1] + b[3] for b in boxes), max(b[2] + b[4] for b in boxes))
+        units.append(["drawing", name, boxes[0][0], container_of(shapes[members[0]]), rect,
+                      max(shapes[i].ZOrder for i in members)])
+    for i, shape in enumerate(shapes):
+        if kinds[i] or in_header(shape, tables):
+            continue
+        if shape.supportsService("com.sun.star.text.TextGraphicObject"):
+            kind = "image"
+        elif shape.supportsService("com.sun.star.text.TextFrame") and plain_text_frame(shape):
+            kind = "text"
+        else:
+            continue
+        box = page_box(doc, shape)
+        if box is None:
+            continue
+        units.append([kind, i, box[0], container_of(shape), (box[1], box[2], box[1] + box[3], box[2] + box[4]), shape.ZOrder])
+    parent = list(range(len(units)))
+
+    def root(k: int) -> int:
+        while parent[k] != k:
+            parent[k] = parent[parent[k]]
+            k = parent[k]
+        return k
+
+    for a in range(len(units)):
+        for b in range(a + 1, len(units)):
+            ua, ub = units[a], units[b]
+            if ua[2] != ub[2] or ua[3] != ub[3] or (ua[0] == "text" and ub[0] == "text"):
+                continue
+            if _overlap(ua[4], ub[4]):
+                parent[root(a)] = root(b)
+    groups: dict[int, list[list]] = {}
+    for k, u in enumerate(units):
+        groups.setdefault(root(k), []).append(u)
+    out = []
+    n = 0
+    for members in groups.values():
+        if len(members) < 2 or all(m[0] == "text" for m in members):
+            continue
+        left = min(m[4][0] for m in members)
+        top = min(m[4][1] for m in members)
+        entry = []
+        for m in sorted(members, key=lambda m: (m[0] == "text", m[5])):
+            if m[0] == "drawing":
+                name = m[1]
+            else:
+                n += 1
+                name = f"lmpart-{n}"
+                shapes[m[1]].Name = name
+            r = m[4]
+            entry.append({"name": name, "kind": m[0], "z": m[5],
+                          "x_mm": round((r[0] - left) / 100, 2), "y_mm": round((r[1] - top) / 100, 2),
+                          "w_mm": round((r[2] - r[0]) / 100, 2), "h_mm": round((r[3] - r[1]) / 100, 2)})
+        out.append({"members": entry})
+    return out
 
 
 def kind_of(shape, tables: set[str]) -> str | None:
@@ -661,11 +803,12 @@ def render_odg(src: Path, out: Path, profile: Path) -> dict:
     return result
 
 
-def export(src: Path, out: Path, profile: Path) -> dict:
+def export(src: Path, out: Path, profile: Path, with_layouts: bool = False) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     proc, ctx = start_office(profile)
     warnings: list[str] = []
     drawings: list[dict] = []
+    groups: list[dict] = []
     try:
         smgr = ctx.ServiceManager
         desktop = smgr.createInstanceWithContext("com.sun.star.frame.Desktop", ctx)
@@ -680,7 +823,7 @@ def export(src: Path, out: Path, profile: Path) -> dict:
             # Lose Formen, die zusammen ein Bild ergeben: gemeinsam exportieren.
             view_cursor = doc.getCurrentController().getViewCursor()
             boxes = {i: box for i, shape in enumerate(shapes)
-                     if kinds[i] == "drawing" and (box := layout_box(shape, view_cursor))}
+                     if kinds[i] == "drawing" and (box := layout_box(shape, view_cursor, doc if with_layouts else None))}
             parts: dict[int, list[int]] = {}
             for members in clusters(boxes):
                 parts_head = cluster_head(members, boxes, shapes)
@@ -693,6 +836,7 @@ def export(src: Path, out: Path, profile: Path) -> dict:
                     except Exception:  # noqa: BLE001
                         pass
             n = 0
+            drawn: dict[str, list[int]] = {}  # Name → Formen darin (für die Zeichenebenen)
             for index, shape in enumerate(shapes):
                 kind = kinds[index]
                 if not kind or index in absorbed:
@@ -722,6 +866,7 @@ def export(src: Path, out: Path, profile: Path) -> dict:
                         raise RuntimeError("leer")
                     write_fixed(target)
                     shape.Name = name
+                    drawn[name] = [index, *parts.get(index, [])]
                     for k, m in enumerate(members[1:], start=1):
                         m.Name = f"{name}-teil{k}"
                     if len(members) > 1:
@@ -743,6 +888,10 @@ def export(src: Path, out: Path, profile: Path) -> dict:
                     drawings.append(entry)
                 except Exception as err:  # noqa: BLE001 – eine Zeichnung, nicht alles
                     warnings.append(f"Zeichnung {n} ließ sich nicht exportieren ({err}).")
+            try:
+                groups = layouts(doc, shapes, kinds, tables, drawn) if with_layouts else []
+            except Exception as err:  # noqa: BLE001 – dann eben ohne Zeichenebenen
+                warnings.append(f"Zeichenebenen nicht ermittelt ({err}).")
             doc.storeToURL((out / "marked.odt").resolve().as_uri(), (prop("FilterName", "writer8"),))
         finally:
             doc.close(True)
@@ -755,7 +904,7 @@ def export(src: Path, out: Path, profile: Path) -> dict:
             proc.wait(timeout=10)
         except subprocess.TimeoutExpired:
             proc.kill()
-    result = {"drawings": drawings, "warnings": warnings}
+    result = {"drawings": drawings, "layouts": groups, "warnings": warnings}
     (out / "result.json").write_text(json.dumps(result, ensure_ascii=False), encoding="utf-8")
     return result
 
@@ -768,6 +917,9 @@ def main() -> int:
     render = args[0] == "--render"
     if render:
         args = args[1:]
+    with_layouts = args[0] == "--layouts"
+    if with_layouts:
+        args = args[1:]
     if len(args) < 2:
         print(__doc__, file=sys.stderr)
         return 2
@@ -777,7 +929,7 @@ def main() -> int:
         if render:
             print(json.dumps(render_odg(src, out, profile)))
             return 0
-        result = export(src, out, profile)
+        result = export(src, out, profile, with_layouts)
     except Exception as err:  # noqa: BLE001
         print(f"Fehler: {err}", file=sys.stderr)
         return 1

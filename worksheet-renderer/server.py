@@ -362,7 +362,8 @@ def export_drawings(job: dict[str, Any], slot: int) -> dict[str, Any]:
         src.write_bytes(data)
         out = root / "out"
         try:
-            proc = run_isolated([UNO_PYTHON, str(DRAWINGS_TOOL), str(src), str(out), str((PROFILES / f"uno-{slot}").resolve())],
+            flags = ["--layouts"] if job.get("layouts") else []
+            proc = run_isolated([UNO_PYTHON, str(DRAWINGS_TOOL), *flags, str(src), str(out), str((PROFILES / f"uno-{slot}").resolve())],
                                 capture_output=True, text=True, timeout=TIMEOUT, tmp=root / ".tmp")
         except subprocess.TimeoutExpired:
             raise RenderFailed(f"Zeichnungen exportieren braucht zu lange (über {TIMEOUT} s).", []) from None
@@ -386,7 +387,12 @@ def export_drawings(job: dict[str, Any], slot: int) -> dict[str, Any]:
             if odg:
                 entry["odg"] = base64.b64encode(odg).decode("ascii")
             drawings.append(entry)
-        return {"odt": base64.b64encode(marked.read_bytes()).decode("ascii"), "drawings": drawings, "warnings": warnings}
+        names = {d["name"] for d in drawings}
+        # Zeichenebenen nur mit allen ihren Zeichnungen (fehlt eine, bleibt es beim Einzelbild).
+        groups = [g for g in result.get("layouts") or []
+                  if all(m.get("kind") != "drawing" or m.get("name") in names for m in g.get("members") or [])]
+        return {"odt": base64.b64encode(marked.read_bytes()).decode("ascii"), "drawings": drawings,
+                "layouts": groups, "warnings": warnings}
     finally:
         shutil.rmtree(root, ignore_errors=True)
 

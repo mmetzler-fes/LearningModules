@@ -2092,7 +2092,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       // Grafikbereich: neue Zeichnung im Vollbild mit draw.io (lm-editor/src/editor/drawio.js), nur mit eigenem draw.io.
       ...(window.lmDrawio?.url ? [{ label: '📐 Grafik zeichnen (draw.io)…', onClick: async () => {
         const { drawioToBlock } = await import('../lm-editor/src/editor/drawio.js');
-        const next = await drawioToBlock([]);
+        const next = await drawioToBlock([], { page: { landscape: Number(fullWidthCm()) > 20 } });
         if (next) put([{ type: 'image', align: 'center', alt: 'Grafik', ...next }]);
       } }] : []),
       ...(typeof window.openImageComposer === 'function' ? [{ label: '🧩 Bilder zusammenstellen…', onClick: async () => {

@@ -37,6 +37,9 @@ import { emailMatchesPattern } from '../core/share/email-pattern';
 /** Persönliche Einstellungen (User.settings): Schlüssel → erwarteter Typ. */
 const USER_SETTINGS: Record<string, 'boolean' | 'string' | 'number'> = {
   inkTemplateHead: 'boolean',
+  // draw.io (Grafikbereiche): Seite 'doc' (wie das Dokument) | 'portrait' | 'landscape', Raster in mm
+  drawioOrientation: 'string',
+  drawioGridMm: 'number',
 };
 
 @Injectable()

@@ -107,6 +107,14 @@ Im Dokument-Editor:
   Bilds, der Text dazwischen bleibt.
 - **➕ → 📐 Grafik zeichnen (draw.io)…**: eine neue, leere Grafik.
 
+**Seite und Raster:** Neue Grafiken (und Bilder, die zum ersten Mal in
+draw.io geöffnet werden) beginnen auf einer A4-Seite – hoch oder quer wie
+das Dokument – mit einem Raster von 1 mm. Beides lässt sich unter
+**⚙️ Einstellungen → 📐 Grafiken (draw.io)** fest vorgeben (A4 hoch/quer,
+Raster 1 mm, 2,5 mm, 5 mm, 1 cm). draw.io zählt in eigenen Einheiten
+(100 je Zoll): „Gitternetzgröße 3,9“ in **Datei → Seite einrichten** ist
+1 mm. Jede Grafik merkt sich danach ihre eigene Einstellung.
+
 Nach dem Bearbeiten gehört die .odg (🖍 In Draw bearbeiten) nicht mehr zum
 Bild. Das neue SVG wird wie andere Bilder abgelegt (Nextcloud bzw. App).
 

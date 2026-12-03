@@ -137,3 +137,6 @@ eigenes Papier. Darum hängt die Größe der Leerfelder vom Ziel ab:
 - Quizze im Papierdruck: kompakt (Fragen, Auswahl ankreuzbar, ohne große Felder) oder weglassen mit QR-Code –
   noch zu entscheiden.
 - Vorgabe je Dokument überschreibbar (z. B. Klassenarbeit: immer zum Ausfüllen).
+- **Im Druckdialog immer wählbar:** „Leerfelder: mit / ohne“. Die Vorgabe dafür stellt **jede Lehrkraft
+  selbst** in ⚙️ ein (Lehrkräfte arbeiten sehr unterschiedlich) – wie die Kopfzeile der Vorlage
+  (`inkTemplateHead`). Reihenfolge: Auswahl im Dialog > Vorgabe des Dokuments > Vorgabe der Lehrkraft.

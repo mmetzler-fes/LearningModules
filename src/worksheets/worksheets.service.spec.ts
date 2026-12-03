@@ -329,3 +329,17 @@ describe('WorksheetsService: Maße der Vorlage', () => {
     await expect(s.measureTemplate(null)).resolves.toBe(null);
   });
 });
+
+describe('Schreibfeld größer als eine Seite', () => {
+  it('wird für den Druck als teilbar markiert (nur dann)', () => {
+    const svc: any = Object.create(WorksheetsService.prototype);
+    svc.currentRenderer = () => null;
+    svc.defaultMeasure = { bodyTopCm: 3.7, bodyBottomCm: 26.8 }; // 23,1 cm
+    const spec = { content: [{ type: 'karo', lines: 47 }, { type: 'karo', lines: 40 }, { type: 'karo', lines: 47, pattern: 'leer' }, { type: 'karo', lines: 50, pattern: 'linien' }] };
+    const out = svc.splitTallFields(spec, null);
+    expect(out.content.map((b: any) => !!b.split)).toEqual([true, false, false, true]);
+    expect((spec.content[0] as any).split).toBeUndefined(); // Original unverändert
+    svc.defaultMeasure = null;
+    expect(svc.splitTallFields(spec, null)).toBe(spec);
+  });
+});

@@ -254,6 +254,35 @@ export class WorksheetsService {
     return { ...page, measured: measured || null };
   }
 
+  /**
+   * Schreibfeld größer als eine Seite (gemessene Satzhöhe der Vorlage): `split: true` – der Renderer lässt es dann
+   * zwischen seinen Zeilen umbrechen, statt es allein auf eine Seite zu schieben (und unten abzuschneiden).
+   * Nur Bausteine der obersten Ebene; die Seitenrechnung der App teilt dieselben Felder (page-layout.js).
+   */
+  splitTallFields(spec: Record<string, any>, template: { id: string; data: string; measure?: Record<string, any> | null } | null) {
+    if (!Array.isArray(spec?.content)) return spec;
+    // Nur lesen (pageModel stieße sonst eine Messung an – auch beim Messen selbst).
+    const version = this.currentRenderer();
+    const measured: any = template ? WorksheetsService.validMeasure(template as any, version)
+      : (this.defaultMeasure && (!version || !this.defaultMeasure.renderer || this.defaultMeasure.renderer === version) ? this.defaultMeasure : null);
+    const body = measured ? measured.bodyBottomCm - measured.bodyTopCm : 0;
+    if (!(body > 1)) return spec;
+    let changed = false;
+    const content = spec.content.map((b: any) => {
+      if (b?.type !== 'karo' || ['leer', 'frei'].includes(b.pattern)) return b;
+      // Höhe wie im Druck (docspec.js karoHeightCm) plus 0,2 cm Abstand oben und unten
+      const lines = Math.max(1, Number(b.lines) || 0);
+      const half = lines / 2;
+      const even = Math.floor(half) % 2 === 0 ? Math.floor(half) : Math.ceil(half);
+      const rows = b.pattern === 'linien' ? Math.max(1, half - Math.floor(half) === 0.5 ? even : Math.round(half)) : 0;
+      const h = (b.pattern === 'linien' ? rows : lines * 0.5) + 0.4;
+      if (h <= body) return b;
+      changed = true;
+      return { ...b, split: true };
+    });
+    return changed ? { ...spec, content } : spec;
+  }
+
   /** Probeblatt mit einer Vorlage als PDF. */
   async sample(userId: string, templateId: string) {
     const t = await this.templates!.readable(userId, templateId);
@@ -482,6 +511,7 @@ export class WorksheetsService {
     // Druckfassung nur auf ausdrücklichen Wunsch (Druckdialog, Skript, OneNote): Das PDF im
     // Stift-Editor und das Nextcloud-Abbild bleiben, wie sie sind – sonst verrutschen Beschriftungen.
     const quizzes: QuizPrintMode = opts.quizzes === 'print' ? 'print' : 'qr';
+    spec = this.splitTallFields(spec, ctx?.template ?? null);
     const files: Record<string, string> = {};
     const warnings: string[] = [];
     let n = 0;

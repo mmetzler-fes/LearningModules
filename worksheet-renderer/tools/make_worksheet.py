@@ -1031,6 +1031,32 @@ def karo_table(rows: int, para_style: str, index: int,
     return table
 
 
+def splittable_karo(table: Element, ctx: dict[str, Any]) -> Element:
+    """Schreibfeld größer als eine Seite (vom Server mit ``split`` markiert): darf zwischen seinen Zeilen
+    umbrechen. Sonst rückte es allein auf eine neue Seite, ließe die Frage zurück und würde unten abgeschnitten."""
+    doc, present = ctx["doc"], ctx["present"]
+    name = str(table.getAttribute("stylename") or "")
+    klon = f"{name}_Teilbar"
+    if klon not in present:
+        source = next((st for st in doc.automaticstyles.childNodes if getattr(st, "qname", ("", ""))[1] == "style"
+                       and str(st.getAttribute("name")) == name and str(st.getAttribute("family")) == "table"), None)
+        style = Style(name=klon, family="table")
+        props = None
+        for child in (source.childNodes if source is not None else []):
+            if getattr(child, "qname", ("", ""))[1] == "table-properties":
+                props = Element(qname=child.qname, check_grammar=False)
+                for key, value in child.attributes.items():
+                    props.setAttrNS(key[0], key[1], value)
+        if props is None:
+            props = TableProperties(width=f"{TABLE_WIDTH_CM}cm", align="margins")
+        props.setAttrNS(STYLENS, "may-break-between-rows", "true")
+        style.appendChild(props)
+        doc.automaticstyles.addElement(style)
+        present.add(klon)
+    table.setAttribute("stylename", klon)
+    return table
+
+
 def image_size(path: Path, width_cm: float) -> tuple[float, float]:
     """Höhe zur gewünschten Breite aus dem Seitenverhältnis der Bilddatei.
 
@@ -2899,7 +2925,7 @@ def render_block_content(block: Any, styles: dict[str, str], ctx: dict[str, Any]
     elif kind == "karo":
         ctx["karo_index"] += 1
         out.append(
-            karo_table(
+            (splittable_karo if block.get("split") else (lambda t, _c: t))(karo_table(
                 int(block.get("lines", 4)),
                 styles["karo"],
                 ctx["karo_index"],
@@ -2908,7 +2934,7 @@ def render_block_content(block: Any, styles: dict[str, str], ctx: dict[str, Any]
                 columns=karo_columns(block),
                 pattern=str(block.get("pattern") or "karo"),
                 ctx=ctx,
-            )
+            ), ctx)
         )
 
     elif kind == "spacer":

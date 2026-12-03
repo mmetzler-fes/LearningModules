@@ -117,7 +117,16 @@ class RendererTest(unittest.TestCase):
         self.assertAlmostEqual(m["bodyTopCm"], 2.66, delta=0.15)   # Grundvorlage: Rand 1,27 + Kopf 1,23
         self.assertAlmostEqual(m["bodyBottomCm"], 28.7, delta=0.2)
         self.assertGreater(m["linesPerPage"], 40)
-        self.assertGreater(m["blocks"]["h1"], m["blocks"]["text"])
+        st = m["styles"]
+        self.assertEqual(st["text"]["pt"], 11)
+        self.assertAlmostEqual(st["text"]["lineCm"], 0.51, delta=0.02)
+        self.assertAlmostEqual(st["h1"]["aboveCm"], 0.423, delta=0.03)   # Heading: 0,423 / 0,212 cm
+        self.assertAlmostEqual(st["h1"]["belowCm"], 0.212, delta=0.03)
+        # Seitenumbruch ohne Leerzeile: der folgende Absatz beginnt die Seite
+        self.assertLess(m["afterBreakCm"], 0.05)
+        # Schreibfeld: 0,2 cm über und unter (zwischen Text), neben Überschriften nur der größere Abstand
+        self.assertAlmostEqual(m["karo"]["betweenTextCm"], 0.4, delta=0.05)
+        self.assertAlmostEqual(m["karo"]["betweenHeadingsCm"], st["h3"]["aboveCm"] + st["h3"]["belowCm"], delta=0.05)
         # Vorlage mit drei Zeilen mehr in der Kopfzeile: Text beginnt rund 1,5 cm tiefer.
         src = zipfile.ZipFile(server.GEN / "templates" / "Grundvorlage.ott")
         buf = io.BytesIO()

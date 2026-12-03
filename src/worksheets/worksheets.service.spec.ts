@@ -284,7 +284,7 @@ describe('WorksheetsService: Maße der Vorlage', () => {
     expect(renderer.render).toHaveBeenCalledTimes(1);
     expect(renderer.render.mock.calls[0][0]).toMatchObject({ measure: true, template: t.data, outputs: ['pdf'] });
     expect(a).toBe(b);
-    expect(a).toMatchObject({ v: 1, ...measure });
+    expect(a).toMatchObject({ v: 2, ...measure });
     expect(templates.saveMeasure).toHaveBeenCalledWith('t1', a);
     expect(WorksheetsService.validMeasure({ ...t, measure: a })).toBe(a);
     // Andere Datei (Vorlage ersetzt) → Messung gilt nicht mehr.

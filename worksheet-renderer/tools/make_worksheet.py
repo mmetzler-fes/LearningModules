@@ -2460,6 +2460,62 @@ def render_blocks(blocks: Any, styles: dict[str, str], ctx: dict[str, Any]) -> l
     return result
 
 
+def move_pagebreaks(elements: list[Element], doc, present: set[str], pagebreak_style: str) -> list[Element]:
+    """Seitenumbruch an den folgenden Absatz bzw. die folgende Tabelle (Umbruch davor) statt eines leeren
+    Absatzes. Sonst begann jede neue Seite mit einer Leerzeile, und rückte der Absatz nach dem Umbruch
+    weiter (Überschrift am Raster), blieb er allein auf einer leeren Seite zurück."""
+    automatic = {(str(st.getAttribute("name")), str(st.getAttribute("family"))): st for st in doc.automaticstyles.childNodes
+                 if getattr(st, "qname", ("", ""))[1] == "style"}
+
+    def with_break(name: str, family: str) -> str | None:
+        klon = f"{name}_NeueSeite"
+        if klon in present:
+            return klon
+        auto = automatic.get((name, family))
+        props_q = "paragraph-properties" if family == "paragraph" else "table-properties"
+        if auto is None:
+            if family != "paragraph":
+                return None  # Tabelle ohne eigene Vorlage: beim leeren Absatz bleiben
+            style = Style(name=klon, family="paragraph", parentstylename=name)
+            style.addElement(ParagraphProperties(breakbefore="page"))
+        else:
+            parent = auto.getAttribute("parentstylename")
+            style = Style(name=klon, family=family, **({"parentstylename": parent} if parent else {}))
+            has = False
+            for child in auto.childNodes:
+                if not hasattr(child, "qname"):
+                    continue
+                copy = Element(qname=child.qname, check_grammar=False)
+                for key, value in child.attributes.items():
+                    copy.setAttrNS(key[0], key[1], value)
+                for grand in child.childNodes:
+                    copy.appendChild(grand.cloneNode(True) if hasattr(grand, "cloneNode") else grand)
+                if child.qname[1] == props_q:
+                    copy.setAttrNS(FONS, "break-before", "page")
+                    has = True
+                style.appendChild(copy)
+            if not has:
+                style.addElement(ParagraphProperties(breakbefore="page") if family == "paragraph" else TableProperties(breakbefore="page"))
+        doc.automaticstyles.addElement(style)
+        present.add(klon)
+        return klon
+
+    out: list[Element] = []
+    for i, el in enumerate(elements):
+        nxt = elements[i + 1] if i + 1 < len(elements) else None
+        is_break = (getattr(el, "qname", ("", ""))[1] == "p" and str(el.getAttribute("stylename") or "") == pagebreak_style
+                    and not el.hasChildNodes())
+        if is_break and out and nxt is not None and getattr(nxt, "qname", ("", ""))[1] in ("p", "h", "table"):
+            family = "table" if nxt.qname[1] == "table" else "paragraph"
+            name = str(nxt.getAttribute("stylename") or "")
+            klon = with_break(name, family) if name else None
+            if klon:
+                nxt.setAttribute("stylename", klon)
+                continue
+        out.append(el)
+    return out
+
+
 def keep_karo_with_question(elements: list[Element], doc, present: set[str]) -> None:
     """Aufgabentext und sein Karoraster – ebenso Einleitung und Bild bzw.
     Tabelle – nicht über zwei Seiten trennen.
@@ -2943,6 +2999,7 @@ def insert_content(doc, spec: dict[str, Any], styles: dict[str, str], mode: str,
         "present": present,
     }
     elements = render_blocks(spec.get("content"), styles, ctx)
+    elements = move_pagebreaks(elements, doc, present, ctx["pagebreak_style"])
     keep_karo_with_question(elements, doc, present)
     if mode == "loesung":
         # Unübersehbar, auch schwarz-weiß gedruckt: Das ist nicht das Blatt für die Klasse.

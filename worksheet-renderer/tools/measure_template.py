@@ -2,13 +2,16 @@
 """Maße einer Vorlage, gemessen am gedruckten Probeblatt (für die Seitenrechnung der App).
 
 Die Vorlage selbst nennt nur Mindestmaße – die Kopfzeile wächst in LibreOffice mit ihrem
-Inhalt. Darum wird ein Probeblatt mit der Vorlage gedruckt und im PDF abgelesen:
+Inhalt, und der Renderer legt eigene Formate darüber. Darum wird ein Probeblatt mit der
+Vorlage gedruckt und im PDF abgelesen. Bezugslinie aller Lagen ist die Oberkante der Zeile
+(Schriftgröße, mittig in der Zeilenhöhe) – so wie der Browser eine Zeile setzt.
 
-- ``bodyTopCm`` / ``bodyBottomCm``: wo auf einer Seite der Text beginnt bzw. spätestens endet
-  (ab der oberen Blattkante, Oberkante der ersten bzw. Unterkante der letzten Zeile),
-- ``lineCm``: Abstand zweier einzeiliger Textbausteine (Zeile + Absatzabstand),
-- ``blocks``: Höhe je Bausteinart (Überschrift Ebene 1–3, Text) samt Abstand bis zum nächsten,
-- ``pages``: Seiten des Probeblatts, ``linesPerPage``: einzeilige Textbausteine auf Seite 2.
+- ``bodyTopCm`` / ``bodyBottomCm``: Beginn des Textes (oberste Textzeile einer Folgeseite) und
+  Unterkante der tiefsten Zeile, ab der oberen Blattkante,
+- ``styles``: je Art (``text``, ``h1``–``h3``) Schriftgröße (``pt``), fett (``bold``), Zeilenhöhe
+  (``lineCm``, Abstand zweier Zeilen im selben Absatz), Abstand oben auf einer Seite (``aboveCm``)
+  und Abstand nach unten bis zur nächsten Textzeile (``belowCm``),
+- ``lineCm`` / ``blocks``: Abstände wie im Fluss (Kontrolle), ``linesPerPage``, ``pages``.
 
     python3 tools/measure_template.py blatt.pdf      # misst ein bereits gedrucktes Probeblatt
 """
@@ -21,75 +24,118 @@ from typing import Any
 
 CM_PER_PT = 2.54 / 72
 FILL = 120  # einzeilige Textbausteine – reicht für zwei volle Seiten
+LONG = " ".join(["LMW"] * 70)  # Absatz über mehrere Zeilen
+
+HEADS = {"h1": "section", "h2": "task", "h3": "subtask"}
 
 
 def probe_spec() -> dict[str, Any]:
-    """Probeblatt: Überschriften und Text mit Marken, dann viele einzeilige Textbausteine."""
-    content: list[dict[str, Any]] = [
-        {"type": "section", "title": "LMS"},
-        {"type": "text", "text": "LMA"},
-        {"type": "task", "title": "LMT"},
-        {"type": "text", "text": "LMB"},
-        {"type": "subtask", "title": "LMU"},
-        {"type": "text", "text": "LMC"},
+    """Probeblatt: Überschriften (ein- und mehrzeilig, auch oben auf einer Seite), Text, Füllzeilen."""
+    c: list[dict[str, Any]] = [
+        {"type": "section", "title": "LMS"}, {"type": "text", "text": "LMA"},
+        {"type": "task", "title": "LMT"}, {"type": "text", "text": "LMB"},
+        {"type": "subtask", "title": "LMU"}, {"type": "text", "text": "LMC"},
+        {"type": "text", "text": LONG},
+        # Schreibfeld zwischen Text und zwischen Überschriften: Abstand, den der Druck darum lässt.
+        {"type": "text", "text": "LMK1"}, {"type": "karo", "lines": 2}, {"type": "text", "text": "LMK2"},
+        {"type": "subtask", "title": "LMKH1"}, {"type": "karo", "lines": 2}, {"type": "subtask", "title": "LMKH2"},
     ]
-    content += [{"type": "text", "text": f"LMZ{i:03d}"} for i in range(FILL)]
-    return {"title": "", "content": content}
-
-
-def _words(pdf_bytes: bytes) -> tuple[list[list[dict[str, Any]]], float]:
-    import pdfplumber
-
-    pages = []
-    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-        height = float(pdf.pages[0].height)
-        for page in pdf.pages:
-            pages.append([w for w in page.extract_words() if str(w["text"]).startswith("LM")])
-    return pages, height
+    c += [{"type": "text", "text": f"LMZ{i:03d}"} for i in range(FILL)]
+    # Text gleich nach einem manuellen Seitenumbruch (der Druck setzt dort einen leeren Absatz).
+    c += [{"type": "pagebreak"}, {"type": "text", "text": "LMP"}]
+    # Jede Überschrift einmal oben auf einer Seite, zweizeilig (Zeilenhöhe der Überschrift).
+    for key, typ in HEADS.items():
+        words = " ".join([f"LMQ{key}"] * 30)
+        c += [{"type": "pagebreak"}, {"type": typ, "title": words}, {"type": "text", "text": f"LMR{key}"}]
+    return {"title": "", "content": c}
 
 
 def _cm(pt: float) -> float:
     return round(pt * CM_PER_PT, 3)
 
 
+def _median(xs: list[float]) -> float:
+    xs = sorted(xs)
+    return xs[len(xs) // 2] if xs else 0.0
+
+
 def measure_pdf(pdf_bytes: bytes) -> dict[str, Any]:
-    pages, height_pt = _words(pdf_bytes)
+    import pdfplumber
+
+    pages: list[list[dict[str, Any]]] = []
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        height_pt = float(pdf.pages[0].height)
+        for page in pdf.pages:
+            pages.append([w for w in page.extract_words(extra_attrs=["size", "fontname"]) if str(w["text"]).startswith("LM")])
     if not pages or not pages[0]:
         raise ValueError("Probeblatt ohne Marken")
-    first = pages[0]
-    by = {}
-    for w in first:
-        key = "".join(ch for ch in w["text"] if ch.isalpha())
-        by.setdefault(w["text"] if key == "LMZ" else key, w)
-    for k in ("LMS", "LMA", "LMT", "LMB", "LMU", "LMC"):
-        if k not in by:
-            raise ValueError(f"Marke {k} fehlt im Probeblatt")
-    # Zeilen der Füllbausteine (je Seite), oben → unten.
+
+    def find(prefix: str) -> list[tuple[int, dict[str, Any]]]:
+        return [(i, w) for i, p in enumerate(pages) for w in p if str(w["text"]).startswith(prefix)]
+
+    def one(prefix: str) -> dict[str, Any]:
+        hit = find(prefix)
+        if not hit:
+            raise ValueError(f"Marke {prefix} fehlt im Probeblatt")
+        return hit[0][1]
+
+    def line_tops(prefix: str) -> list[float]:
+        return sorted({round(w["top"], 1) for _, w in find(prefix)})
+
+    def pitch(prefix: str) -> float:
+        tops = line_tops(prefix)
+        return _median([b - a for a, b in zip(tops, tops[1:])])
+
+    # Text: Zeilenhöhe im Absatz, Schritt von Baustein zu Baustein (Füllzeilen).
+    text_line = pitch("LMW")
+    text_size = float(one("LMW")["size"])
+    lead = lambda line, size: max(0.0, (line - size) / 2)  # noqa: E731 – Zeile über der Schrift
+    text_lead = lead(text_line, text_size)
     fill = [[w for w in p if str(w["text"]).startswith("LMZ")] for p in pages]
     full = next((p for p in fill[1:] if len(p) > 3), None) or fill[0]
-    pitches = [b["top"] - a["top"] for a, b in zip(full, full[1:])]
-    pitch = sorted(pitches)[len(pitches) // 2] if pitches else 0
-    glyph = sorted(w["bottom"] - w["top"] for w in full)[len(full) // 2] if full else 0
-    # Oberkante der Zeile: Glyphenkasten liegt mittig in der Zeile (ohne Absatzabstand nur geschätzt) –
-    # gleiche Annahme oben und unten, darum heben sich Fehler bei der Satzhöhe weitgehend auf.
-    lead = max(0.0, (pitch - glyph) / 2) if pitch else 0
-    # Beginn des Textes: erste Zeile einer Folgeseite (ein Textbaustein, ohne Abstand einer Überschrift).
+    step = _median([b["top"] - a["top"] for a, b in zip(full, full[1:])])
     later = next((p for p in fill[1:] if p), None)
-    top_pt = (later[0]["top"] if later else min(w["top"] for w in first)) - lead
-    # Unterkante: tiefste Zeile auf einer vollen Seite (nicht der letzten).
-    bottoms = [max(w["bottom"] for w in p) for p in fill[:-1] if p] or [max(w["bottom"] for w in first)]
-    bottom_pt = max(bottoms) + lead
-    step = lambda a, b: _cm(by[b]["top"] - by[a]["top"])  # noqa: E731
+    top_pt = (later[0]["top"] if later else pages[0][0]["top"]) - text_lead
+    bottoms = [max(w["bottom"] for w in p) for p in fill[:-1] if p] or [max(w["bottom"] for w in pages[0])]
+    bottom_pt = max(bottoms) + text_lead
+
+    # Nach einem manuellen Seitenumbruch beginnt der Text um so viel tiefer.
+    after_break = max(0.0, (one("LMP")["top"] - text_lead) - top_pt)
+    styles: dict[str, Any] = {"text": {"pt": text_size, "bold": "Bold" in str(one("LMW")["fontname"]),
+                                       "lineCm": _cm(text_line), "aboveCm": 0.0, "belowCm": _cm(step - text_line)}}
+    marks = {"h1": ("LMS", "LMA"), "h2": ("LMT", "LMB"), "h3": ("LMU", "LMC")}
+    for key, (mark, after) in marks.items():
+        w = one(f"LMQ{key}")
+        size = float(w["size"])
+        line = pitch(f"LMQ{key}") or size * 1.15
+        hl = lead(line, size)
+        # oben auf einer Seite (hier nach einem Seitenumbruch, dessen Leerzeile abgezogen)
+        above = (w["top"] - hl) - top_pt - after_break
+        # einzeilig im Fluss: Zeile der Überschrift → Zeile des folgenden Texts
+        h, t = one(mark), one(after)
+        below = (t["top"] - text_lead) - (h["top"] - hl) - line
+        styles[key] = {"pt": size, "bold": "Bold" in str(w["fontname"]), "lineCm": _cm(line),
+                       "aboveCm": _cm(max(0.0, above)), "belowCm": _cm(max(0.0, below))}
+
+    # Schreibfeld (1 cm hoch): Abstand darum zwischen Text bzw. zwischen Überschriften (Ebene 3).
+    karo_pt = 1 / CM_PER_PT
+    k_text = one("LMK2")["top"] - one("LMK1")["top"] - text_line - karo_pt
+    h3 = styles["h3"]
+    k_head = one("LMKH2")["top"] - one("LMKH1")["top"] - h3["lineCm"] / CM_PER_PT - karo_pt
+    karo = {"betweenTextCm": _cm(max(0.0, k_text)),
+            "betweenHeadingsCm": _cm(max(0.0, k_head))}
+    by = {k: one(k) for k in ("LMS", "LMA", "LMT", "LMB", "LMU", "LMC")}
+    gap = lambda a, b: _cm(by[b]["top"] - by[a]["top"])  # noqa: E731
     return {
         "bodyTopCm": _cm(top_pt),
         "bodyBottomCm": _cm(bottom_pt),
         "pageHeightCm": _cm(height_pt),
-        "lineCm": _cm(pitch),
-        "glyphCm": _cm(glyph),
-        "blocks": {"h1": step("LMS", "LMA"), "h2": step("LMT", "LMB"), "h3": step("LMU", "LMC"),
-                   "text": _cm(pitch), "textBeforeH2": step("LMA", "LMT"), "textBeforeH3": step("LMB", "LMU")},
-        # Überschrift Ebene 1 ganz oben: so viel tiefer als ein Textbaustein (Abstand davor).
-        "h1AboveCm": _cm(by["LMS"]["top"] - lead - top_pt),
+        "styles": styles,
+        "afterBreakCm": _cm(after_break),
+        "karo": karo,
+        "lineCm": _cm(step),
+        "blocks": {"h1": gap("LMS", "LMA"), "h2": gap("LMT", "LMB"), "h3": gap("LMU", "LMC"),
+                   "textBeforeH2": gap("LMA", "LMT"), "textBeforeH3": gap("LMB", "LMU")},
         "pages": len(pages),
         "linesPerPage": len(full),
     }

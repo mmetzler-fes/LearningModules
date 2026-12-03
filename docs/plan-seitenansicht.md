@@ -101,9 +101,31 @@ Prüfen vor jedem Push: App + Renderer lokal, Kopie der Klassenarbeit Datenbanke
 Puppeteer-Bilder von Bearbeitungsfeld, Vorschau, Stift-Editor; erste Bausteine jeder Seite und N gegen das
 PDF. Prüfdokument bleibt in `worksheet-renderer/tests/pagemap/`.
 
-## 9. Offene Fragen
+## 9. Entscheidungen (2026-12-03) und Vorschlag
 
-1. Darf der Druck die Umbrüche der App fest übernehmen (§4)? Folge: Ein Blatt, das in Writer weiterbearbeitet
-   wird, hat feste Umbrüche.
-2. Langer Absatz am Seitenende: anfangs ganz auf die nächste Seite (etwas mehr Leerraum) – in Ordnung?
-3. Offline ohne gemessene Vorlage: Mindesthöhe verwenden mit Hinweis – in Ordnung?
+1. **Feste Umbrüche ja – aber nur vor Bausteinen, die die App ganz auf die nächste Seite schiebt**
+   (Bild, Quiz, Formel, Schreibfeld, Überschrift samt Folgebaustein, manueller Umbruch).
+   Beginnt eine Seite **mitten** in einem Baustein, setzt der Druck dort keinen festen Umbruch:
+   LibreOffice teilt Tabelle bzw. Absatz selbst (beides kann es zuverlässig), die App hat dieselbe
+   Stelle vorher vorhergesagt.
+2. **Blöcke werden geteilt statt verschoben** (kein Platzverlust auf Papier):
+   - Tabellen zwischen Zeilen, Kopfzeile wiederholt (Druck: `repeat-header`, App: Zeilenlage messen).
+   - Lange Absätze zwischen Zeilen, mind. 2 Zeilen je Seite (Druck: Schusterjungen/Hurenkinder = 2,
+     App: Zeilen über `Range.getClientRects()`).
+   - Listen zwischen Punkten, Kästen/Spalten zwischen inneren Bausteinen.
+   - Die Teilung ist **nur Darstellung** – das Dokument wird nicht in zwei Bausteine zerlegt (sonst wandert
+     beim Weiterschreiben die Schnittstelle mit). Wer wirklich zwei Blöcke will: Befehl „Hier teilen“.
+   - Unsicherheit: Zeilenfall Browser vs. LibreOffice kann um eine Zeile abweichen → Überlaufprüfung im
+     Druck (§4) und Prüfbestand. Stufen 4/6 entfallen als „später“: Teilen gehört in Stufe 2.
+3. **Offline:** Maße (`pageModel`, inkl. gemessener Kopfzeile) werden in der .zlm mitgespeichert. Neue
+   Dokumente ohne eigene Vorlage nutzen die Grundvorlage, deren Maße fest in der App stehen. Mindesthöhe
+   nur noch als Notbehelf für eine Vorlage, die nie gemessen wurde (alte .zlm vor dieser Änderung).
+
+## 10. Papier sparen (Idee, noch zu entscheiden)
+
+Druckprofil im Druckdialog, Vorgabe je Dokument/Klasse:
+- Quizze: vollständig zum Ausfüllen / kompakt (Fragen ohne große Felder) / weglassen (mit Hinweis
+  „Quiz online“ und QR-Code).
+- Schreibfelder: volle Höhe / halbe Höhe.
+- Lösungen: ohne / eigenes Lösungsblatt.
+Die App rechnet je Profil eigene Seiten (Variante wie Arbeitsblatt/Lösung).

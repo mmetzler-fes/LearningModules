@@ -7239,3 +7239,22 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 .py-anim { position: relative; }
 .py-anim > svg.py-svg { display: block; max-width: 100%; height: auto; margin: 6px auto; }
 .py-anim > .py-freeze { position: absolute; right: 4px; top: 4px; opacity: 0.85; }
+
+/* Seitenwechsel aus der Seitenrechnung (page-map.js, pm markPageStarts): Linie „Seite n“ vor dem Baustein bzw.
+   mitten in ihm (--lm-page-at); nach einem Seitenumbruch steht die Zahl am Umbruch selbst. Nur Anzeige. */
+.ds-widget.ds-widget-pagebreak .ds-widget-label[data-page]::after { content: " · Seite " attr(data-page); }
+.ds-pm-surface [data-page-start] { position: relative; }
+.ds-pm-surface [data-page-start]::after {
+  content: "Seite " attr(data-page-start); position: absolute; left: -0.3em; right: -0.3em; top: var(--lm-page-at, -0.45em);
+  height: 0; border-top: 1px dashed #94a3b8; pointer-events: none; z-index: 2;
+  font: 600 0.65rem/1 system-ui, sans-serif; color: #64748b; text-align: right; text-indent: 0; letter-spacing: 0;
+}
+.ds-pm-surface [data-page-start]::after { padding-top: 2px; }
+/* Vorschau im Modul-Editor: Seitenwechsel aus der Seitenkarte (docspec-editor.js decoratePreview). */
+.ds-sheet-wrap [data-page-start] { position: relative; }
+.ds-sheet-wrap [data-page-start]::after {
+  content: "Seite " attr(data-page-start); position: absolute; left: -1cm; right: -1cm; top: var(--lm-page-at, -0.2cm);
+  height: 0; border-top: 2px dashed #94a3b8; pointer-events: none; z-index: 2;
+  font: 600 9pt/1 system-ui, sans-serif; color: #64748b; text-align: right; padding-top: 2px;
+}
+.ds-sheet-wrap .ds-pagebreak span[data-page]::after { content: " · Seite " attr(data-page); }

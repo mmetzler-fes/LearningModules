@@ -27,6 +27,8 @@ import { objectEntries, objectName, copyText } from './object-actions.js';
 import { groupRow, ungroup, cmOf, GROUP_DEFAULT_WIDTH_CM } from '../lm-editor/src/doc/image-group.js';
 import { arrangeGroup } from './image-arrange.js';
 import { markPageBreaks } from '../lm-editor/src/doc/page-breaks.js';
+import { computePageMap } from '../lm-editor/src/doc/page-map.js';
+import { applyMeasuredStyles } from '../lm-editor/src/doc/page-layout.js';
 import { lmHost } from './lm-host.js';
 import { templateHeadDefault } from './views/print-dialog.js';
 import { pasteAsMarkdown, pasteToEditorHtml } from '../lm-editor/src/doc/paste.js';
@@ -245,6 +247,38 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
 
   // Platz im Notebook: Nummer, Kopfzeile, Verweisziele (nur für gespeicherte Module).
   let ctx = null;
+  let contextRetry = 0;
+  let contextTries = 0;
+  /** {{PUNKTE}}: Summe der Aufgabenpunkte, wie sie in die Kopfzeile kommt. */
+  const pointsText = () => {
+    const total = docPointsTotal(spec || {});
+    return total > 0 ? String(total).replace('.', ',') : '';
+  };
+
+  // ---- Seitenrechnung (lm-editor page-map.js): eine Karte für Bearbeitungsfeld, Vorschau und Kopfzeile ----
+  let pageMap = null;
+  let pageMapTimer = 0;
+  let pageMapRun = 0;
+  let lastPoints = null;
+  const schedulePageMap = () => { clearTimeout(pageMapTimer); pageMapTimer = setTimeout(runPageMap, 500); };
+  const runPageMap = async () => {
+    const run = ++pageMapRun;
+    if (!spec || !ctx?.page?.measured) { pageMap = null; showPageMap(); return; }
+    let map = null;
+    try { map = await computePageMap(spec, ctx.page, { refs: ctx.refs || undefined }); } catch (_) { map = null; }
+    if (run !== pageMapRun) return;
+    pageMap = map;
+    showPageMap();
+    // Punkte geändert: Kopfzeile dieses Dokuments neu messen lassen.
+    const pts = pointsText();
+    if (lastPoints !== null && pts !== lastPoints) loadContext();
+    lastPoints = pts;
+  };
+  const showPageMap = () => {
+    try { pm?.markPageStarts?.(pageMap); } catch (_) { /* Editor noch nicht bereit */ }
+    decoratePreview();
+    void showTemplateHead();
+  };
   const loadContext = async () => {
     // Neues Dokument: nur die Seite einer ausdrücklich gewählten Vorlage.
     if (!moduleId && !templateSelect?.value) {
@@ -260,10 +294,16 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}) },
         // Vorlage aus dem Feld darüber, auch ungespeichert ('' = wie im Ordner).
-        body: JSON.stringify({ moduleId, title: titleInput?.value.trim() || '', templateId: templateSelect ? templateSelect.value : undefined }),
+        // meta.PUNKTE: Die Kopfzeile dieses Dokuments wird mit ihren Punkten gemessen (Seitenrechnung).
+        body: JSON.stringify({ moduleId, title: titleInput?.value.trim() || '', templateId: templateSelect ? templateSelect.value : undefined, meta: { PUNKTE: pointsText() } }),
       });
       if (!res.ok) return;
       ctx = await res.json();
+      // Messung der Vorlage bzw. dieser Kopfzeile läuft noch im Hintergrund: gleich noch einmal fragen.
+      clearTimeout(contextRetry);
+      if ((ctx.page && (!ctx.page.measured || ctx.page.headPending)) && contextTries++ < 6) contextRetry = setTimeout(loadContext, 3000);
+      else if (ctx.page?.measured && !ctx.page.headPending) contextTries = 0;
+      schedulePageMap();
       headerEl.hidden = !ctx.header;
       headerEl.textContent = ctx.header ? `Kopfzeile im Druck: ${ctx.header}` : '';
       headerEl.title = headerEl.textContent; // in der Kopfzeile gekürzt – voller Text beim Darüberfahren
@@ -309,6 +349,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     errorsEl.innerHTML = errors.map((e) => `<p class="ds-error">⚠️ ${escapeHtml(e)}</p>`).join('')
       + (missing.length ? `<p class="ds-error">⚠️ Verweis auf fehlende Blätter: ${escapeHtml(missing.join(', '))}</p>` : '');
     renderPreview();
+    schedulePageMap();
     // Punkte geändert? Dann die Kopfzeile neu (sonst nichts). Später: showTemplateHead steht weiter unten.
     queueMicrotask(() => { void showTemplateHead(); });
   };
@@ -333,11 +374,12 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     // Noch verborgen (Reiter, Einklappen): messen, sobald die Spalte sichtbar wird.
     unmeasured = !sheet.offsetHeight;
     const page = ctx?.page;
-    const pages = markPageBreaks(sheet, page
+    // Mit gemessener Vorlage zeigt die Vorschau die Seitenkarte (decoratePreview), sonst die alte Schätzung.
+    const pages = page?.measured ? (pageMap?.pages || 1) : markPageBreaks(sheet, page
       ? { bodyCm: page.height - page.margin.top - page.margin.bottom - (page.header || 0) - (page.footer || 0) }
       : { landscape: sheet.classList.contains('lm-landscape') });
     measuredShape = sheet.offsetHeight / (sheet.offsetWidth || 1);
-    pagesEl.textContent = `${sheet.classList.contains('lm-landscape') ? 'A4 quer' : 'A4'} · ${pages} ${pages === 1 ? 'Seite' : 'Seiten'} (Umbrüche ungefähr wie im Druck)`;
+    pagesEl.textContent = `${sheet.classList.contains('lm-landscape') ? 'A4 quer' : 'A4'} · ${pages} ${pages === 1 ? 'Seite' : 'Seiten'}${page?.measured ? (pageMap ? ' (wie im Druck)' : ' (wird berechnet …)') : ' (Umbrüche ungefähr wie im Druck)'}`;
     fitSheet();
     preview.scrollTop = top;
   };
@@ -356,9 +398,15 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     const page = ctx?.page;
     const pageStyle = page
       ? ` style="width:${page.width}cm;min-height:${page.height}cm;padding:${page.margin.top + (page.header || 0)}cm ${page.margin.right}cm ${page.margin.bottom + (page.footer || 0)}cm ${page.margin.left}cm"` : '';
-    sheetWrap.innerHTML = `<div class="lm-paper${(page ? page.width > page.height : spec.orientation === 'landscape') ? ' lm-landscape' : ''}"${pageStyle}>${renderDocSpecHtml(spec, { showSolutions: !!showSolutions?.checked, showPageBreaks: true, refs: ctx?.refs || undefined })}</div>`;
+    sheetWrap.innerHTML = `<div class="lm-paper${(page ? page.width > page.height : spec.orientation === 'landscape') ? ' lm-landscape' : ''}"${pageStyle}>${renderDocSpecHtml(spec, { showSolutions: !!showSolutions?.checked, showPageBreaks: true, blockIds: true, refs: ctx?.refs || undefined })}</div>`;
+    // Gemessene Vorlage: Blatt wie im Druck (Schrift, Abstände, Beginn des Textes).
+    if (page?.measured) {
+      applyMeasuredStyles(sheetWrap.firstElementChild, page.measured);
+      sheetWrap.firstElementChild.style.paddingTop = `${page.measured.bodyTopCm}cm`;
+    }
     preview.replaceChildren(sheetWrap);
     measurePages(top);
+    decoratePreview();
     // Bilder (auch nachgeladene oder ersetzte), Schriften, Formeln: Ändert sich
     // die Höhe des Blatts, verschieben sich die Umbrüche – neu messen.
     sheetObserver?.disconnect();
@@ -367,6 +415,27 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       if (Math.abs(sheet.offsetHeight / (sheet.offsetWidth || 1) - measuredShape) > 0.002) remeasure();
     });
     sheetObserver.observe(sheet);
+  };
+  /** Seitenwechsel der Karte in der Vorschau: an Baustein bzw. Absatz, mitten darin mit --lm-page-at. */
+  const decoratePreview = () => {
+    const sheet = sheetWrap?.firstElementChild;
+    if (!sheet || !ctx?.page?.measured) return;
+    sheet.querySelectorAll('[data-page-start]').forEach((el) => { el.removeAttribute('data-page-start'); el.style.removeProperty('--lm-page-at'); });
+    sheet.querySelectorAll('.ds-pagebreak [data-page]').forEach((el) => el.removeAttribute('data-page'));
+    const seen = new Set();
+    for (const b of pageMap?.breaks || []) {
+      const key = `${b.id}#${b.para || 0}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const wrap = sheet.querySelector(`.ds-b[data-bid="${CSS.escape(b.id)}"]`);
+      if (!wrap) continue;
+      const prev = wrap.previousElementSibling;
+      if (!(b.at > 0) && prev?.dataset?.btype === 'pagebreak') { prev.querySelector('.ds-pagebreak span')?.setAttribute('data-page', String(b.page)); continue; }
+      const el = b.para !== undefined ? (wrap.querySelectorAll('p')[b.para] || wrap) : wrap;
+      el.setAttribute('data-page-start', String(b.page));
+      if (b.at > 0) el.style.setProperty('--lm-page-at', `${(b.at * 100).toFixed(2)}%`);
+    }
+    pagesEl.textContent = pagesEl.textContent.replace(/· \d+ Seiten? \((wie im Druck|wird berechnet …)\)/, `· ${pageMap?.pages || 1} ${(pageMap?.pages || 1) === 1 ? 'Seite' : 'Seiten'} (${pageMap ? 'wie im Druck' : 'wird berechnet …'})`);
   };
   // Bilder laden nach – dann verschieben sich die Umbrüche.
   preview.addEventListener('load', remeasure, true);
@@ -795,9 +864,10 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     if (!el) return;
     const on = templateHeadDefault() && !!ctx?.header;
     // {{PUNKTE}}: Summe der Aufgabenpunkte – der Streifen wird aus einem leeren Blatt gezeichnet, also mitschicken.
-    const total = docPointsTotal(spec || {});
-    const points = total > 0 ? String(total).replace('.', ',') : '';
-    const key = on ? JSON.stringify([ctx.header, ctx.page || null, templateSelect?.value ?? '', moduleId || '', el.classList.contains('lm-landscape'), points]) : '';
+    const points = pointsText();
+    // „(1/N)“: das leere Blatt mit so vielen Seiten wie die Seitenkarte.
+    const pages = Math.max(1, Math.min(99, pageMap?.pages || 1));
+    const key = on ? JSON.stringify([ctx.header, ctx.page || null, templateSelect?.value ?? '', moduleId || '', el.classList.contains('lm-landscape'), points, pages]) : '';
     if (key === headKey) return;
     headKey = key;
     const run = ++headRun;
@@ -806,7 +876,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       const res = await fetch('/api/worksheets/render', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}) },
-        body: JSON.stringify({ spec: { ...(spec || {}), content: [], meta: { ...(spec?.meta || {}), PUNKTE: points } }, title: titleInput?.value.trim() || 'Dokument', output: 'pdf',
+        body: JSON.stringify({ spec: { ...(spec || {}), content: [{ type: 'spacer', lines: 1 }, ...Array.from({ length: pages - 1 }, () => [{ type: 'pagebreak' }, { type: 'spacer', lines: 1 }]).flat()], meta: { ...(spec?.meta || {}), PUNKTE: points } }, title: titleInput?.value.trim() || 'Dokument', output: 'pdf',
           kind: document.querySelector('select[name="content_kind"]')?.value,
           templateId: templateSelect ? templateSelect.value : undefined, ...(moduleId ? { moduleId } : {}) }),
       });

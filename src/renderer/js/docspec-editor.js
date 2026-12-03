@@ -378,7 +378,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}) },
         body: JSON.stringify({
-          spec: { ...(spec || {}), content: Array.from({ length: Math.max(0, Math.min(98, n - 1)) }, () => ({ type: 'pagebreak' })), meta: { ...(spec?.meta || {}), PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } },
+          spec: { ...(spec || {}), content: (n > 1 ? [{ type: 'spacer', lines: 1 }, ...Array.from({ length: Math.min(98, n - 1) }, () => ({ type: 'pagebreak' }))] : []) /* Umbruch ganz am Anfang ergäbe keine Seite */, meta: { ...(spec?.meta || {}), PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } },
           title: titleInput?.value.trim() || 'Dokument', output: 'pdf',
           kind: document.querySelector('select[name="content_kind"]')?.value,
           templateId: templateSelect ? templateSelect.value : undefined, ...(moduleId ? { moduleId } : {}),

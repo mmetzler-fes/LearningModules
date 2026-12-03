@@ -325,12 +325,11 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
       set: (on) => window.appSettings?.set({ inkTemplateHead: !!on }),
     };
     // Dazu ein Blatt ohne Inhalt, mit der Kopfzeile dieses Dokuments.
-    // pages: so viele Seiten (je mit ihrer Kopfzeile, „Seite n/N“) – sonst eine.
-    paper.headerPdf = async (pages = 1) => {
+    paper.headerPdf = async () => {
       const res = await fetch('/api/worksheets/render', {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({ spec: { ...(content.spec || {}), content: [{ type: 'text', text: '[LMTOP]{grau,8pt}' }, ...Array.from({ length: Math.min(98, Math.max(0, pages - 1)) }, () => ({ type: 'pagebreak' }))] /* Marke: dort beginnt der Inhalt (template-head.js BODY_MARK) */ }, title: mod.title || '', output: 'pdf', moduleId: mod.id, kind: content.kind }),
+        body: JSON.stringify({ spec: { ...(content.spec || {}), content: [] }, title: mod.title || '', output: 'pdf', moduleId: mod.id, kind: content.kind }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `HTTP ${res.status}`);
       return res.arrayBuffer();

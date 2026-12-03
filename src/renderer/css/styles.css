@@ -4301,8 +4301,6 @@ body.html-app-large .quiz-actions { margin-top: 8px; padding-top: 8px; flex-shri
 .ds-surface, .ds-pm-surface { counter-reset: lm-pagebreak 1; }
 .ds-widget.ds-widget-pagebreak { counter-increment: lm-pagebreak; }
 .ds-widget.ds-widget-pagebreak .ds-widget-label::after { content: " · Seite " counter(lm-pagebreak); }
-/* Gezählt wie die Vorschau (page-breaks.js, auch berechnete Umbrüche): data-page setzt docspec-editor.js. */
-.ds-widget.ds-widget-pagebreak[data-page] .ds-widget-label::after { content: " · Seite " attr(data-page); }
 /* Schreibfeld am gewählten Baustein: Breite, Höhe bzw. beides ziehen. */
 .ds-widget .ds-karo { position: relative; }
 /* A4 quer (Vorlage): Felder in ganzer Breite wie auf dem Blatt der Vorschau */
@@ -7241,9 +7239,3 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 .py-anim { position: relative; }
 .py-anim > svg.py-svg { display: block; max-width: 100%; height: auto; margin: 6px auto; }
 .py-anim > .py-freeze { position: absolute; right: 4px; top: 4px; opacity: 0.85; }
-/* Berechneter Seitenwechsel im Bearbeitungsfeld (aus der Vorschau): Linie „Seite n“ über dem Baustein. */
-.ds-pm-surface [data-page-start] { position: relative; margin-top: 2em !important; }
-.ds-pm-surface [data-page-start]::before {
-  content: "Seite " attr(data-page-start); position: absolute; left: 0; right: 0; top: -1.5em; height: 0.9em;
-  border-bottom: 1px dashed #94a3b8; color: #64748b; font: 0.7rem/1 system-ui, sans-serif; font-style: normal; font-weight: normal; text-align: right; pointer-events: none;
-}

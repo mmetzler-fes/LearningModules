@@ -353,7 +353,15 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   const solBox = document.getElementById('moduleShowSolutions');
   const solToggle = document.getElementById('moduleSolutionsToggle');
   const startVariant = mode === 'teacher' && solBox?.checked && solToggle && solToggle.offsetParent !== null ? 'loesung' : 'blatt';
-  const opened = openInkEditor({ title: title || solutionTitle || mod.title || 'Arbeitsblatt', key: `${mode}:${mod.id}`, loadPdf, variant: startVariant, solutions: isDoc && (mode === 'teacher' || JSON.stringify(content.spec || {}).includes('"type":"solution"')), laser: mode === 'teacher', paper, store, onClose, actions: [...runActions(), ...teacherActions()], side, noExport,
+  // Wer schreibt hier? In der Leiste: Lehrkraft, Testschüler (Lehrkraft am Schülerlink) oder anonym (Feedback 2026-12-03).
+  const role = (() => {
+    if (mode === 'teacher') return 'Lehrkraft';
+    const st = window.app?.state;
+    if (st?.quickSession?.anonymous || st?.linkSession?.anonymous) return 'anonym';
+    try { if (localStorage.getItem('lm_token') || sessionStorage.getItem('lm_token')) return 'Testschüler'; } catch (_) { /* Speicher gesperrt */ }
+    return null;
+  })();
+  const opened = openInkEditor({ title: title || solutionTitle || mod.title || 'Arbeitsblatt', key: `${mode}:${mod.id}`, loadPdf, variant: startVariant, solutions: isDoc && (mode === 'teacher' || JSON.stringify(content.spec || {}).includes('"type":"solution"')), laser: mode === 'teacher', paper, store, onClose, actions: [...runActions(), ...teacherActions()], side, noExport, role,
     // Quizze auf PC, Tablet und Handy als ganze Seite (⤢) – Dokumente wie bisher (Handy: ganze Breite).
     fit: isDoc ? null : 'page' });
   // Schüler-Link: Anmeldung und Ansicht darunter waren bis hier verborgen (index.html, lm-boot) – weg damit,

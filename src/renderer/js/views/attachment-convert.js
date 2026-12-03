@@ -62,7 +62,8 @@ export async function askConvertOptions({ count = 1, heading = '📄 In Dokument
           <button type="button" class="btn btn-secondary ds-pdf-choice" data-mode="${c.mode}" ${c.ok ? '' : 'disabled'}>
             <strong>${c.label}</strong><small>${escapeHtml(c.ok ? c.hint : 'Auf diesem Server nicht eingerichtet.')}</small>
           </button>`).join('')}</div>
-        ${opts.ocr ? '<label class="ds-pdf-ocr"><input type="checkbox" class="cv-ocr"> Gescannte PDFs – Text erkennen (OCR, nur KI-Erkennung)</label>' : ''}
+        ${opts.ocr ? '<label class="ds-pdf-ocr"><input type="checkbox" class="cv-ocr"> Gescannte PDFs – Text erkennen (OCR, nur KI-Erkennung)</label>'
+    : '<p class="hint">Gescannte PDFs (Seiten nur als Bild) kommen hier als Bilder an. Für Texterkennung (OCR, Tesseract auf dem eigenen Server) muss der Admin den Dienst pdf-ai einrichten (docker-compose: pdf-ai, PDF_AI_URL).</p>'}
         ${opts.figures ? `<label class="ds-pdf-ocr" title="Jedes Schaubild (Pfeile, Kästen, Beschriftungen) zusätzlich als gruppierte Zeichnung in die Nextcloud – mit „🖍 In Draw bearbeiten“ einzeln änderbar. Dauert je Folie mit Schaubild ein, zwei Sekunden.">
             <input type="checkbox" class="cv-figures"> 🖍 Schaubilder als bearbeitbare Zeichnung (.odg, gruppiert) – langsamer, nur bei „Text mit Struktur“</label>` : ''}
         <p class="hint">Danach die Dokumente prüfen: Formeln, Karos und Lösungsfelder erkennt die Umwandlung nur ungefähr.</p>

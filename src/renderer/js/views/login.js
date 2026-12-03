@@ -1,4 +1,4 @@
-import { forgetStudent, rememberStudent, rememberedStudent } from '../class-device.js';
+import { forgetStudent, forgetStudentsOfTeacher, rememberStudent, rememberedStudent } from '../class-device.js';
 import { escapeHtml, escapeAttr } from '../utils.js';
 import { renderMarkdown } from '../markdown.js';
 import { refreshNextcloud } from './nextcloud.js';
@@ -555,6 +555,9 @@ export class LoginView {
       return false;
     }
     this.app.authStore.setToken(res.token, !!res.remember);
+    forgetStudentsOfTeacher(); // frühere Testanmeldungen als Schüler auf diesem Gerät
+    // Auf einer Schülerseite angemeldet: Adresse auf die Startseite der Lehrkraft – die App kommt dort wieder hoch.
+    if (location.pathname.startsWith('/schueler/')) { try { history.replaceState(null, '', `/${location.search}`); } catch (_) { /* egal */ } }
     this.app.state.currentUser = {
       name: res.displayName || res.username || res.email,
       role: res.role,
@@ -724,6 +727,7 @@ export class LoginView {
       return true;
     }
     void app.keepSessionFresh();
+    forgetStudentsOfTeacher(); // frühere Testanmeldungen als Schüler auf diesem Gerät
     await this.enterApp(app.lastView());
     return true;
   }

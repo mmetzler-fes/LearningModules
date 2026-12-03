@@ -1,4 +1,4 @@
-import { rememberStudent, rememberedStudent } from '../class-device.js';
+import { rememberStudent, rememberedStudent, studentStore } from '../class-device.js';
 import { escapeHtml, escapeAttr, scrollIntoOwnView } from '../utils.js';
 import { nestEmbedded } from '../../lm-editor/src/doc/doc-quiz.js';
 import { isDocLike } from '../quiz-usage.js';
@@ -50,13 +50,14 @@ export function inApp() {
 /** App: `{ current, books: [{ token, className, teacher, ticket?, name?, pin? }] }`. */
 function loadBooks() {
   try {
-    const v = JSON.parse(localStorage.getItem(BOOKS_KEY) || 'null');
+    // Lehrkraft auf diesem Gerät: Die Liste gilt nur bis zum Schließen (class-device.js, studentStore).
+    const v = JSON.parse(studentStore().getItem(BOOKS_KEY) || 'null');
     if (v && Array.isArray(v.books)) return v;
   } catch (_) { /* leer anfangen */ }
   return { current: null, books: [] };
 }
 function storeBooks(v) {
-  try { localStorage.setItem(BOOKS_KEY, JSON.stringify(v)); } catch (_) { /* ohne Speicher keine Liste */ }
+  try { studentStore().setItem(BOOKS_KEY, JSON.stringify(v)); } catch (_) { /* ohne Speicher keine Liste */ }
 }
 /** Eintrag anlegen bzw. ergänzen. */
 function upsertBook(token, fields = {}) {
@@ -123,7 +124,7 @@ const ALL_KEY = 'lm_cb_all';
 const allGet = () => { try { return localStorage.getItem(ALL_KEY) || sessionStorage.getItem(ALL_KEY); } catch (_) { return null; } };
 const allSet = (v) => {
   try {
-    if (v === null) { localStorage.removeItem(ALL_KEY); sessionStorage.removeItem(ALL_KEY); } else localStorage.setItem(ALL_KEY, v);
+    if (v === null) { localStorage.removeItem(ALL_KEY); sessionStorage.removeItem(ALL_KEY); } else studentStore().setItem(ALL_KEY, v);
   } catch (_) { /* ohne Speicher: nur für diese Sitzung */ }
 };
 /** Klassennotizbücher mit Anmeldung auf diesem Gerät. */

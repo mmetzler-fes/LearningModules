@@ -763,9 +763,13 @@ export class QuizView {
     // Auswertung immer, und ein Fehlschlag lässt sich erneut senden.
     let send = null;
     let resultBody = null;
+    const anonymousRun = currentUser.role === 'student' && !!(this.app.state.linkSession?.anonymous || this.app.state.quickSession?.anonymous);
     if (isLearn) {
       // Lernen mit Lösungen ist zum Üben da – dabei entsteht kein Eintrag im
       // Ergebnis-Log der Lehrkraft.
+    } else if (anonymousRun) {
+      // Anonymer Link (Quick-Link, Link ohne Klasse): Das Ergebnis bleibt auf dem Gerät, der Server wird nicht
+      // belastet – er speicherte es ohnehin nicht (Feedback 2026-12-03, viele Zugriffe zugleich).
     } else if (currentUser.role === 'student') {
       resultBody = {
         teacherEmail: currentUser.teacherEmail,

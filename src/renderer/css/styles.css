@@ -7229,3 +7229,8 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 
 /* 🧪 E-Labore (plant-library-view.js) */
 .elab-sub { margin: 14px 0 2px; font-size: 1.05rem; }
+
+/* Endlose Bewegung im Python-Bild: eingebettet mit ⏸ Einfrieren (lm-editor python-run.js, frozenSvg) */
+.py-anim { position: relative; }
+.py-anim > svg.py-svg { display: block; max-width: 100%; height: auto; margin: 6px auto; }
+.py-anim > .py-freeze { position: absolute; right: 4px; top: 4px; opacity: 0.85; }

@@ -26,7 +26,7 @@ import { openParagraphDialog } from './paragraph-dialog.js';
 import { objectEntries, objectName, copyText } from './object-actions.js';
 import { groupRow, ungroup, cmOf, GROUP_DEFAULT_WIDTH_CM } from '../lm-editor/src/doc/image-group.js';
 import { arrangeGroup } from './image-arrange.js';
-import { markPageBreaks, setPageHeads } from '../lm-editor/src/doc/page-breaks.js';
+import { markPageBreaks, setPageHeads, setPageHeadNote } from '../lm-editor/src/doc/page-breaks.js';
 import { lmHost } from './lm-host.js';
 import { templateHeadDefault } from './views/print-dialog.js';
 import { pasteAsMarkdown, pasteToEditorHtml } from '../lm-editor/src/doc/paste.js';
@@ -335,8 +335,8 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     const page = ctx?.page;
     // Seiten wie auf Papier, je mit der Kopfzeile der Vorlage („Seite n/N“).
     const pages = markPageBreaks(sheet, page
-      ? { bodyCm: page.height - page.margin.top - page.margin.bottom - (page.header || 0) - (page.footer || 0), pages: { src: previewHeadSrc } }
-      : { landscape: sheet.classList.contains('lm-landscape'), pages: { src: previewHeadSrc } });
+      ? { bodyCm: page.height - page.margin.top - page.margin.bottom - (page.header || 0) - (page.footer || 0), pages: { src: previewHeadSrc, note: () => previewHeadNote } }
+      : { landscape: sheet.classList.contains('lm-landscape'), pages: { src: previewHeadSrc, note: () => previewHeadNote } });
     // Dieselbe Zählung an den Seitenumbrüchen im Bearbeitungsfeld („Seitenumbruch · Seite n“).
     numberEditorBreaks(sheet);
     measuredShape = sheet.offsetHeight / (sheet.offsetWidth || 1);
@@ -356,6 +356,12 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
   // Kopfzeilen der Vorlage je Seite in der Vorschau: ein Blatt mit n leeren Seiten, je Seite ihr Streifen.
   let previewHeads = { key: '', list: null, want: '' };
   let previewHeadTimer = 0;
+  let previewHeadNote = '';
+  const notePreviewHeads = (text) => {
+    previewHeadNote = text;
+    const sheet = sheetWrap?.firstElementChild;
+    if (sheet?.isConnected) setPageHeadNote(sheet, text);
+  };
   const previewHeadKey = (n) => {
     const total = docPointsTotal(spec || {});
     return JSON.stringify([n, ctx?.header, ctx?.page || null, templateSelect?.value ?? '', moduleId || '', titleInput?.value.trim() || '', total]);
@@ -366,6 +372,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     if (previewHeads.key === key && previewHeads.list) return previewHeads.list[i]?.src || null;
     if (previewHeads.want !== key) {
       previewHeads.want = key;
+      previewHeadNote = 'Kopfzeile wird geladen …';
       clearTimeout(previewHeadTimer);
       previewHeadTimer = setTimeout(() => void loadPreviewHeads(n, key), 500);
     }
@@ -384,14 +391,20 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
           templateId: templateSelect ? templateSelect.value : undefined, ...(moduleId ? { moduleId } : {}),
         }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        throw new Error(body.message || `Server antwortet ${res.status}`);
+      }
       const { headStripsFromPdf } = await import('../lm-editor/src/ink/template-head.js');
       const list = await headStripsFromPdf(await res.arrayBuffer(), n);
       if (previewHeads.want !== key) return;
       previewHeads = { key, list, want: key };
       const sheet = sheetWrap?.firstElementChild;
       if (sheet?.isConnected) setPageHeads(sheet, (i) => list[i]?.src || null);
-    } catch (_) { /* nur Ansicht */ }
+      notePreviewHeads(list.length < n ? `Kopfzeile fehlt: Die Vorlage ergab nur ${list.length} von ${n} Seiten.` : '');
+    } catch (err) {
+      if (previewHeads.want === key) notePreviewHeads(`Kopfzeile fehlt: ${err.message || err}`);
+    }
   }
   // Höhe zu Breite des Blatts beim letzten Messen – bleibt beim Verkleinern gleich.
   let measuredShape = 0;

@@ -326,17 +326,33 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     if (room > 0 && width > 0) sheetWrap.style.zoom = String(Math.min(1, room / width));
   };
   let unmeasured = false;
+  // Wo der Text einer Seite beginnt (cm ab Blattkante), gemessen im PDF der Kopfzeilen – die Kopfzeile
+  // wächst in LibreOffice mit ihrem Inhalt über die Mindesthöhe der Vorlage hinaus. Gilt für eine Vorlage.
+  let measuredTop = { key: '', cm: 0 };
+  const topKey = () => JSON.stringify([ctx?.page || null, templateSelect?.value ?? '', moduleId || '']);
+  const bodyTopCm = (page) => (measuredTop.key === topKey() && measuredTop.cm > 0 ? measuredTop.cm : page.margin.top + (page.header || 0));
   const measurePages = (top = preview.scrollTop) => {
-    if (!sheetWrap?.isConnected) return;
-    sheetWrap.style.zoom = '1';
+    if (!sheetWrap) return;
     const sheet = sheetWrap.firstElementChild;
-    // Noch verborgen (Reiter, Einklappen): messen, sobald die Spalte sichtbar wird.
-    unmeasured = !sheet.offsetHeight;
+    // Spalte verborgen (Reiter, eingeklappt): unsichtbar außerhalb messen – das Bearbeitungsfeld braucht die Zählung.
+    let away = null;
+    if (!sheetWrap.isConnected || !sheet.offsetHeight) {
+      away = document.createElement('div');
+      away.style.cssText = 'position:absolute;left:-30000px;top:0;visibility:hidden;pointer-events:none';
+      const home = sheetWrap.parentNode;
+      const next = sheetWrap.nextSibling;
+      document.body.appendChild(away);
+      away.appendChild(sheetWrap);
+      away.restore = () => { if (home) home.insertBefore(sheetWrap, next); away.remove(); };
+    }
+    sheetWrap.style.zoom = '1';
+    unmeasured = !!away;
     const page = ctx?.page;
     // Seiten wie auf Papier, je mit der Kopfzeile der Vorlage („Seite n/N“).
     const pages = markPageBreaks(sheet, page
-      ? { bodyCm: page.height - page.margin.top - page.margin.bottom - (page.header || 0) - (page.footer || 0), pages: { src: previewHeadSrc, note: () => previewHeadNote } }
+      ? { bodyCm: page.height - bodyTopCm(page) - page.margin.bottom - (page.footer || 0), pages: { src: previewHeadSrc, note: () => previewHeadNote } }
       : { landscape: sheet.classList.contains('lm-landscape'), pages: { src: previewHeadSrc, note: () => previewHeadNote } });
+    away?.restore();
     // Dieselbe Zählung an den Seitenumbrüchen im Bearbeitungsfeld („Seitenumbruch · Seite n“).
     numberEditorBreaks(sheet);
     measuredShape = sheet.offsetHeight / (sheet.offsetWidth || 1);
@@ -387,7 +403,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}) },
         body: JSON.stringify({
-          spec: { ...(spec || {}), content: (n > 1 ? [{ type: 'spacer', lines: 1 }, ...Array.from({ length: Math.min(98, n - 1) }, () => ({ type: 'pagebreak' }))] : []) /* Umbruch ganz am Anfang ergäbe keine Seite */, meta: { ...(spec?.meta || {}), PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } },
+          spec: { ...(spec || {}), content: [{ type: 'text', text: '[LMTOP]{grau,8pt}' }, ...Array.from({ length: Math.min(98, Math.max(0, n - 1)) }, () => ({ type: 'pagebreak' }))] /* Marke: dort beginnt der Inhalt (template-head.js BODY_MARK) */, meta: { ...(spec?.meta || {}), PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } },
           title: titleInput?.value.trim() || 'Dokument', output: 'pdf',
           kind: document.querySelector('select[name="content_kind"]')?.value,
           templateId: templateSelect ? templateSelect.value : undefined, ...(moduleId ? { moduleId } : {}),
@@ -401,6 +417,12 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       const list = await headStripsFromPdf(await res.arrayBuffer(), n);
       if (previewHeads.want !== key) return;
       previewHeads = { key, list, want: key };
+      // Beginn des Inhalts gemessen: Weicht er ab, das Blatt mit dem richtigen Rand neu setzen.
+      if (list.bodyTopCm > 0 && Math.abs(list.bodyTopCm - (measuredTop.key === topKey() ? measuredTop.cm : 0)) > 0.05) {
+        measuredTop = { key: topKey(), cm: list.bodyTopCm };
+        renderPreview();
+        return;
+      }
       const sheet = sheetWrap?.firstElementChild;
       if (sheet?.isConnected) setPageHeads(sheet, (i) => list[i]?.src || null);
       notePreviewHeads(list.length < n ? `Kopfzeile fehlt: Die Vorlage ergab nur ${list.length} von ${n} Seiten.` : '');
@@ -422,7 +444,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     // ohne sie (neues Dokument) A4 nach paper.css.
     const page = ctx?.page;
     const pageStyle = page
-      ? ` style="width:${page.width}cm;min-height:${page.height}cm;padding:${page.margin.top + (page.header || 0)}cm ${page.margin.right}cm ${page.margin.bottom + (page.footer || 0)}cm ${page.margin.left}cm"` : '';
+      ? ` style="width:${page.width}cm;min-height:${page.height}cm;padding:${bodyTopCm(page)}cm ${page.margin.right}cm ${page.margin.bottom + (page.footer || 0)}cm ${page.margin.left}cm"` : '';
     sheetWrap.innerHTML = `<div class="lm-paper${(page ? page.width > page.height : spec.orientation === 'landscape') ? ' lm-landscape' : ''}"${pageStyle}>${renderDocSpecHtml(spec, { showSolutions: !!showSolutions?.checked, showPageBreaks: true, blockIds: true, refs: ctx?.refs || undefined })}</div>`;
     preview.replaceChildren(sheetWrap);
     // Kopfzeile der ersten Seite: oben im Rand des Blatts (die übrigen setzt page-breaks.js an jeden Seitenwechsel).

@@ -352,6 +352,8 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       if (nums[i]) w.dataset.page = nums[i];
       else delete w.dataset.page;
     });
+    // Berechnete Seitenwechsel ebenfalls als Linie „Seite n“ vor dem Baustein.
+    try { pm?.markPageStarts?.(JSON.parse(sheet.dataset.pageStarts || '[]')); } catch (_) { /* nur Anzeige */ }
   };
   // Kopfzeilen der Vorlage je Seite in der Vorschau: ein Blatt mit n leeren Seiten, je Seite ihr Streifen.
   let previewHeads = { key: '', list: null, want: '' };
@@ -421,7 +423,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     const page = ctx?.page;
     const pageStyle = page
       ? ` style="width:${page.width}cm;min-height:${page.height}cm;padding:${page.margin.top + (page.header || 0)}cm ${page.margin.right}cm ${page.margin.bottom + (page.footer || 0)}cm ${page.margin.left}cm"` : '';
-    sheetWrap.innerHTML = `<div class="lm-paper${(page ? page.width > page.height : spec.orientation === 'landscape') ? ' lm-landscape' : ''}"${pageStyle}>${renderDocSpecHtml(spec, { showSolutions: !!showSolutions?.checked, showPageBreaks: true, refs: ctx?.refs || undefined })}</div>`;
+    sheetWrap.innerHTML = `<div class="lm-paper${(page ? page.width > page.height : spec.orientation === 'landscape') ? ' lm-landscape' : ''}"${pageStyle}>${renderDocSpecHtml(spec, { showSolutions: !!showSolutions?.checked, showPageBreaks: true, blockIds: true, refs: ctx?.refs || undefined })}</div>`;
     preview.replaceChildren(sheetWrap);
     // Kopfzeile der ersten Seite: oben im Rand des Blatts (die übrigen setzt page-breaks.js an jeden Seitenwechsel).
     const first = document.createElement('div');

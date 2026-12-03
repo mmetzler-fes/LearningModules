@@ -23,6 +23,8 @@ import { createHash } from 'crypto';
 
 /** Fassung der Messung – steigt, wenn measure_template.py anders misst (dann wird neu gemessen). */
 export const MEASURE_VERSION = 1;
+/** Kopfzeile eines Dokuments: Kontext (Pfad, Kurs), Titel und Meta-Felder (z. B. PUNKTE). */
+export interface DocHead { ctx?: DocContext | null; title: string; meta?: Record<string, string> | null }
 const checksum = (data: string) => createHash('sha1').update(data).digest('hex').slice(0, 16);
 
 /** Größe des QR-Codes eines Quiz im Druck. */
@@ -163,28 +165,49 @@ export class WorksheetsService {
   private measuring = new Map<string, Promise<Record<string, any> | null>>();
   private defaultMeasure: Record<string, any> | null = null;
 
-  /** Gespeicherte Messung, wenn sie zu Datei und Messfassung passt. */
-  static validMeasure(t: { data: string; measure?: Record<string, any> | null } | null): Record<string, any> | null {
+  /**
+   * Gespeicherte Messung, wenn sie zu Datei, Messfassung und – sofern bekannt – zur Version des
+   * Renderers passt (ein neuer Renderer kann anders setzen). Sonst null = veraltet, neu messen.
+   */
+  static validMeasure(t: { data: string; measure?: Record<string, any> | null } | null, renderer?: string | null): Record<string, any> | null {
     const m = t?.measure;
-    return m && m.v === MEASURE_VERSION && m.of === checksum(t!.data) ? m : null;
+    if (!m || m.v !== MEASURE_VERSION || m.of !== checksum(t!.data)) return null;
+    if (renderer && m.renderer && m.renderer !== renderer) return null;
+    return m;
+  }
+
+  /** Version des Renderers (für validMeasure), höchstens alle 10 min neu erfragt. */
+  private rendererVersion: { value: string | null; at: number } = { value: null, at: 0 };
+  private currentRenderer(): string | null {
+    this.rendererVersion ??= { value: null, at: 0 };
+    if (Date.now() - this.rendererVersion.at > 600_000 && this.renderer?.health) {
+      this.rendererVersion.at = Date.now();
+      this.renderer.health().then((h) => { if (h?.version) this.rendererVersion.value = h.version; }).catch(() => undefined);
+    }
+    return this.rendererVersion.value;
   }
 
   /**
    * Vorlage messen (Probeblatt drucken, im PDF ablesen) und speichern; null = Grundvorlage.
    * Läuft je Vorlage nur einmal gleichzeitig; Fehler (Renderer fehlt) ergeben null.
    */
-  measureTemplate(t: { id: string; data: string } | null): Promise<Record<string, any> | null> {
-    const key = t ? `${t.id}:${checksum(t.data)}` : 'default';
-    if (!t && this.defaultMeasure) return Promise.resolve(this.defaultMeasure);
+  measureTemplate(t: { id: string; data: string } | null, head?: DocHead): Promise<Record<string, any> | null> {
+    const of = t ? checksum(t.data) : 'default';
+    const headKey = head ? WorksheetsService.headKey(of, head) : '';
+    const key = `${t?.id || 'default'}:${of}:${headKey}`;
+    this.measuring ??= new Map();
     if (!this.measuring.has(key)) {
       const run = (async () => {
-        const ctx: DocContext = { pfad: '1', slug: '', course: { kurs: 'Probe', titelmuster: '{titel}', autor: '', meta: {} }, folder: '', refs: {},
-          template: t ? { id: t.id, updatedAt: new Date(), data: t.data } : null };
-        const { job } = await this.prepare({ content: [] }, 'Probe', ['pdf'], ctx);
+        // Ohne Dokument: Probeblatt mit Titel „Probe“; mit Dokument: seine Kopfzeile (Titel, Punkte …).
+        const template = t ? { id: t.id, updatedAt: new Date(), data: t.data } : null;
+        const ctx: DocContext = head?.ctx ? { ...head.ctx, template }
+          : { pfad: '1', slug: '', course: { kurs: 'Probe', titelmuster: '{titel}', autor: '', meta: {} }, folder: '', refs: {}, template };
+        const { job } = await this.prepare({ content: [], ...(head?.meta ? { meta: head.meta } : {}) }, head ? head.title : 'Probe', ['pdf'], ctx);
         const result = await this.renderer.render({ ...job, measure: true });
         if (!result.measure) return null;
-        const m = { v: MEASURE_VERSION, of: t ? checksum(t.data) : 'default', ...result.measure };
-        if (t) await this.templates?.saveMeasure(t.id, m);
+        const m = { v: MEASURE_VERSION, of, ...(headKey ? { head: headKey } : {}), ...result.measure };
+        if (head) WorksheetsService.rememberHead(headKey, m);
+        else if (t) await this.templates?.saveMeasure(t.id, m);
         else this.defaultMeasure = m;
         return m;
       })().catch(() => null).finally(() => this.measuring.delete(key));
@@ -194,13 +217,40 @@ export class WorksheetsService {
   }
 
   /**
+   * Kopf-Schlüssel: Vorlage (Prüfsumme) + was in die Platzhalter der Kopfzeile kommt. Gleicher Schlüssel =
+   * gleiche Kopfzeile = gleiche Messung; ändert sich Titel oder Punkte, entsteht ein neuer.
+   */
+  static headKey(of: string, head: DocHead): string {
+    const c = head.ctx;
+    return checksum(JSON.stringify([of, head.title, head.meta || {}, c?.pfad || '', c?.course || null]));
+  }
+
+  /** Messungen je Kopf-Schlüssel (im Speicher; nach einem Neustart wird im Hintergrund neu gemessen). */
+  private static heads = new Map<string, Record<string, any>>();
+  private static rememberHead(key: string, m: Record<string, any>) {
+    WorksheetsService.heads.delete(key);
+    WorksheetsService.heads.set(key, m);
+    if (WorksheetsService.heads.size > 2000) WorksheetsService.heads.delete(WorksheetsService.heads.keys().next().value!);
+  }
+
+  /**
    * Seite einer Vorlage für die Editoren: Maße aus der Datei plus gemessene (`measured`).
    * Fehlt die Messung, startet sie im Hintergrund – der nächste Aufruf hat sie.
    */
-  pageModel(t: { id: string; data: string; measure?: Record<string, any> | null } | null) {
+  pageModel(t: { id: string; data: string; measure?: Record<string, any> | null } | null, head?: DocHead) {
     const page = (t ? templatePage(t.data) : null) || DEFAULT_PAGE;
-    const measured = t ? WorksheetsService.validMeasure(t) : this.defaultMeasure;
+    const version = this.currentRenderer();
+    const measured = t ? WorksheetsService.validMeasure(t, version)
+      : (this.defaultMeasure && (!version || !this.defaultMeasure.renderer || this.defaultMeasure.renderer === version) ? this.defaultMeasure : null);
     if (!measured && this.renderer?.configured?.()) void this.measureTemplate(t);
+    // Kopfzeile dieses Dokuments: eigene Messung, sobald da (bis dahin die der Vorlage).
+    if (head && measured) {
+      const key = WorksheetsService.headKey(t ? checksum(t.data) : 'default', head);
+      const own = WorksheetsService.heads.get(key);
+      if (own && (!version || !own.renderer || own.renderer === version)) return { ...page, measured: own, headKey: key };
+      if (this.renderer?.configured?.()) void this.measureTemplate(t, head);
+      return { ...page, measured, headKey: key, headPending: true };
+    }
     return { ...page, measured: measured || null };
   }
 
@@ -295,10 +345,10 @@ export class WorksheetsService {
   }
 
   /** Kontext samt fertiger Kopfzeile (mit dem Titel aus dem Editor) – für den Editor. */
-  async editorContext(user: any, moduleId: string, title: string, templateId?: string | null) {
+  async editorContext(user: any, moduleId: string, title: string, templateId?: string | null, meta?: Record<string, string> | null) {
     const { template, ...ctx } = await this.context(user, moduleId, undefined, templateId);
-    // Seite der Vorlage (Größe, Ränder, Kopfzeile) – für Blatt und Seitenumbrüche der Vorschau.
-    const page = this.pageModel(template as any);
+    // Seite der Vorlage (Größe, Ränder, Kopfzeile) samt Messung – mit `meta` (z. B. PUNKTE) für die Kopfzeile dieses Dokuments.
+    const page = this.pageModel(template as any, meta ? { ctx: ctx as DocContext, title, meta } : undefined);
     return { ...ctx, template: template ? { id: template.id } : null, page, header: WorksheetsService.header(ctx.refs ? ctx : null, title) };
   }
 

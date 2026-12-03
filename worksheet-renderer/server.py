@@ -613,7 +613,7 @@ class Handler(BaseHTTPRequestHandler):
             files, warnings = (render_script if self.path == "/render-script" else render)(job, slot)
             if job.get("measure") and self.path == "/render":
                 from measure_template import measure_pdf
-                self.send_json(200, {"measure": measure_pdf(base64.b64decode(files["pdf"])), "warnings": warnings})
+                self.send_json(200, {"measure": {**measure_pdf(base64.b64decode(files["pdf"])), "renderer": VERSION}, "warnings": warnings})
                 return
             self.send_json(200, {"files": files, "warnings": warnings})
         except BadRequest as e:

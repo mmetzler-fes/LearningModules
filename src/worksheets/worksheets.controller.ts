@@ -222,7 +222,7 @@ export class WorksheetsController {
    */
   @Post('context')
   @HttpCode(200)
-  context(@Request() req: any, @Body() body: { moduleId?: string; title?: string; templateId?: string | null }) {
+  context(@Request() req: any, @Body() body: { moduleId?: string; title?: string; templateId?: string | null; meta?: Record<string, unknown> }) {
     // templateId: im Editor gewählt (noch ungespeichert); '' = wie im Ordner.
     const templateId = body?.templateId === undefined ? undefined : body.templateId ? String(body.templateId) : null;
     // Neues Dokument ohne Modul: nur die Seite der gewählten Vorlage.
@@ -230,7 +230,11 @@ export class WorksheetsController {
       if (!templateId) throw new BadRequestException('moduleId fehlt.');
       return this.worksheets.templatePageContext(req.user, templateId);
     }
-    return this.worksheets.editorContext(req.user, String(body.moduleId), String(body.title || '').slice(0, 200), templateId);
+    // meta (z. B. PUNKTE): Kopfzeile dieses Dokuments messen – nur kurze Texte.
+    const meta = body.meta && typeof body.meta === 'object'
+      ? Object.fromEntries(Object.entries(body.meta).slice(0, 20).filter(([k, v]) => /^[A-Z_]{1,30}$/.test(k) && ['string', 'number'].includes(typeof v)).map(([k, v]) => [k, String(v).slice(0, 200)]))
+      : null;
+    return this.worksheets.editorContext(req.user, String(body.moduleId), String(body.title || '').slice(0, 200), templateId, meta);
   }
 
   /**

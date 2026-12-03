@@ -289,6 +289,11 @@ describe('WorksheetsService: Maße der Vorlage', () => {
     expect(WorksheetsService.validMeasure({ ...t, measure: a })).toBe(a);
     // Andere Datei (Vorlage ersetzt) → Messung gilt nicht mehr.
     expect(WorksheetsService.validMeasure({ data: 'anders', measure: a })).toBe(null);
+    // Neuer Renderer → veraltet; unbekannte Version → gilt.
+    const withVersion = { ...a, renderer: 'r1' };
+    expect(WorksheetsService.validMeasure({ ...t, measure: withVersion }, 'r1')).toBe(withVersion);
+    expect(WorksheetsService.validMeasure({ ...t, measure: withVersion }, 'r2')).toBe(null);
+    expect(WorksheetsService.validMeasure({ ...t, measure: withVersion }, null)).toBe(withVersion);
   });
 
   it('pageModel: ohne Messung Maße der Datei und Messung im Hintergrund; danach mit measured', async () => {
@@ -296,10 +301,26 @@ describe('WorksheetsService: Maße der Vorlage', () => {
     const first = s.pageModel(null);
     expect(first.measured).toBe(null);
     expect(first.height).toBe(29.7);
-    await new Promise((r) => setImmediate(r));
-    await s.measureTemplate(null);
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
     expect(renderer.render).toHaveBeenCalledTimes(1);
     expect(s.pageModel(null).measured).toMatchObject(measure);
+  });
+
+  it('Kopfzeile je Dokument: eigener Kopf-Schlüssel, eigene Messung mit Titel und Punkten; anderer Titel → neu', async () => {
+    const { s, renderer } = setup();
+    const t = { id: 't2', data: Buffer.from('ott2').toString('base64') };
+    const base = await s.measureTemplate(t);
+    const tm = { ...t, measure: base };
+    const head = { title: 'Klassenarbeit 1 mit sehr langem Titel', meta: { PUNKTE: '32' } };
+    const first = s.pageModel(tm, head);
+    expect(first).toMatchObject({ headPending: true, measured: base });
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+    const job = renderer.render.mock.calls[1][0];
+    expect(job).toMatchObject({ measure: true, spec: { titel: head.title, meta: { PUNKTE: '32' } } });
+    const second = s.pageModel(tm, head);
+    expect(second.headPending).toBeUndefined();
+    expect(second.measured.head).toBe(second.headKey);
+    expect(s.pageModel(tm, { ...head, title: 'Anders' })).toMatchObject({ headPending: true });
   });
 
   it('Renderer fehlt oder scheitert: null, kein Fehler', async () => {

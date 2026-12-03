@@ -21,9 +21,9 @@
       }
       var k = ['k', 'l', 'q'].filter(function (x) { return p.get(x); })[0];
       var student = location.pathname.indexOf('/schueler/') === 0;
-      // Schülerseite ganz ohne Link, aber eine Lehrkraft ist angemeldet (z. B. die App kam nach einem Schülerlink
+      // Schülerseite ohne Link (auch die Startadresse „Alle meine Klassen“ ?app=classbook), aber eine Lehrkraft ist angemeldet (z. B. die App kam nach einem Schülerlink
       // dort wieder hoch): zur Startseite der Lehrkraft – die Schüleranmeldung war nur ein Test (Feedback 2026-12-03).
-      if (student && !location.search) {
+      if (student && (!location.search || (p.get('app') === 'classbook' && !p.get('k') && !p.get('sso') && !p.get('ssoError')))) {
         var t = null;
         try { t = localStorage.getItem('lm_token') || sessionStorage.getItem('lm_token'); } catch (e) { t = null; }
         if (t) { location.replace('/' + location.hash); return; }

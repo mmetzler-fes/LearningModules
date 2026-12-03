@@ -4301,6 +4301,8 @@ body.html-app-large .quiz-actions { margin-top: 8px; padding-top: 8px; flex-shri
 .ds-surface, .ds-pm-surface { counter-reset: lm-pagebreak 1; }
 .ds-widget.ds-widget-pagebreak { counter-increment: lm-pagebreak; }
 .ds-widget.ds-widget-pagebreak .ds-widget-label::after { content: " · Seite " counter(lm-pagebreak); }
+/* Gezählt wie die Vorschau (page-breaks.js, auch berechnete Umbrüche): data-page setzt docspec-editor.js. */
+.ds-widget.ds-widget-pagebreak[data-page] .ds-widget-label::after { content: " · Seite " attr(data-page); }
 /* Schreibfeld am gewählten Baustein: Breite, Höhe bzw. beides ziehen. */
 .ds-widget .ds-karo { position: relative; }
 /* A4 quer (Vorlage): Felder in ganzer Breite wie auf dem Blatt der Vorschau */

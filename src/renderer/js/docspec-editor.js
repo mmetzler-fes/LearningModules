@@ -26,7 +26,7 @@ import { openParagraphDialog } from './paragraph-dialog.js';
 import { objectEntries, objectName, copyText } from './object-actions.js';
 import { groupRow, ungroup, cmOf, GROUP_DEFAULT_WIDTH_CM } from '../lm-editor/src/doc/image-group.js';
 import { arrangeGroup } from './image-arrange.js';
-import { markPageBreaks } from '../lm-editor/src/doc/page-breaks.js';
+import { markPageBreaks, setPageHeads } from '../lm-editor/src/doc/page-breaks.js';
 import { lmHost } from './lm-host.js';
 import { templateHeadDefault } from './views/print-dialog.js';
 import { pasteAsMarkdown, pasteToEditorHtml } from '../lm-editor/src/doc/paste.js';
@@ -333,14 +333,66 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     // Noch verborgen (Reiter, Einklappen): messen, sobald die Spalte sichtbar wird.
     unmeasured = !sheet.offsetHeight;
     const page = ctx?.page;
+    // Seiten wie auf Papier, je mit der Kopfzeile der Vorlage („Seite n/N“).
     const pages = markPageBreaks(sheet, page
-      ? { bodyCm: page.height - page.margin.top - page.margin.bottom - (page.header || 0) - (page.footer || 0) }
-      : { landscape: sheet.classList.contains('lm-landscape') });
+      ? { bodyCm: page.height - page.margin.top - page.margin.bottom - (page.header || 0) - (page.footer || 0), pages: { src: previewHeadSrc } }
+      : { landscape: sheet.classList.contains('lm-landscape'), pages: { src: previewHeadSrc } });
+    // Dieselbe Zählung an den Seitenumbrüchen im Bearbeitungsfeld („Seitenumbruch · Seite n“).
+    numberEditorBreaks(sheet);
     measuredShape = sheet.offsetHeight / (sheet.offsetWidth || 1);
     pagesEl.textContent = `${sheet.classList.contains('lm-landscape') ? 'A4 quer' : 'A4'} · ${pages} ${pages === 1 ? 'Seite' : 'Seiten'} (Umbrüche ungefähr wie im Druck)`;
     fitSheet();
     preview.scrollTop = top;
   };
+  const numberEditorBreaks = (sheet) => {
+    const nums = (sheet.dataset.breakPages || '').split(',');
+    let surface = null;
+    try { surface = pm?.el; } catch (_) { return; } // Editor noch nicht angelegt
+    surface?.querySelectorAll('.ds-widget-pagebreak').forEach((w, i) => {
+      if (nums[i]) w.dataset.page = nums[i];
+      else delete w.dataset.page;
+    });
+  };
+  // Kopfzeilen der Vorlage je Seite in der Vorschau: ein Blatt mit n leeren Seiten, je Seite ihr Streifen.
+  let previewHeads = { key: '', list: null, want: '' };
+  let previewHeadTimer = 0;
+  const previewHeadKey = (n) => {
+    const total = docPointsTotal(spec || {});
+    return JSON.stringify([n, ctx?.header, ctx?.page || null, templateSelect?.value ?? '', moduleId || '', titleInput?.value.trim() || '', total]);
+  };
+  function previewHeadSrc(i, n) {
+    if (!templateHeadDefault() || !ctx?.header) return null;
+    const key = previewHeadKey(n);
+    if (previewHeads.key === key && previewHeads.list) return previewHeads.list[i]?.src || null;
+    if (previewHeads.want !== key) {
+      previewHeads.want = key;
+      clearTimeout(previewHeadTimer);
+      previewHeadTimer = setTimeout(() => void loadPreviewHeads(n, key), 500);
+    }
+    return null;
+  }
+  async function loadPreviewHeads(n, key) {
+    try {
+      const total = docPointsTotal(spec || {});
+      const res = await fetch('/api/worksheets/render', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}) },
+        body: JSON.stringify({
+          spec: { ...(spec || {}), content: Array.from({ length: Math.max(0, Math.min(98, n - 1)) }, () => ({ type: 'pagebreak' })), meta: { ...(spec?.meta || {}), PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } },
+          title: titleInput?.value.trim() || 'Dokument', output: 'pdf',
+          kind: document.querySelector('select[name="content_kind"]')?.value,
+          templateId: templateSelect ? templateSelect.value : undefined, ...(moduleId ? { moduleId } : {}),
+        }),
+      });
+      if (!res.ok) return;
+      const { headStripsFromPdf } = await import('../lm-editor/src/ink/template-head.js');
+      const list = await headStripsFromPdf(await res.arrayBuffer(), n);
+      if (previewHeads.want !== key) return;
+      previewHeads = { key, list, want: key };
+      const sheet = sheetWrap?.firstElementChild;
+      if (sheet?.isConnected) setPageHeads(sheet, (i) => list[i]?.src || null);
+    } catch (_) { /* nur Ansicht */ }
+  }
   // Höhe zu Breite des Blatts beim letzten Messen – bleibt beim Verkleinern gleich.
   let measuredShape = 0;
   let sheetObserver = null;
@@ -358,6 +410,12 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       ? ` style="width:${page.width}cm;min-height:${page.height}cm;padding:${page.margin.top + (page.header || 0)}cm ${page.margin.right}cm ${page.margin.bottom + (page.footer || 0)}cm ${page.margin.left}cm"` : '';
     sheetWrap.innerHTML = `<div class="lm-paper${(page ? page.width > page.height : spec.orientation === 'landscape') ? ' lm-landscape' : ''}"${pageStyle}>${renderDocSpecHtml(spec, { showSolutions: !!showSolutions?.checked, showPageBreaks: true, refs: ctx?.refs || undefined })}</div>`;
     preview.replaceChildren(sheetWrap);
+    // Kopfzeile der ersten Seite: oben im Rand des Blatts (die übrigen setzt page-breaks.js an jeden Seitenwechsel).
+    const first = document.createElement('div');
+    first.className = 'ds-pagehead-top';
+    first.dataset.headPage = '0';
+    first.style.cssText = 'top:0;left:0;width:100%;height:' + getComputedStyle(sheetWrap.firstElementChild).paddingTop;
+    sheetWrap.firstElementChild.prepend(first);
     measurePages(top);
     // Bilder (auch nachgeladene oder ersetzte), Schriften, Formeln: Ändert sich
     // die Höhe des Blatts, verschieben sich die Umbrüche – neu messen.

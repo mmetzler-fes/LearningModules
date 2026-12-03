@@ -209,10 +209,17 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   // das gespeicherte orientation kann veraltet sein, etwa nach einem Wechsel der Vorlage am Ordner.
   let landscape = content.spec?.orientation === 'landscape';
   let page = null; // Seite der Vorlage: Seitenumbrüche und „volle Breite“ wie im Druck
+  let refs = null;
+  // Kopfzeile dieses Dokuments mit seinen Punkten – wie im Modul-Editor, damit beide dieselbe Messung nutzen.
+  const { docPointsTotal } = await import('../../lm-editor/src/doc/docspec.js');
+  const total = docPointsTotal(content.spec || {});
+  const contextBody = JSON.stringify({ moduleId: mod?.id, title: mod?.title || '', meta: { PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } });
   if (mode === 'teacher' && isDoc && mod?.id && mod.topicId) {
     try {
-      const res = await fetch('/api/worksheets/context', { method: 'POST', headers: authHeaders(), body: JSON.stringify({ moduleId: mod.id, title: mod.title || '' }) });
-      page = res.ok ? (await res.json())?.page || null : null;
+      const res = await fetch('/api/worksheets/context', { method: 'POST', headers: authHeaders(), body: contextBody });
+      const ctx = res.ok ? await res.json() : null;
+      page = ctx?.page || null;
+      refs = ctx?.refs || null;
       if (page?.width && page?.height) {
         landscape = page.width > page.height;
         if (content.spec) {
@@ -225,6 +232,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   const paper = {
     landscape,
     page,
+    pageMap: null,
     // 💾 (und 🖨 „Als Datei“): das eigene Dokument als .zlm samt Lehrerlösung – läuft im lm-editor auch offline.
     // Schüler über einen Link: siehe unten (paper.files).
     ...(mode === 'teacher' && editable && isDoc && mod?.id ? {
@@ -294,6 +302,20 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
       restoreForms(el, forms && Object.keys(forms).length ? forms : fromSource);
     },
   };
+  // Seitenkarte (Plan Seitenansicht, Stufe 5): dieselbe Rechnung wie Modul-Editor und Druck, aus dem Dokument
+  // (ohne Beschriftung). Läuft die Messung der Kopfzeile noch, ein paar Mal nachfragen.
+  if (page && isDoc && content.spec) {
+    paper.pageMapReady = (async () => {
+      for (let i = 0; i < 8 && (!page.measured || page.headPending); i++) {
+        await new Promise((r) => setTimeout(r, 2500));
+        const res = await fetch('/api/worksheets/context', { method: 'POST', headers: authHeaders(), body: contextBody });
+        if (res.ok) { const ctx = await res.json(); page = ctx.page || page; refs = ctx.refs || refs; paper.page = page; }
+      }
+      if (!page.measured) return;
+      const { computePageMap } = await import('../../lm-editor/src/doc/page-map.js');
+      paper.pageMap = await computePageMap(content.spec, page, { refs: refs || undefined });
+    })();
+  }
   // Lehrkraft am eigenen Dokument: Der Stift-Editor ist ihre Ebene (Lehrerlösung) – Einfügen und Schreibfelder
   // bleiben darin wie bei den Schülern. Die Vorlage ändert der Modul-Editor; einzige Brücke: Auswahl
   // „→ In die Schülervorlage übernehmen“ (paper.toTemplate).
@@ -329,7 +351,8 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
       const res = await fetch('/api/worksheets/render', {
         method: 'POST',
         headers: authHeaders(),
-        body: JSON.stringify({ spec: { ...(content.spec || {}), content: [] }, title: mod.title || '', output: 'pdf', moduleId: mod.id, kind: content.kind }),
+        // „(1/N)“: leeres Blatt mit so vielen Seiten wie die Seitenkarte.
+        body: JSON.stringify({ spec: { ...(content.spec || {}), content: blankPages(paper.pageMap?.pages || 1) }, title: mod.title || '', output: 'pdf', moduleId: mod.id, kind: content.kind }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `HTTP ${res.status}`);
       return res.arrayBuffer();
@@ -672,4 +695,10 @@ export async function openStudentWork(api, work) {
     title: `${work.studentName} – ${mod.title || work.moduleTitle}`,
     store: { label: 'nicht (nur Ansicht)', load: async () => work.data, save: async () => true },
   });
+}
+
+/** Leeres Blatt mit `n` Seiten (für den Kopfstreifen „(1/N)“). */
+function blankPages(n) {
+  const k = Math.max(1, Math.min(99, n | 0));
+  return [{ type: 'spacer', lines: 1 }, ...Array.from({ length: k - 1 }, () => [{ type: 'pagebreak' }, { type: 'spacer', lines: 1 }]).flat()];
 }

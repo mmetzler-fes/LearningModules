@@ -362,8 +362,26 @@ def resolve_styles(doc, spec: dict[str, Any]) -> dict[str, str]:
         if key in ("karo", "overlay_text", "overlay_code", "table_head", "table_cell"):
             continue
         family = "text" if key in ("code_inline", "emphasis", "caption") else "paragraph"
+        if key in ("solution_text", "solution_code") and name not in present:
+            ensure_hidden_solution_style(doc, name, code=key == "solution_code", present=present)
+            continue
         ensure_style(doc, name, family, present)
     return styles
+
+
+def ensure_hidden_solution_style(doc, name: str, code: bool, present: set[str]) -> None:
+    """Lösung im Arbeitsblatt: Die Vorlage bringt „Lösung“ nicht mit (eigene .ott) – Ersatz rot und
+    ausgeblendet wie in der Grundvorlage. Ein schlichter Ersatz stünde schwarz auf dem Blatt der Schüler."""
+    style = Style(name=name, family="paragraph", parentstylename="Standard")
+    if code:
+        style.addElement(ParagraphProperties(marginleft="0.5cm", margintop="0cm", marginbottom="0cm"))
+        props = TextProperties(fontfamily="DejaVu Sans Mono", fontname="DejaVu Sans Mono", fontsize="9pt", color="#ff0000")
+    else:
+        props = TextProperties(color="#ff0000", fontweight="bold")
+    props.setAttrNS(TEXTNS, "display", "none")
+    style.addElement(props)
+    doc.styles.addElement(style)
+    present.add(name)
 
 
 # --------------------------------------------------------------------------

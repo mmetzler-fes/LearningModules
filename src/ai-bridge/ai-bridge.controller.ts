@@ -6,6 +6,9 @@ import { FeedbackService } from '../feedback/feedback.service';
 import { OAuthService } from './oauth.service';
 import { AiBridgeSession } from './ai-bridge.service';
 import { handleMcp, McpBridge } from './mcp';
+import { TemplatesService } from '../worksheets/templates.service';
+import { WorksheetsService } from '../worksheets/worksheets.service';
+import { templatePage } from '../worksheets/template-page';
 
 function extractBaseUrl(req: ExpressRequest): string {
   const proto = (req.headers['x-forwarded-proto'] as string)?.split(',')[0]?.trim() || req.protocol || 'http';
@@ -233,7 +236,27 @@ export class McpController {
     private readonly bridge: AiBridgeService,
     @Optional() private readonly oauth?: OAuthService,
     @Optional() private readonly feedback?: FeedbackService,
+    @Optional() private readonly templateService?: TemplatesService,
+    @Optional() private readonly worksheets?: WorksheetsService,
   ) {}
+
+  /** Druckvorlagen für die KI (nur lesen): Seitenmaße je Vorlage, mit moduleId die geltende. */
+  private async templatesFor(s: AiBridgeSession, moduleId?: string) {
+    const { templates } = await this.templateService!.list(s.userId);
+    const list = await Promise.all(templates.map(async (t: any) => {
+      const full = await this.templateService!.readable(s.userId, t.id).catch(() => null);
+      const page = templatePage((full as any)?.data);
+      const body = page ? Math.round((page.height - page.margin.top - page.margin.bottom - (page.header || 0) - (page.footer || 0)) * 100) / 100 : null;
+      return { id: t.id, name: t.name, kind: t.kind, scope: t.scope, isDefault: t.isDefault, page, bodyHeightCm: body };
+    }));
+    let document: any;
+    if (moduleId) {
+      await this.bridge.getScopedDocument(s, moduleId); // nur Dokumente im freigegebenen Bereich
+      const ctx: any = await this.worksheets!.editorContext({ userId: s.userId }, moduleId, '');
+      document = { moduleId, templateId: ctx.template?.id || null, templateName: list.find((t) => t.id === ctx.template?.id)?.name || null, page: ctx.page };
+    }
+    return { templates: list, ...(document ? { document } : {}) };
+  }
 
   @Post()
   post(@Req() req: ExpressRequest, @Res() res: Response, @Body() body: any) {
@@ -299,6 +322,7 @@ export class McpController {
         feedbackImage: async (s: AiBridgeSession, id: string) => this.feedback!.image(await this.feedback!.accountOf(s.userId), id),
         feedbackUpdate: async (s: AiBridgeSession, id: string, patch: any) => this.feedback!.update(await this.feedback!.accountOf(s.userId), id, patch),
       } : {}),
+      ...(this.templateService && this.worksheets ? { templates: (s: AiBridgeSession, id?: string) => this.templatesFor(s, id) } : {}),
     };
     const batch = Array.isArray(body);
     const out: any[] = [];

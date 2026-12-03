@@ -80,4 +80,12 @@ describe('MCP-Server der KI-Schnittstelle', () => {
     const teacher = bridge({ feedbackList: async () => { throw new ForbiddenException('Nur Admins haben Zugriff.'); } });
     expect((await handleMcp(call('get_feedback'), teacher)).result).toMatchObject({ isError: true, content: [{ text: 'Nur Admins haben Zugriff.' }] });
   });
+
+  it('get_templates: Vorlagen mit Seitenmaßen, mit moduleId die geltende', async () => {
+    const asked: any[] = [];
+    const b = bridge({ templates: async (_s, id) => { asked.push(id); return { templates: [{ id: 't1', name: 'Klassenarbeit', bodyHeightCm: 26.2 }], ...(id ? { document: { moduleId: id, templateId: 't1' } } : {}) }; } });
+    expect((await handleMcp(call('get_templates'), b)).result.content[0].text).toMatch(/Klassenarbeit/);
+    expect((await handleMcp(call('get_templates', { moduleId: 'm1' }), b)).result.content[0].text).toMatch(/"templateId": "t1"/);
+    expect(asked).toEqual([undefined, 'm1']);
+  });
 });

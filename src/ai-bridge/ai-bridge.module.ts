@@ -18,6 +18,7 @@ import { NotebooksModule } from '../notebooks/notebooks.module';
 import { PlansModule } from '../plans/plans.module';
 import { TopicsModule } from '../topics/topics.module';
 import { FeedbackModule } from '../feedback/feedback.module';
+import { WorksheetsModule } from '../worksheets/worksheets.module';
 import { AuthModule } from '../auth/auth.module';
 import { AiBridgeService } from './ai-bridge.service';
 import { OAuthService } from './oauth.service';
@@ -45,6 +46,7 @@ import { OAuthController } from './oauth.controller';
     PlansModule,
     TopicsModule,
     FeedbackModule,
+    WorksheetsModule,
     AuthModule,
     JwtModule.register({
       secret: process.env.JWT_SECRET || 'secretKey',

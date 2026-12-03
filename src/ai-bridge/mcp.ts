@@ -24,6 +24,8 @@ export interface McpBridge {
   feedbackList?(session: any): Promise<any>;
   feedbackImage?(session: any, id: string): Promise<{ type: string; data: Buffer }>;
   feedbackUpdate?(session: any, id: string, patch: { priority?: number; status?: string; adminNote?: string }): Promise<any>;
+  /** Druckvorlagen (nur lesen): Liste mit Seitenmaßen; mit moduleId die Vorlage, die für dieses Dokument gilt. */
+  templates?(session: any, moduleId?: string): Promise<any>;
 }
 
 type Rpc = { jsonrpc?: string; id?: string | number | null; method?: string; params?: any };
@@ -45,6 +47,12 @@ export const MCP_TOOLS: Array<{ name: string; description: string; inputSchema: 
     name: 'get_topic',
     description: 'Ein Lernthema mit allen Modulen (Dokumente, Quizze) samt Inhalt. Bilder erscheinen als lm-img:-Verweise – beim Zurückschreiben unverändert lassen. "pending": true = eigener, noch nicht angenommener Entwurf.',
     inputSchema: { type: 'object', properties: { topicId: str('ID des Lernthemas') }, required: ['topicId'], additionalProperties: false },
+  },
+  {
+    name: 'get_templates',
+    description: 'Druckvorlagen (.ott) der Lehrkraft und der Schule: Name, Art, Vorgabe, Seite (Größe, Ränder, Kopf-/Fußzeile in cm, Satzhöhe). '
+      + 'Mit moduleId zusätzlich die Vorlage, die für dieses Dokument gilt – etwa um Seitenumbrüche abzuschätzen. Nur lesen.',
+    inputSchema: { type: 'object', properties: { moduleId: str('ID eines Dokuments (optional)') }, additionalProperties: false },
   },
   {
     name: 'get_document',
@@ -147,6 +155,9 @@ export async function handleMcp(msg: Rpc, bridge: McpBridge, server = { name: 'L
           case 'get_tree': return ok(text(await bridge.tree(session)));
           case 'get_topic': return ok(text(await bridge.topic(session, String(args.topicId || ''))));
           case 'get_document': return ok(text(await bridge.document(session, String(args.moduleId || ''))));
+          case 'get_templates':
+            if (!bridge.templates) break;
+            return ok(text(await bridge.templates(session, args.moduleId ? String(args.moduleId) : undefined)));
           case 'get_docspec_reference': return ok(text(bridge.docSpecReference()));
           case 'get_quiz_reference': return ok(text(bridge.quizReference(String(args.types || ''))));
           case 'get_feedback': {

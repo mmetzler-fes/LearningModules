@@ -4287,6 +4287,11 @@ body.html-app-large .quiz-actions { margin-top: 8px; padding-top: 8px; flex-shri
 .ds-widget.lm-img-marked, .ds-pm-surface .lm-img-marked { border: 2px solid #f59e0b; background: rgba(245, 158, 11, 0.08); padding: 3px 7px; }
 .ds-widget.lm-img-marked .ds-widget-label { color: #b45309; }
 .ds-widget.lm-img-marked .ds-widget-label::after { content: ' ✓ markiert'; }
+/* Mehrere Bausteine markiert (Strg+Klick, ⠿ – lm-editor pm-block-marks.js); wie lm-editor/src/css/text-editor.css. */
+.ds-pm-surface .lm-block-marked { outline: 2px solid #f59e0b; outline-offset: 3px; background-color: rgba(245, 158, 11, 0.06); border-radius: 2px; }
+.ds-widget.lm-block-marked .ds-widget-label::after { content: ' ✓ markiert'; }
+/* Eine Tabelle als Ganzes gewählt (⠿ oder Klick auf ihren Rand). */
+.ds-pm-surface :is(table, .tableWrapper).ProseMirror-selectednode { outline: 2px solid var(--accent, #2563eb); outline-offset: 3px; }
 /* Seitenumbruch im Editor: dezente gestrichelte Linie, Beschriftung klein in der Mitte. */
 .ds-widget.ds-widget-pagebreak { border: 0; border-top: 1px dashed var(--text-secondary); border-radius: 0; background: none; padding: 0; margin: 1.1em 0; height: 0; }
 .ds-widget.ds-widget-pagebreak .ds-widget-label { left: 50%; right: auto; transform: translateX(-50%); top: -0.75em; font-size: 0.7rem; line-height: 1.5; white-space: nowrap; }

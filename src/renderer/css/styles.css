@@ -7258,3 +7258,13 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
   font: 600 9pt/1 system-ui, sans-serif; color: #64748b; text-align: right; padding-top: 2px;
 }
 .ds-sheet-wrap .ds-pagebreak span[data-page]::after { content: " · Seite " attr(data-page); }
+
+/* Bild: Anfasser an den Ecken (pm-editor.js addImageGrips) – Größe im Seitenverhältnis */
+.ds-widget[data-pm-atom="image"] { position: relative; }
+.ds-img-grips { position: absolute; pointer-events: none; outline: 1px solid var(--accent, #3b82f6); z-index: 3; }
+.ds-img-grip { position: absolute; width: 12px; height: 12px; background: #fff; border: 2px solid var(--accent, #3b82f6); border-radius: 2px; pointer-events: auto; touch-action: none; }
+.ds-img-grip-nw { left: -7px; top: -7px; cursor: nwse-resize; }
+.ds-img-grip-se { right: -7px; bottom: -7px; cursor: nwse-resize; }
+.ds-img-grip-ne { right: -7px; top: -7px; cursor: nesw-resize; }
+.ds-img-grip-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
+.ds-img-size { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(15,23,42,.8); color: #fff; font: 600 12px/1.4 system-ui, sans-serif; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }

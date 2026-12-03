@@ -30,6 +30,27 @@ Vorlagen ohne gemessene Werte (alt): einmal im Hintergrund nachmessen (Admin-Lau
 
 Alle Maße kommen in **einem** Objekt `pageModel` (`/api/worksheets/context`, `.zlm`, `get_templates`).
 
+### 2a. Keine veraltete Messung (2026-12-03)
+
+1. Messung gehört zu genau einer Fassung: gespeichert mit Prüfsumme der Vorlagendatei (`of`, gebaut),
+   Messfassung (`v`, gebaut) und **Renderer-Version** (offen). Passt eins nicht → gilt als veraltet, neu messen.
+2. Neu gemessen wird bei Hochladen/Ersetzen (eigene und Schulvorlagen) und bei neuer Renderer-Version.
+   Andere Vorlage wählen (Ordner, Dokument, Standard) misst nichts neu – jede Vorlage bringt ihre Messung mit.
+3. Alle Stellen (Modul-Editor, Vorschau, Stift-Editor, Druck, GoodNotes, OneNote, `get_templates`) lesen
+   `pageModel` aus dem Kontext. Zwischenspeicher (Kopfstreifen) tragen die Prüfsumme im Schlüssel.
+4. Offener Editor erkennt beim nächsten Kontext-Abruf eine neue Prüfsumme und rechnet neu.
+5. .zlm enthält Messung samt Prüfsumme; in LearningModules gilt die neuere vom Server, offline die mitgespeicherte.
+
+### 2b. Kopfzeile je Dokument
+
+Die Kopfzeile kann durch den Inhalt des Dokuments wachsen (zweizeiliger Titel, Punkte, Klasse …).
+Darum zusätzlich ein **Kopf-Schlüssel**: Prüfsumme der Vorlage + der Text, der in die Platzhalter der Kopfzeile
+kommt (Titel, Pfad, Meta-Felder). Weicht er vom Probeblatt ab, misst der Server nur den Textbeginn für dieses
+Dokument nach (Leerblatt, ~1–2 s, im Hintergrund) und merkt ihn sich unter dem Kopf-Schlüssel.
+- Gespeichert serverseitig je Kopf-Schlüssel (nicht als Änderung im Dokument – sonst entstünde bei jeder
+  Messung eine neue Fassung/ein Entwurf); in der .zlm wird der Wert mitgeschrieben.
+- Titel oder Meta ändern sich → neuer Kopf-Schlüssel → neu messen; bis dahin gilt der Wert der Vorlage.
+
 ## 3. Die eine Rechnung
 
 `lm-editor/src/doc/page-layout.js` (neu, ersetzt die Rechnung in `page-breaks.js`):

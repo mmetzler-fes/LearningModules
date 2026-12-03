@@ -425,6 +425,9 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       }
       const sheet = sheetWrap?.firstElementChild;
       if (sheet?.isConnected) setPageHeads(sheet, (i) => list[i]?.src || null);
+      // Kopfzeile über dem Bearbeitungsfeld ebenfalls mit der richtigen Seitenzahl.
+      const topImg = headBox?.querySelector('img');
+      if (topImg && list[0]) { topImg.src = list[0].src; topImg.style.height = `${list[0].cm}cm`; }
       notePreviewHeads(list.length < n ? `Kopfzeile fehlt: Die Vorlage ergab nur ${list.length} von ${n} Seiten.` : '');
     } catch (err) {
       if (previewHeads.want === key) notePreviewHeads(`Kopfzeile fehlt: ${err.message || err}`);
@@ -914,7 +917,9 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         headBox.className = 'ds-template-head';
         headBox.title = 'Kopfzeile der Vorlage – nur zur Ansicht (ein/aus: ⚙️ Einstellungen)';
       }
-      headBox.innerHTML = `<img src="${strip.src}" alt="Kopfzeile der Vorlage" style="height:${strip.cm}cm">`;
+      // Mit Seitenzahl „(1/N)“: die erste Kopfzeile aus der Vorschau, sobald sie da ist.
+      const first = previewHeads.list?.[0] || strip;
+      headBox.innerHTML = `<img src="${first.src}" alt="Kopfzeile der Vorlage" style="height:${first.cm}cm">`;
       pm.el.before(headBox);
       pm.el.classList.add('ds-with-head');
       fitHead();

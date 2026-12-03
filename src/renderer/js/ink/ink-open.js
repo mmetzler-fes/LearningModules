@@ -236,7 +236,14 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
           const { downloadModuleZlm } = await import('../zlm-download.js');
           await downloadModuleZlm(mod.id);
         },
-      }],
+      },
+      // .odt zum Weiterbearbeiten in LibreOffice Writer – wie im Druckdialog des Modul-Editors (ohne Beschriftung).
+      ...[false, true].map((sol) => ({
+        label: sol ? 'Lösung als .odt-Datei' : 'Als .odt-Datei speichern',
+        shareLabel: sol ? 'Lösung als .odt-Datei teilen' : 'Als .odt-Datei teilen',
+        title: 'Zum Weiterbearbeiten in LibreOffice Writer – mit Vorlage, ohne Beschriftung aus dem Stift-Editor',
+        onClick: ({ share }) => downloadOdt(sol, share),
+      }))],
     } : {}),
     // Eigene Bausteine (Text, Tabelle, Bild über ⊕) – nicht in Klassenarbeiten: Dort ändert niemand den Aufbau.
     ownBlocks: !(examMode || examRun || content.kind === 'klassenarbeit'),
@@ -398,6 +405,30 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
     const url = URL.createObjectURL(await res.blob());
     if (win) win.location.href = url; else window.open(url, '_blank');
     return warnings;
+  }
+
+  /** Lehrkraft: das Dokument als .odt über den Renderer (wie 🖨 → .odt im Modul-Editor). */
+  async function downloadOdt(solutions, share) {
+    const { printPrefs, templateHeadDefault } = await import('../views/print-dialog.js');
+    const res = await fetch('/api/worksheets/render', {
+      method: 'POST',
+      headers: authHeaders(),
+      body: JSON.stringify({ spec: content.spec || { content: [] }, title: mod.title || '', output: solutions ? 'loesung' : 'odt', moduleId: mod.id, kind: content.kind,
+        quizzes: printPrefs().quizzes, templateHead: templateHeadDefault() }),
+    });
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}));
+      throw new Error((body.message || `HTTP ${res.status}`) + (Array.isArray(body.errors) ? ` ${body.errors.join(' · ')}` : ''));
+    }
+    const cd = res.headers.get('Content-Disposition') || '';
+    const m = cd.match(/filename\*=UTF-8''([^;]+)/i);
+    let name = `${String(mod.title || 'Dokument').replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'Dokument'}${solutions ? ' Lösung' : ''}.odt`;
+    if (m) { try { name = decodeURIComponent(m[1]); } catch (_) { /* Vorgabe */ } }
+    const blob = await res.blob();
+    const type = 'application/vnd.oasis.opendocument.text';
+    if (share) { const { shareFile } = await import('../share-file.js'); shareFile(blob, name, type); return; }
+    const { downloadBlob } = await import('../api.js');
+    downloadBlob(blob, name);
   }
 
   /** Schüler: PDF über den Server (POST /api/public/document/:id/ink-pdf) – teilen oder anzeigen. */

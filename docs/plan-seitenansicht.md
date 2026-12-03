@@ -1,85 +1,109 @@
-# Plan: Seitenansicht – gleiche Seiten in Modul-Editor, Stift-Editor und Druck
+# Plan: Seitenansicht – die App rechnet, der Druck bestätigt
 
-Stand 2026-12-03. Ausgangslage: Seitenansicht zurückgesetzt auf e9f0e00 (Linien „Seite n“, eine Kopfzeile).
+Fassung 2 (2026-12-03), nach Rückmeldung des Nutzers. Ersetzt Fassung 1 („PDF ist die Quelle“).
+Ausgangslage: Seitenansicht zurückgesetzt auf e9f0e00 (Linien „Seite n“, eine Kopfzeile);
 Markieren von Bausteinen, Bildhöhe, `get_templates` bleiben.
 
-## 1. Grundsatz
+## 1. Grundsätze
 
-**Der Druck (LibreOffice-PDF) ist die einzige Quelle für Seiten.** Kein Teil der App rechnet Seitenumbrüche
-selbst aus. Alle Ansichten zeigen nur an, was das PDF sagt.
+1. **Die Vorlage liefert die Maße.** Seite, Ränder, Kopf-/Fußzeile, Satzhöhe und die Maße der
+   Absatzformate werden einmal aus der Vorlage ermittelt und an ihr gespeichert.
+2. **Die App rechnet die Umbrüche selbst** – an einer einzigen Stelle (`page-layout`), mit diesen Maßen.
+   Modul-Editor (Bearbeitungsfeld und Vorschau) und Stift-Editor bekommen **dieselben Daten** und
+   **dasselbe Ergebnis**; sie zeigen es nur unterschiedlich an. Keine Ansicht rechnet für sich.
+3. **Der Druck übernimmt die Umbrüche der App** als feste Seitenumbrüche. Das PDF stimmt dadurch mit der
+   App überein. Passt eine Seite im Druck doch nicht (Baustein im Druck höher als berechnet), meldet der
+   Renderer das („Seite 5 läuft im Druck über“) – nie stille Abweichung.
+4. **Funktioniert ohne Server** (offline, .zlm): Rechnen braucht nur die gespeicherten Maße.
 
-Warum: Der Browser setzt Text anders als LibreOffice (Schrift-Metrik, Zeilenhöhe, Silbentrennung, Formeln,
-„Absatz zusammenhalten“, Tabellenzeilen nicht trennen, wachsende Kopfzeile). Jede eigene Rechnung weicht
-irgendwo ab – das waren die Fehler der letzten Tage.
+## 2. Maße: woher, wann, wohin
 
-## 2. Welche Maße sind wo bekannt
-
-| Maß | Quelle | Wer kennt es heute | Zuverlässig? |
+| Maß | Ermittelt aus | Wann | Gespeichert |
 |---|---|---|---|
-| Papiergröße, Ränder | Vorlage .ott (`styles.xml`) | Server `template-page.ts`, `get_templates` | ja |
-| Kopf-/Fußzeile Mindesthöhe | Vorlage (`fo:min-height`) | Server | nur Mindestwert |
-| Kopfzeile tatsächlich | erst beim Setzen durch LibreOffice | niemand | **nur im PDF** |
-| Satzhöhe einer Seite | folgt aus Kopfzeile tatsächlich | geschätzt | **nur im PDF** |
-| Höhe jedes Bausteins | LibreOffice beim Setzen | Browser schätzt | **nur im PDF** |
-| Wo eine Seite endet | LibreOffice | Browser schätzt | **nur im PDF** |
-| Seitenzahl n/N in der Kopfzeile | Feld in der Vorlage | PDF | ja (im PDF) |
+| Papier, Ränder | `styles.xml` der Vorlage (`template-page.ts`) | beim Hochladen | an der Vorlage |
+| Kopf-/Fußzeile **tatsächlich** | ein Leerblatt mit Marke rendern, Textbeginn im PDF messen (Mindesthöhe allein reicht nicht – die Kopfzeile wächst mit Inhalt) | beim Hochladen/Ändern der Vorlage, einmal | an der Vorlage (`bodyTopCm`, `bodyBottomCm`) |
+| Satzhöhe je Seite | Höhe − Textbeginn − unterer Bereich | daraus berechnet | – |
+| Kopfstreifen je Seite (Bild, „n/N“) | Leerblatt mit N Seiten | bei Bedarf, im Cache je Vorlage+N | Cache |
+| Absatzformate (Schriftgröße, Zeilenabstand, Abstand davor/danach, Einzüge) für Text, Überschriften 1–3, Liste, Tabelle | `styles.xml` der Vorlage | beim Hochladen | an der Vorlage (`styles`) |
 
-Folgerung: Alles unterhalb der Zeile „Ränder“ kann nur das PDF verlässlich liefern.
+Vorlagen ohne gemessene Werte (alt): einmal im Hintergrund nachmessen (Admin-Lauf), bis dahin Mindesthöhe.
 
-## 3. Ablauf (Zielbild)
+Alle Maße kommen in **einem** Objekt `pageModel` (`/api/worksheets/context`, `.zlm`, `get_templates`).
 
-1. **Renderer setzt Marken:** `make_worksheet.py` legt am Anfang jedes Bausteins der obersten Ebene ein
-   ODF-Lesezeichen mit seiner Baustein-ID an (`lm-<id>`). Unsichtbar, ändert den Satz nicht.
-2. **PDF mit Zielen:** LibreOffice exportiert Lesezeichen als benannte Ziele
-   (`ExportBookmarksToPDFDestination`). Jedes Ziel enthält Seite und y-Lage.
-3. **Seitenkarte:** Der Server liest die Ziele aus (pypdf bzw. pdf.js im Browser) und liefert
-   `{ pages: N, page: {Ränder, bodyTopCm}, starts: [{id, page, yCm}], heads: [Streifen je Seite] }`.
-   Einmal je Inhaltsstand (Hash aus Spec + Vorlage) – im Cache.
-4. **Anzeigen ohne Rechnen:**
-   - Modul-Editor-Bearbeitungsfeld: Linie „Seite n“ vor jedem Baustein mit `page` > Vorgänger.
-   - Vorschau / Stift-Editor: Abstandhalter + Kopfstreifen n/N genau vor diesen Bausteinen.
-   - Kopfzeile oben: Streifen von Seite 1 aus derselben Karte.
-5. **Während des Tippens:** alte Karte bleibt stehen, Hinweis „Seiten werden aktualisiert …“;
-   neue Karte nach ~2 s Pause (wie heute die Vorschau-PDF).
+## 3. Die eine Rechnung
 
-Ein Baustein, der über eine Seite läuft (lange Tabelle, langer Text): erste Stufe Linie davor;
-zweite Stufe: auch Zeilen-/Zeilenpositionen innerhalb (Lesezeichen je Tabellenzeile/Absatz in Kästen).
+`lm-editor/src/doc/page-layout.js` (neu, ersetzt die Rechnung in `page-breaks.js`):
 
-## 4. Hürden und Lösung
+- Eingabe: gerendertes Blatt (Bausteine mit ID) + `pageModel` + Variante (Arbeitsblatt / Lösung).
+- Regeln, die genauso der Renderer anwendet (§4):
+  - Überschrift bleibt beim folgenden Baustein,
+  - Tabellenzeile wird nicht getrennt, Tabellen dürfen zwischen Zeilen umbrechen (Kopfzeile wiederholt),
+  - Bild, Formel, Quiz, Schreibfeld, Labor: nie trennen,
+  - Absätze: zwischen Zeilen, mindestens 2 Zeilen je Seite,
+  - manueller Seitenumbruch zählt.
+- Ausgabe `pageMap`: `{ pages: N, starts: [{ id, page, row? , line? }], version }`.
+- Ein Ergebnis je Inhalt+Vorlage+Variante; neu nur bei Änderung (entprellt).
+
+Damit die Höhen im Browser stimmen, setzt die Bildschirmdarstellung des Blatts die Absatzformate aus
+`pageModel.styles` in cm/pt (statt fester CSS-Werte wie `line-height: 1.55`), Schrift Liberation wie im Druck.
+
+## 4. Druck
+
+- Der Renderer bekommt `pageMap` mit und setzt an jedem `starts`-Eintrag einen festen Umbruch
+  (Absatz/Tabellenzeile). Eigene Umbrüche von LibreOffice darüber hinaus bedeuten: Überlauf.
+- Nach dem Rendern: Seitenzahl des PDFs ≠ N → Antwort enthält `overflow: [Seite …]`; Anzeige als Hinweis
+  in der Vorschau, Eintrag im Prüfbestand.
+- Ohne `pageMap` (alte Aufrufe, KI-Export) druckt der Renderer wie bisher.
+
+## 5. Anzeige (gleiche Daten, verschiedene Darstellung)
+
+| Ansicht | Darstellung |
+|---|---|
+| Modul-Editor, Bearbeitungsfeld | Linie „Seite n“ vor dem Baustein / der Tabellenzeile; Kopfzeile oben mit „1/N“ |
+| Modul-Editor, Vorschau | Seiten mit Kopfstreifen n/N |
+| Stift-Editor | Seiten mit Kopfstreifen n/N, Striche hängen am Baustein |
+| Druck / PDF / GoodNotes / OneNote | Umbrüche aus `pageMap` |
+
+## 6. Rollen der Editoren (gehört dazu)
+
+- **Modul-Editor = Struktur.** Nur hier ändert sich die Vorlage eines Dokuments: Bausteine, Reihenfolge,
+  Tabellen, Seitenumbrüche. Er soll sich zunehmend wie eine **komfortable Textverarbeitung** anfühlen
+  (Seiten sichtbar, Umbrüche live, Markieren/Gruppieren, Tastenkürzel wie Word/Writer) und die Vorteile des
+  Web-Editors behalten (Quizze, Labore, Python, KI, Verweise, Offline, Versionen).
+- **Stift-Editor = eigene Ebene.** Nur lokale Änderungen (Schreiben, Zeichnen, eigene Bausteine anhängen),
+  keine Strukturänderung der Vorlage. Er übernimmt `pageMap`; seine eigenen Einschübe verschieben nur
+  die eigenen Seiten.
+
+## 7. Hürden
 
 | Hürde | Lösung |
 |---|---|
-| Kopfzeile wächst über Mindesthöhe | kommt nicht mehr vor: Lage der ersten Marke im PDF = Textbeginn |
-| Seitenumbruch am Dokumentanfang erzeugt keine Seite | entfällt: wir rendern das echte Dokument, kein Leerblatt |
-| Baustein-ID fehlt (alte Dokumente) | Server vergibt beim Rendern IDs wie `pm-ids.js`; Karte nur für Bausteine mit ID |
-| Lesezeichen in Tabellen/Spalten/Kästen | erste Stufe nur oberste Ebene; Behälter als Ganzes |
-| LibreOffice-Lauf dauert 1–3 s | Cache je Hash, Entprellen, alte Karte sichtbar lassen |
-| Renderer offline (.zlm, Standalone) | kein PDF → wie heute nur manuelle Umbrüche, Hinweis „Seiten nur mit Server“ |
-| Stift-Editor: Schüler-Striche hängen an Koordinaten | Seitenkarte ändert nur Abstandhalter **zwischen** Bausteinen; Striche hängen schon heute am Baustein (prüfen in Stufe 3) |
-| Lösungen ein/aus ändern die Seiten | Karte je Variante (Arbeitsblatt / Lösung), Teil des Hashes |
-| Quizze sehen im Druck anders aus als am Bildschirm | Abstandhalter gleicht aus: Bildschirm-Höhe egal, nur der Seitenbeginn zählt |
+| Kopfzeile wächst | einmal je Vorlage messen und speichern (§2) |
+| Browser-Höhe ≠ Druck-Höhe | Absatzformate aus der Vorlage; Prüfbestand je Bausteinart; Druck übernimmt Umbrüche, Überlauf wird gemeldet |
+| Formeln, Quizze im Druck anders | Höhe im Prüfbestand vergleichen; nötigenfalls Druckdarstellung an die Bildschirmhöhe anpassen |
+| Lange Tabelle | Umbruch zwischen Zeilen (Stufe 4), vorher Tabelle als Ganzes |
+| Langer Absatz über Seitenende | Stufe 1: ganzer Absatz auf neue Seite; Stufe 4: zeilengenau (Range-Rects) |
+| Vorschau eingeklappt | Rechnung braucht ein Blatt im DOM → unsichtbares Messblatt, unabhängig von der Vorschau |
+| Lösungen an/aus | eigene `pageMap` je Variante |
 
-## 5. Stufen (jede einzeln eingespielt, vorher lokal geprüft)
+## 8. Stufen – jede lokal mit echter Klassenarbeit geprüft, dann eine Fassung
 
-1. **Renderer:** Lesezeichen je Baustein + PDF-Ziele; Test im Renderer: Seite je ID stimmt mit
-   `pdftotext -bbox` überein (Klassenarbeit-Nachbau, Grundvorlage, Vorlage mit hoher Kopfzeile).
-2. **Server:** Endpunkt `POST /api/worksheets/pagemap` (Spec, moduleId, Variante) → Karte, mit Cache;
-   Jest-Test mit festem PDF.
-3. **Modul-Editor:** Linien „Seite n“ im Bearbeitungsfeld + Kopfzeile oben (1/N) aus der Karte.
-4. **Vorschau:** Seiten mit Kopfstreifen aus der Karte.
-5. **Stift-Editor:** dieselbe Karte; Striche/Zeichnungen prüfen.
-6. Aufräumen: Schätzung in `page-breaks.js` bleibt nur für offline.
+1. **Vorlage messen und speichern** (Server, Renderer): `bodyTopCm`, Absatzformate; `pageModel` in
+   context/.zlm/`get_templates`; Nachmess-Lauf für vorhandene Vorlagen. Test: Grundvorlage, Klassenarbeit-
+   Vorlage alt/neu.
+2. **`page-layout.js`** mit Regeln und Tests (Node, feste Höhen) + Messblatt.
+3. **Modul-Editor:** Linien und Kopfzeile 1/N aus `pageMap`.
+4. **Druck übernimmt `pageMap`** + Überlaufmeldung; Prüfbestand: App-Seiten = PDF-Seiten.
+5. **Vorschau und Stift-Editor** mit Seiten und Kopfstreifen.
+6. Feinheiten: Tabellen zeilenweise, Absätze zeilengenau.
 
-## 6. Prüfen vor jedem Einspielen
+Prüfen vor jedem Push: App + Renderer lokal, Kopie der Klassenarbeit Datenbanken mit beiden Vorlagen,
+Puppeteer-Bilder von Bearbeitungsfeld, Vorschau, Stift-Editor; erste Bausteine jeder Seite und N gegen das
+PDF. Prüfdokument bleibt in `worksheet-renderer/tests/pagemap/`.
 
-- Lokal App + Renderer starten, Kopie der Klassenarbeit (Datenbanken) mit eigener Vorlage
-  mit hoher Kopfzeile und der Grundvorlage öffnen.
-- Bilder (Puppeteer) von Bearbeitungsfeld, Vorschau, Stift-Editor; Seitenzahl und erster Baustein
-  jeder Seite gegen das PDF vergleichen. Erst wenn alle drei gleich sind: pushen.
-- Ein Testdokument dazu bleibt im Repo (`worksheet-renderer/tests/pagemap/`) als Prüfbestand.
+## 9. Offene Fragen
 
-## 7. Offene Fragen an den Nutzer
-
-1. Reicht in Stufe 3 eine Linie vor dem Baustein, auch wenn eine lange Tabelle mitten auf der Seite
-   umbricht (genaue Stelle erst Stufe „zweite Stufe“)?
-2. Offline (.zlm ohne Server): nur manuelle Umbrüche anzeigen – einverstanden?
+1. Darf der Druck die Umbrüche der App fest übernehmen (§4)? Folge: Ein Blatt, das in Writer weiterbearbeitet
+   wird, hat feste Umbrüche.
+2. Langer Absatz am Seitenende: anfangs ganz auf die nächste Seite (etwas mehr Leerraum) – in Ordnung?
+3. Offline ohne gemessene Vorlage: Mindesthöhe verwenden mit Hinweis – in Ordnung?

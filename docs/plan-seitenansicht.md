@@ -121,11 +121,19 @@ PDF. Prüfdokument bleibt in `worksheet-renderer/tests/pagemap/`.
    Dokumente ohne eigene Vorlage nutzen die Grundvorlage, deren Maße fest in der App stehen. Mindesthöhe
    nur noch als Notbehelf für eine Vorlage, die nie gemessen wurde (alte .zlm vor dieser Änderung).
 
-## 10. Papier sparen (Idee, noch zu entscheiden)
+## 10. Leerfelder: Papier sparen oder Platz zum Schreiben (Nutzer, 2026-12-03)
 
-Druckprofil im Druckdialog, Vorgabe je Dokument/Klasse:
-- Quizze: vollständig zum Ausfüllen / kompakt (Fragen ohne große Felder) / weglassen (mit Hinweis
-  „Quiz online“ und QR-Code).
-- Schreibfelder: volle Höhe / halbe Höhe.
-- Lösungen: ohne / eigenes Lösungsblatt.
-Die App rechnet je Profil eigene Seiten (Variante wie Arbeitsblatt/Lösung).
+Beobachtung: iPad-Schüler schätzen große Karo-/Leerfelder; Schüler mit Ausdruck schreiben oft ohnehin auf
+eigenes Papier. Darum hängt die Größe der Leerfelder vom Ziel ab:
+
+| Ziel | Leerfelder (Schreibfelder, Karo, Antwortlinien, Platz in Quizzen) |
+|---|---|
+| **Papierdruck** (Vorgabe) | ausgespart – nur Hinweis „Antwort auf eigenem Blatt“ bzw. eine Zeile |
+| **GoodNotes-Heft / Stift-Editor** | volle Größe, eher größer (Karo bis Seitenende möglich) |
+| Druck „zum Ausfüllen“ (Wahl im Druckdialog) | volle Größe wie heute |
+
+- Leerfelder sind eigene Bausteine (Schreibfeld, Karo) → für die Seitenrechnung ist das nur eine andere Höhe je
+  Ziel; die App rechnet je Ziel eigene Seiten (wie Arbeitsblatt/Lösung).
+- Quizze im Papierdruck: kompakt (Fragen, Auswahl ankreuzbar, ohne große Felder) oder weglassen mit QR-Code –
+  noch zu entscheiden.
+- Vorgabe je Dokument überschreibbar (z. B. Klassenarbeit: immer zum Ausfüllen).

@@ -49,6 +49,8 @@ export class WorksheetsController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
   async uploadTemplate(@Request() req: any, @UploadedFile() file: Express.Multer.File) {
     const result = await this.templates.upload(req.user.userId, { ...req.body, buffer: file?.buffer });
+    // Maße der neuen Vorlage gleich im Hintergrund messen (Seitenrechnung der Editoren).
+    if (result.id) this.templates.readable(req.user.userId, result.id).then((t) => this.worksheets.measureTemplate(t)).catch(() => undefined);
     docChanged(req.user.userId); // hoch/quer der Dokumente (OrientationSyncService)
     return result;
   }

@@ -247,7 +247,8 @@ export class McpController {
       const full = await this.templateService!.readable(s.userId, t.id).catch(() => null);
       const page = templatePage((full as any)?.data);
       const body = page ? Math.round((page.height - page.margin.top - page.margin.bottom - (page.header || 0) - (page.footer || 0)) * 100) / 100 : null;
-      return { id: t.id, name: t.name, kind: t.kind, scope: t.scope, isDefault: t.isDefault, page, bodyHeightCm: body };
+      const measured = full ? WorksheetsService.validMeasure(full as any) : null;
+      return { id: t.id, name: t.name, kind: t.kind, scope: t.scope, isDefault: t.isDefault, page, bodyHeightCm: body, measured };
     }));
     let document: any;
     if (moduleId) {

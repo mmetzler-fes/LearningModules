@@ -19,6 +19,11 @@ export { widthInCm };
 import { RenderJob, WorksheetOutput, WorksheetRendererClient } from './renderer.client';
 import { PdfAiClient } from './pdf-ai.client';
 import { DEFAULT_PAGE, templatePage } from './template-page';
+import { createHash } from 'crypto';
+
+/** Fassung der Messung – steigt, wenn measure_template.py anders misst (dann wird neu gemessen). */
+export const MEASURE_VERSION = 1;
+const checksum = (data: string) => createHash('sha1').update(data).digest('hex').slice(0, 16);
 
 /** Größe des QR-Codes eines Quiz im Druck. */
 export const QUIZ_QR_WIDTH = '2cm';
@@ -62,7 +67,7 @@ export interface DocContext {
   folder: string;
   refs: Refs | null;
   /** Vorlage für den Druck; fehlt sie, gilt die Grundvorlage des Renderers. */
-  template?: { id: string; updatedAt: Date; data: string } | null;
+  template?: { id: string; updatedAt: Date; data: string; measure?: Record<string, any> | null } | null;
   /**
    * Lernthema des Dokuments und seine Lehrkraft – für Quiz-Blöcke: QR-Code
    * über ihren Quick-Link. Fehlt es, steht im Druck nur ein Hinweis.
@@ -151,7 +156,52 @@ export class WorksheetsService {
 
   private async templateFor(userId: string, nodeId: string | null, docKind: string | undefined, preferred?: string | null) {
     const t = this.templates ? await this.templates.resolve(userId, nodeId, templateKindOf(docKind), undefined, preferred) : null;
-    return t ? { id: t.id, updatedAt: t.updatedAt, data: t.data } : null;
+    return t ? { id: t.id, updatedAt: t.updatedAt, data: t.data, measure: t.measure } : null;
+  }
+
+  // ---- Maße der Vorlage (Seitenrechnung der App) ----
+  private measuring = new Map<string, Promise<Record<string, any> | null>>();
+  private defaultMeasure: Record<string, any> | null = null;
+
+  /** Gespeicherte Messung, wenn sie zu Datei und Messfassung passt. */
+  static validMeasure(t: { data: string; measure?: Record<string, any> | null } | null): Record<string, any> | null {
+    const m = t?.measure;
+    return m && m.v === MEASURE_VERSION && m.of === checksum(t!.data) ? m : null;
+  }
+
+  /**
+   * Vorlage messen (Probeblatt drucken, im PDF ablesen) und speichern; null = Grundvorlage.
+   * Läuft je Vorlage nur einmal gleichzeitig; Fehler (Renderer fehlt) ergeben null.
+   */
+  measureTemplate(t: { id: string; data: string } | null): Promise<Record<string, any> | null> {
+    const key = t ? `${t.id}:${checksum(t.data)}` : 'default';
+    if (!t && this.defaultMeasure) return Promise.resolve(this.defaultMeasure);
+    if (!this.measuring.has(key)) {
+      const run = (async () => {
+        const ctx: DocContext = { pfad: '1', slug: '', course: { kurs: 'Probe', titelmuster: '{titel}', autor: '', meta: {} }, folder: '', refs: {},
+          template: t ? { id: t.id, updatedAt: new Date(), data: t.data } : null };
+        const { job } = await this.prepare({ content: [] }, 'Probe', ['pdf'], ctx);
+        const result = await this.renderer.render({ ...job, measure: true });
+        if (!result.measure) return null;
+        const m = { v: MEASURE_VERSION, of: t ? checksum(t.data) : 'default', ...result.measure };
+        if (t) await this.templates?.saveMeasure(t.id, m);
+        else this.defaultMeasure = m;
+        return m;
+      })().catch(() => null).finally(() => this.measuring.delete(key));
+      this.measuring.set(key, run);
+    }
+    return this.measuring.get(key)!;
+  }
+
+  /**
+   * Seite einer Vorlage für die Editoren: Maße aus der Datei plus gemessene (`measured`).
+   * Fehlt die Messung, startet sie im Hintergrund – der nächste Aufruf hat sie.
+   */
+  pageModel(t: { id: string; data: string; measure?: Record<string, any> | null } | null) {
+    const page = (t ? templatePage(t.data) : null) || DEFAULT_PAGE;
+    const measured = t ? WorksheetsService.validMeasure(t) : this.defaultMeasure;
+    if (!measured && this.renderer?.configured?.()) void this.measureTemplate(t);
+    return { ...page, measured: measured || null };
   }
 
   /** Probeblatt mit einer Vorlage als PDF. */
@@ -248,14 +298,14 @@ export class WorksheetsService {
   async editorContext(user: any, moduleId: string, title: string, templateId?: string | null) {
     const { template, ...ctx } = await this.context(user, moduleId, undefined, templateId);
     // Seite der Vorlage (Größe, Ränder, Kopfzeile) – für Blatt und Seitenumbrüche der Vorschau.
-    const page = (template ? templatePage(template.data) : null) || DEFAULT_PAGE;
+    const page = this.pageModel(template as any);
     return { ...ctx, template: template ? { id: template.id } : null, page, header: WorksheetsService.header(ctx.refs ? ctx : null, title) };
   }
 
   /** Für ein noch nicht gespeichertes Dokument: Seite der gewählten Vorlage (eigene oder der Schule). */
   async templatePageContext(user: any, templateId: string) {
     const template = await this.templates!.readable(user.userId, templateId);
-    return { page: templatePage(template?.data) || DEFAULT_PAGE };
+    return { page: this.pageModel(template) };
   }
 
   static header(ctx: DocContext | null, title: string): string {

@@ -107,6 +107,32 @@ class RendererTest(unittest.TestCase):
         self.assertIn(b"<svg", base64.b64decode(back["svg"]))
         self.assertAlmostEqual(back["width_mm"], 40, delta=1)
 
+    @unittest.skipUnless(server.soffice_available(), "LibreOffice nicht installiert")
+    def test_vorlage_messen(self):
+        """measure: Probeblatt statt Inhalt; Textbeginn wächst mit der Kopfzeile, Satzhöhe passt zur Seite."""
+        status, body = self.request("/render", {"spec": {"title": "Probe", "content": []}, "measure": True})
+        self.assertEqual(status, 200, body)
+        m = body["measure"]
+        self.assertNotIn("files", body)
+        self.assertAlmostEqual(m["bodyTopCm"], 2.66, delta=0.15)   # Grundvorlage: Rand 1,27 + Kopf 1,23
+        self.assertAlmostEqual(m["bodyBottomCm"], 28.7, delta=0.2)
+        self.assertGreater(m["linesPerPage"], 40)
+        self.assertGreater(m["blocks"]["h1"], m["blocks"]["text"])
+        # Vorlage mit drei Zeilen mehr in der Kopfzeile: Text beginnt rund 1,5 cm tiefer.
+        src = zipfile.ZipFile(server.GEN / "templates" / "Grundvorlage.ott")
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as z:
+            for info in src.infolist():
+                data = src.read(info.filename)
+                if info.filename == "styles.xml":
+                    data = data.decode().replace("</style:header>", "<text:p>A</text:p><text:p>B</text:p><text:p>C</text:p></style:header>", 1).encode()
+                z.writestr(info, data, compress_type=zipfile.ZIP_STORED if info.filename == "mimetype" else zipfile.ZIP_DEFLATED)
+        status, body = self.request("/render", {"spec": {"title": "Probe", "content": []}, "measure": True,
+                                                "template": base64.b64encode(buf.getvalue()).decode()})
+        self.assertEqual(status, 200, body)
+        self.assertAlmostEqual(body["measure"]["bodyTopCm"] - m["bodyTopCm"], 1.5, delta=0.3)
+        self.assertLess(body["measure"]["linesPerPage"], m["linesPerPage"])
+
     def test_ohne_token_abgelehnt(self):
         status, _ = self.request("/render", {"spec": BEISPIEL}, token="falsch")
         self.assertEqual(status, 401)

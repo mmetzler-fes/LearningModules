@@ -58,6 +58,7 @@ SCRIPT_TOOL = GEN / "tools" / "make_script.py"
 PDF_TOOL = GEN / "tools" / "pdf_import.py"
 DRAWINGS_TOOL = GEN / "tools" / "export_drawings.py"
 FIGURES_TOOL = GEN / "tools" / "pdf_figures.py"
+sys.path.insert(0, str(GEN / "tools"))  # measure_template u. a.
 # Das Python mit der UNO-Anbindung von LibreOffice (Paket python3-uno) – nicht das des Servers.
 UNO_PYTHON = os.environ.get("RENDERER_UNO_PYTHON", "/usr/bin/python3")
 MAX_DRAWING_BYTES = 30 * 1024 * 1024
@@ -163,6 +164,12 @@ def failure_from(stderr: str) -> str:
 
 
 def render(job: dict[str, Any], slot: int) -> tuple[dict[str, str], list[str]]:
+    if job.get("measure"):
+        # Maße der Vorlage: Probeblatt statt Inhalt (Titel und Kopfzeile wie übergeben).
+        from measure_template import probe_spec
+        spec = dict(job.get("spec") or {})
+        spec["content"] = probe_spec()["content"]
+        job = {**job, "spec": spec, "outputs": ["pdf"]}
     spec = job.get("spec")
     if not isinstance(spec, dict) or not isinstance(spec.get("content"), list):
         raise BadRequest("spec mit content-Liste erwartet")
@@ -604,6 +611,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(200, export_pdf_figures(job, slot))
                 return
             files, warnings = (render_script if self.path == "/render-script" else render)(job, slot)
+            if job.get("measure") and self.path == "/render":
+                from measure_template import measure_pdf
+                self.send_json(200, {"measure": measure_pdf(base64.b64decode(files["pdf"])), "warnings": warnings})
+                return
             self.send_json(200, {"files": files, "warnings": warnings})
         except BadRequest as e:
             self.send_json(400, {"error": str(e)})

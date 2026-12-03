@@ -36,4 +36,11 @@ export class WorksheetTemplate extends BaseEntity {
   /** Ergebnis der Prüfung beim Hochladen (Platzhalter, Absatzvorlagen). */
   @Column('simple-json', { nullable: true })
   inspect: Record<string, any> | null;
+
+  /**
+   * Maße am gedruckten Probeblatt (worksheet-renderer/tools/measure_template.py): Beginn und Ende
+   * des Textes auf der Seite, Höhe je Bausteinart. `of` = Prüfsumme der Datei, für die gemessen wurde.
+   */
+  @Column('simple-json', { nullable: true })
+  measure: Record<string, any> | null;
 }

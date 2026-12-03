@@ -267,3 +267,44 @@ describe('WorksheetsService.templatePageContext', () => {
     });
   });
 });
+
+describe('WorksheetsService: Maße der Vorlage', () => {
+  const measure = { bodyTopCm: 4.1, bodyBottomCm: 28.7, linesPerPage: 48 };
+  const setup = () => {
+    const renderer = { configured: () => true, render: jest.fn().mockResolvedValue({ files: {}, warnings: [], measure }) };
+    const templates = { saveMeasure: jest.fn() };
+    const s = new WorksheetsService(renderer as any, undefined, undefined, undefined, undefined, undefined, templates as any);
+    return { s, renderer, templates };
+  };
+
+  it('misst einmal (auch bei gleichzeitigen Aufrufen), druckt das Probeblatt mit der Vorlage, speichert mit Prüfsumme', async () => {
+    const { s, renderer, templates } = setup();
+    const t = { id: 't1', data: Buffer.from('ott').toString('base64') };
+    const [a, b] = await Promise.all([s.measureTemplate(t), s.measureTemplate(t)]);
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    expect(renderer.render.mock.calls[0][0]).toMatchObject({ measure: true, template: t.data, outputs: ['pdf'] });
+    expect(a).toBe(b);
+    expect(a).toMatchObject({ v: 1, ...measure });
+    expect(templates.saveMeasure).toHaveBeenCalledWith('t1', a);
+    expect(WorksheetsService.validMeasure({ ...t, measure: a })).toBe(a);
+    // Andere Datei (Vorlage ersetzt) → Messung gilt nicht mehr.
+    expect(WorksheetsService.validMeasure({ data: 'anders', measure: a })).toBe(null);
+  });
+
+  it('pageModel: ohne Messung Maße der Datei und Messung im Hintergrund; danach mit measured', async () => {
+    const { s, renderer } = setup();
+    const first = s.pageModel(null);
+    expect(first.measured).toBe(null);
+    expect(first.height).toBe(29.7);
+    await new Promise((r) => setImmediate(r));
+    await s.measureTemplate(null);
+    expect(renderer.render).toHaveBeenCalledTimes(1);
+    expect(s.pageModel(null).measured).toMatchObject(measure);
+  });
+
+  it('Renderer fehlt oder scheitert: null, kein Fehler', async () => {
+    const renderer = { configured: () => true, render: jest.fn().mockRejectedValue(new Error('weg')) };
+    const s = new WorksheetsService(renderer as any);
+    await expect(s.measureTemplate(null)).resolves.toBe(null);
+  });
+});

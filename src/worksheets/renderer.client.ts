@@ -18,11 +18,15 @@ export interface RenderJob {
   /** Pfad → base64, worauf die Spec mit `file:` verweist. */
   files?: Record<string, string>;
   outputs: WorksheetOutput[];
+  /** Maße der Vorlage messen: Probeblatt statt Inhalt, Antwort mit `measure` statt Dateien. */
+  measure?: boolean;
 }
 
 export interface RenderResult {
   files: Partial<Record<WorksheetOutput, Buffer>>;
   warnings: string[];
+  /** Nur bei job.measure: Maße der Vorlage am Probeblatt. */
+  measure?: Record<string, any>;
 }
 
 export interface PdfImportResult {
@@ -265,7 +269,7 @@ export class WorksheetRendererClient {
     for (const [key, value] of Object.entries(body.files || {})) {
       files[key as WorksheetOutput] = Buffer.from(String(value), 'base64');
     }
-    return { files, warnings: Array.isArray(body.warnings) ? body.warnings : [] };
+    return { files, warnings: Array.isArray(body.warnings) ? body.warnings : [], ...(body.measure ? { measure: body.measure } : {}) };
   }
 }
 

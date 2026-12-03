@@ -149,6 +149,11 @@ export class TemplatesService {
     };
   }
 
+  /** Gemessene Maße speichern (ohne die Vorlage sonst anzufassen). */
+  async saveMeasure(id: string, measure: Record<string, any>) {
+    await this.repo.update({ id }, { measure });
+  }
+
   async byIds(ids: string[]) {
     return ids.length ? this.repo.find({ where: { id: In(ids) } }) : [];
   }

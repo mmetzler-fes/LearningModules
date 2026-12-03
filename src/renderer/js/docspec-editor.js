@@ -27,7 +27,7 @@ import { objectEntries, objectName, copyText } from './object-actions.js';
 import { groupRow, ungroup, cmOf, GROUP_DEFAULT_WIDTH_CM } from '../lm-editor/src/doc/image-group.js';
 import { arrangeGroup } from './image-arrange.js';
 import { markPageBreaks } from '../lm-editor/src/doc/page-breaks.js';
-import { computePageMap } from '../lm-editor/src/doc/page-map.js';
+import { computePageMap, withPageBreaks, pdfPageCount } from '../lm-editor/src/doc/page-map.js';
 import { applyMeasuredStyles } from '../lm-editor/src/doc/page-layout.js';
 import { lmHost } from './lm-host.js';
 import { templateHeadDefault } from './views/print-dialog.js';
@@ -764,10 +764,19 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     status.textContent = 'Wird erzeugt …';
     try {
       const title = document.getElementById('moduleTitle')?.value.trim() || 'Dokument';
+      // Seitenkarte (Stufe 4): Der Druck übernimmt die Umbrüche vor ganz verschobenen Bausteinen. Nur, wenn die
+      // Rechnung zu diesem Druck passt: gemessene Vorlage, mit Kopfzeile, ohne Quizze (die setzt der Druck anders).
+      const solution = output.startsWith('loesung');
+      const hasQuiz = JSON.stringify(spec.content || []).includes('"type":"quiz"');
+      let map = null;
+      if (ctx?.page?.measured && templateHead !== false) {
+        try { map = await computePageMap(spec, ctx.page, { refs: ctx.refs || undefined, showSolutions: solution }); } catch (_) { map = null; }
+      }
+      const sendSpec = map && !hasQuiz ? withPageBreaks(spec, map) : spec;
       const res = await fetch('/api/worksheets/render', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', ...(token() ? { Authorization: `Bearer ${token()}` } : {}) },
-        body: JSON.stringify({ spec, title, output, quizzes, templateHead, kind: document.querySelector('select[name="content_kind"]')?.value,
+        body: JSON.stringify({ spec: sendSpec, title, output, quizzes, templateHead, kind: document.querySelector('select[name="content_kind"]')?.value,
           // Vorlage aus dem Formular – auch vor dem Speichern ('' = wie im Ordner).
           templateId: document.querySelector('select[name="content_templateId"]')?.value ?? undefined,
           ...(moduleId ? { moduleId } : {}) }),
@@ -780,6 +789,13 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       let warnings = [];
       try { warnings = JSON.parse(decodeURIComponent(res.headers.get('X-Worksheet-Warnings') || '[]')); } catch (_) { /* ohne Hinweise */ }
       const blob = await res.blob();
+      // Abgleich: Hat der Druck mehr Seiten als gerechnet, ist irgendwo eine Seite übergelaufen.
+      if (map && isPdf) {
+        const printed = pdfPageCount(await blob.arrayBuffer());
+        if (printed && printed !== map.pages) {
+          warnings.push(`Der Druck hat ${printed} statt ${map.pages} Seiten${hasQuiz ? ' (Quizze werden im Druck anders gesetzt)' : ' – die Seitenrechnung weicht hier ab, bitte als Feedback mit dem Dokument melden'}.`);
+        }
+      }
       if (win) {
         win.location.href = URL.createObjectURL(blob);
       } else {

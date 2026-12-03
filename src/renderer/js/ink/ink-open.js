@@ -463,18 +463,11 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
    * Lehrkraft am eigenen Dokument: „📄 Als Lösungsblatt“ – die Lösung als eigenes Blatt (eigenes Lernthema
    * direkt dahinter, Titel „… – Lösung“): Lösungsblöcke offen, Labore mit der Lösung (solution-sheet.js).
    * So lässt sie sich per Quick-Link weitergeben (dort fallen Lösungsblöcke sonst weg).
+   * Kein „✏️ Vorlage bearbeiten“ mehr (Feedback 2026-12-03): zur Vorlage geht es über ✕ bzw. den Tab.
    */
   function teacherActions() {
     if (mode !== 'teacher' || !editable || !mod.topicId || !isDoc) return [];
     return [{
-      label: '✏️ Vorlage bearbeiten',
-      title: 'Die Schülervorlage im Modul-Editor ändern – hier im Stift-Editor schreibst du deine Lehrerlösung',
-      async onClick({ close }) {
-        await close();
-        const from = document.querySelector('.view.active')?.id?.replace(/^view-/, '') || 'teacher-notebooks';
-        await window.app?.modulesView?.openFrom(from, mod.topicId, mod, 'edit');
-      },
-    }, {
       label: '📄 Als Lösungsblatt',
       title: 'Die Lösung als eigenes Blatt speichern (eigenes Lernthema direkt dahinter): Lösungsblöcke offen, Labore mit deiner Lösung – zum Weitergeben per Quick-Link',
       async onClick() {

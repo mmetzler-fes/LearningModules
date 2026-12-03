@@ -765,11 +765,12 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     try {
       const title = document.getElementById('moduleTitle')?.value.trim() || 'Dokument';
       // Seitenkarte (Stufe 4): Der Druck übernimmt die Umbrüche vor ganz verschobenen Bausteinen. Nur, wenn die
-      // Rechnung zu diesem Druck passt: gemessene Vorlage, mit Kopfzeile, ohne Quizze (die setzt der Druck anders).
+      // Rechnung zu diesem Druck passt: gemessene Vorlage, mit Kopfzeile, ohne Quizze (die setzt der Druck anders),
+      // nicht für die Lösung – Lösungen und Code sind noch nicht kalibriert (Klassenarbeit: 11 statt 9 Seiten).
       const solution = output.startsWith('loesung');
       const hasQuiz = JSON.stringify(spec.content || []).includes('"type":"quiz"');
       let map = null;
-      if (ctx?.page?.measured && templateHead !== false) {
+      if (ctx?.page?.measured && templateHead !== false && !solution) {
         try { map = await computePageMap(spec, ctx.page, { refs: ctx.refs || undefined, showSolutions: solution }); } catch (_) { map = null; }
       }
       const sendSpec = map && !hasQuiz ? withPageBreaks(spec, map) : spec;

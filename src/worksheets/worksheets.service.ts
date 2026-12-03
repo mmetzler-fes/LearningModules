@@ -22,7 +22,7 @@ import { DEFAULT_PAGE, templatePage } from './template-page';
 import { createHash } from 'crypto';
 
 /** Fassung der Messung – steigt, wenn measure_template.py anders misst (dann wird neu gemessen). */
-export const MEASURE_VERSION = 2;
+export const MEASURE_VERSION = 3;
 /** Kopfzeile eines Dokuments: Kontext (Pfad, Kurs), Titel und Meta-Felder (z. B. PUNKTE). */
 export interface DocHead { ctx?: DocContext | null; title: string; meta?: Record<string, string> | null }
 const checksum = (data: string) => createHash('sha1').update(data).digest('hex').slice(0, 16);

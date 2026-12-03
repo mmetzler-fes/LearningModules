@@ -11,6 +11,7 @@ Vorlage gedruckt und im PDF abgelesen. Bezugslinie aller Lagen ist die Oberkante
 - ``styles``: je Art (``text``, ``h1``–``h3``) Schriftgröße (``pt``), fett (``bold``), Zeilenhöhe
   (``lineCm``, Abstand zweier Zeilen im selben Absatz), Abstand oben auf einer Seite (``aboveCm``)
   und Abstand nach unten bis zur nächsten Textzeile (``belowCm``),
+- ``textLeftCm`` / ``textWidthCm``: linker Rand und Breite des Textes (Zeilenumbrüche wie im Druck),
 - ``lineCm`` / ``blocks``: Abstände wie im Fluss (Kontrolle), ``linesPerPage``, ``pages``.
 
     python3 tools/measure_template.py blatt.pdf      # misst ein bereits gedrucktes Probeblatt
@@ -25,6 +26,9 @@ from typing import Any
 CM_PER_PT = 2.54 / 72
 FILL = 120  # einzeilige Textbausteine – reicht für zwei volle Seiten
 LONG = " ".join(["LMW"] * 70)  # Absatz über mehrere Zeilen
+# Satzbreite: Wörter verschiedener Länge (Schritt ein „i“) – das rechte Ende der längsten Zeile liegt
+# auf wenige Punkt genau am rechten Rand des Textes.
+WIDE = " ".join(f"LMV{'i' * (k % 11)}" for k in range(260))
 
 HEADS = {"h1": "section", "h2": "task", "h3": "subtask"}
 
@@ -35,7 +39,7 @@ def probe_spec() -> dict[str, Any]:
         {"type": "section", "title": "LMS"}, {"type": "text", "text": "LMA"},
         {"type": "task", "title": "LMT"}, {"type": "text", "text": "LMB"},
         {"type": "subtask", "title": "LMU"}, {"type": "text", "text": "LMC"},
-        {"type": "text", "text": LONG},
+        {"type": "text", "text": LONG}, {"type": "text", "text": WIDE},
         # Schreibfeld zwischen Text und zwischen Überschriften: Abstand, den der Druck darum lässt.
         {"type": "text", "text": "LMK1"}, {"type": "karo", "lines": 2}, {"type": "text", "text": "LMK2"},
         {"type": "subtask", "title": "LMKH1"}, {"type": "karo", "lines": 2}, {"type": "subtask", "title": "LMKH2"},
@@ -126,8 +130,14 @@ def measure_pdf(pdf_bytes: bytes) -> dict[str, Any]:
             "betweenHeadingsCm": _cm(max(0.0, k_head))}
     by = {k: one(k) for k in ("LMS", "LMA", "LMT", "LMB", "LMU", "LMC")}
     gap = lambda a, b: _cm(by[b]["top"] - by[a]["top"])  # noqa: E731
+    # Satzbreite des Textes (links Beginn der Zeilen, rechts das Ende der längsten)
+    wide = [w for _, w in find("LMV")]
+    text_left = min(float(w["x0"]) for w in wide + [w for _, w in find("LMW")])
+    text_right = max(float(w["x1"]) for w in wide)
     return {
         "bodyTopCm": _cm(top_pt),
+        "textLeftCm": _cm(text_left),
+        "textWidthCm": _cm(text_right - text_left),
         "bodyBottomCm": _cm(bottom_pt),
         "pageHeightCm": _cm(height_pt),
         "styles": styles,

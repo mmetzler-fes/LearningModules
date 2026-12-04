@@ -22,7 +22,8 @@ import { DEFAULT_PAGE, templatePage } from './template-page';
 import { createHash } from 'crypto';
 
 /** Fassung der Messung – steigt, wenn measure_template.py anders misst (dann wird neu gemessen). */
-export const MEASURE_VERSION = 3;
+// 4: mit `rotated` (Maße eines Bereichs im anderen Format, Baustein orientation).
+export const MEASURE_VERSION = 4;
 /** Kopfzeile eines Dokuments: Kontext (Pfad, Kurs), Titel und Meta-Felder (z. B. PUNKTE). */
 export interface DocHead { ctx?: DocContext | null; title: string; meta?: Record<string, string> | null }
 const checksum = (data: string) => createHash('sha1').update(data).digest('hex').slice(0, 16);
@@ -267,8 +268,10 @@ export class WorksheetsService {
       : (this.defaultMeasure && (!version || !this.defaultMeasure.renderer || this.defaultMeasure.renderer === version) ? this.defaultMeasure : null);
     const body = measured ? measured.bodyBottomCm - measured.bodyTopCm : 0;
     if (!(body > 1)) return spec;
+    // Bereich im anderen Format (orientation): Satzhöhe der gedrehten Seite.
+    const turned = measured.rotated ? measured.rotated.bodyBottomCm - measured.rotated.bodyTopCm : 0;
     let changed = false;
-    const content = spec.content.map((b: any) => {
+    const split = (b: any, body: number) => {
       if (b?.type !== 'karo' || ['leer', 'frei'].includes(b.pattern)) return b;
       // Höhe wie im Druck (docspec.js karoHeightCm) plus 0,2 cm Abstand oben und unten
       const lines = Math.max(1, Number(b.lines) || 0);
@@ -279,7 +282,10 @@ export class WorksheetsService {
       if (h <= body) return b;
       changed = true;
       return { ...b, split: true };
-    });
+    };
+    const content = spec.content.map((b: any) => (b?.type === 'orientation' && Array.isArray(b.blocks)
+      ? { ...b, blocks: b.blocks.map((x: any) => split(x, b.orientation === measured.rotated?.orientation && turned > 1 ? turned : body)) }
+      : split(b, body)));
     return changed ? { ...spec, content } : spec;
   }
 

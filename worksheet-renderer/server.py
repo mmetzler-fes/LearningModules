@@ -169,6 +169,9 @@ def render(job: dict[str, Any], slot: int) -> tuple[dict[str, str], list[str]]:
         from measure_template import probe_spec
         spec = dict(job.get("spec") or {})
         spec["content"] = probe_spec()["content"]
+        # Zweiter Durchgang: dasselbe Probeblatt als Bereich im anderen Format (Querformat-Bereich).
+        if job.get("measureRotated") in ("landscape", "portrait"):
+            spec["content"] = [{"type": "orientation", "orientation": job["measureRotated"], "blocks": spec["content"]}]
         job = {**job, "spec": spec, "outputs": ["pdf"]}
     spec = job.get("spec")
     if not isinstance(spec, dict) or not isinstance(spec.get("content"), list):
@@ -613,7 +616,15 @@ class Handler(BaseHTTPRequestHandler):
             files, warnings = (render_script if self.path == "/render-script" else render)(job, slot)
             if job.get("measure") and self.path == "/render":
                 from measure_template import measure_pdf
-                self.send_json(200, {"measure": {**measure_pdf(base64.b64decode(files["pdf"])), "renderer": VERSION}, "warnings": warnings})
+                measure = measure_pdf(base64.b64decode(files["pdf"]))
+                # Seiten eines Bereichs im anderen Format (gedrehte Vorlage): eigene Maße.
+                kind = "portrait" if measure["pageWidthCm"] > measure["pageHeightCm"] else "landscape"
+                try:
+                    turned, _ = render({**job, "measureRotated": kind}, slot)
+                    measure["rotated"] = {**measure_pdf(base64.b64decode(turned["pdf"])), "orientation": kind}
+                except Exception:  # noqa: BLE001 – ohne gedrehte Maße rechnet die App Bereiche wie das Blatt
+                    traceback.print_exc()
+                self.send_json(200, {"measure": {**measure, "renderer": VERSION}, "warnings": warnings})
                 return
             self.send_json(200, {"files": files, "warnings": warnings})
         except BadRequest as e:

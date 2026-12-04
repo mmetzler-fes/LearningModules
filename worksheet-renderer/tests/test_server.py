@@ -128,6 +128,14 @@ class RendererTest(unittest.TestCase):
         # Schreibfeld: 0,2 cm über und unter (zwischen Text), neben Überschriften nur der größere Abstand
         self.assertAlmostEqual(m["karo"]["betweenTextCm"], 0.4, delta=0.05)
         self.assertAlmostEqual(m["karo"]["betweenHeadingsCm"], st["h3"]["aboveCm"] + st["h3"]["belowCm"], delta=0.05)
+        # Bereich im Querformat: gleiche Schrift, breiter, niedriger; Kopfzeile gleich hoch
+        r = m["rotated"]
+        self.assertEqual(r["orientation"], "landscape")
+        self.assertGreater(r["pageWidthCm"], r["pageHeightCm"])
+        self.assertAlmostEqual(r["bodyTopCm"], m["bodyTopCm"], delta=0.15)
+        self.assertAlmostEqual(r["bodyBottomCm"], 21.0 - (29.7 - m["bodyBottomCm"]), delta=0.3)
+        self.assertGreater(r["textWidthCm"], m["textWidthCm"] + 8)
+        self.assertEqual(r["styles"]["text"]["pt"], 11)
         # Vorlage mit drei Zeilen mehr in der Kopfzeile: Text beginnt rund 1,5 cm tiefer.
         src = zipfile.ZipFile(server.GEN / "templates" / "Grundvorlage.ott")
         buf = io.BytesIO()

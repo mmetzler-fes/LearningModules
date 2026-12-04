@@ -284,7 +284,7 @@ describe('WorksheetsService: Maße der Vorlage', () => {
     expect(renderer.render).toHaveBeenCalledTimes(1);
     expect(renderer.render.mock.calls[0][0]).toMatchObject({ measure: true, template: t.data, outputs: ['pdf'] });
     expect(a).toBe(b);
-    expect(a).toMatchObject({ v: 3, ...measure });
+    expect(a).toMatchObject({ v: 4, ...measure });
     expect(templates.saveMeasure).toHaveBeenCalledWith('t1', a);
     expect(WorksheetsService.validMeasure({ ...t, measure: a })).toBe(a);
     // Andere Datei (Vorlage ersetzt) → Messung gilt nicht mehr.
@@ -341,5 +341,15 @@ describe('Schreibfeld größer als eine Seite', () => {
     expect((spec.content[0] as any).split).toBeUndefined(); // Original unverändert
     svc.defaultMeasure = null;
     expect(svc.splitTallFields(spec, null)).toBe(spec);
+  });
+
+  it('im Querformat-Bereich nach der Satzhöhe der gedrehten Seite', () => {
+    const svc: any = Object.create(WorksheetsService.prototype);
+    svc.currentRenderer = () => null;
+    svc.defaultMeasure = { bodyTopCm: 3.7, bodyBottomCm: 26.8, rotated: { orientation: 'landscape', bodyTopCm: 3.7, bodyBottomCm: 18 } };
+    const spec = { content: [{ type: 'karo', lines: 30 }, { type: 'orientation', orientation: 'landscape', blocks: [{ type: 'karo', lines: 30 }] }] };
+    const out = svc.splitTallFields(spec, null);
+    expect(!!out.content[0].split).toBe(false); // 15,4 cm passen hoch
+    expect(out.content[1].blocks[0].split).toBe(true); // quer nur 14,3 cm
   });
 });

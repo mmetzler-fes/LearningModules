@@ -3113,6 +3113,8 @@ def orientation_area(block: dict[str, Any], styles: dict[str, str], ctx: dict[st
     finally:
         set_text_area_raw(*saved)
         ctx["in_area"] = False
+    if not body:
+        return []  # leerer Bereich: keine Seite
     return [switch_paragraph(ctx, name), *body, switch_paragraph(ctx, str(master.getAttribute("name")))]
 
 

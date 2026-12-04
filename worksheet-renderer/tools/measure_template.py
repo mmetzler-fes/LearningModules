@@ -12,6 +12,8 @@ Vorlage gedruckt und im PDF abgelesen. Bezugslinie aller Lagen ist die Oberkante
   (``lineCm``, Abstand zweier Zeilen im selben Absatz), Abstand oben auf einer Seite (``aboveCm``)
   und Abstand nach unten bis zur nächsten Textzeile (``belowCm``),
 - ``textLeftCm`` / ``textWidthCm``: linker Rand und Breite des Textes (Zeilenumbrüche wie im Druck),
+- ``pageWidthCm`` / ``pageHeightCm``: Blattgröße; ``rotated`` (vom Renderer-Dienst): dieselben Maße für
+  Seiten eines Bereichs im anderen Format (``orientation``),
 - ``lineCm`` / ``blocks``: Abstände wie im Fluss (Kontrolle), ``linesPerPage``, ``pages``.
 
     python3 tools/measure_template.py blatt.pdf      # misst ein bereits gedrucktes Probeblatt
@@ -39,10 +41,11 @@ def probe_spec() -> dict[str, Any]:
         {"type": "section", "title": "LMS"}, {"type": "text", "text": "LMA"},
         {"type": "task", "title": "LMT"}, {"type": "text", "text": "LMB"},
         {"type": "subtask", "title": "LMU"}, {"type": "text", "text": "LMC"},
-        {"type": "text", "text": LONG}, {"type": "text", "text": WIDE},
-        # Schreibfeld zwischen Text und zwischen Überschriften: Abstand, den der Druck darum lässt.
+        # Schreibfeld zwischen Text und zwischen Überschriften: Abstand, den der Druck darum lässt
+        # (vor den langen Absätzen – so bleibt es auch auf einer Querseite auf Seite 1).
         {"type": "text", "text": "LMK1"}, {"type": "karo", "lines": 2}, {"type": "text", "text": "LMK2"},
         {"type": "subtask", "title": "LMKH1"}, {"type": "karo", "lines": 2}, {"type": "subtask", "title": "LMKH2"},
+        {"type": "text", "text": LONG}, {"type": "text", "text": WIDE},
     ]
     c += [{"type": "text", "text": f"LMZ{i:03d}"} for i in range(FILL)]
     # Text gleich nach einem manuellen Seitenumbruch (der Druck setzt dort einen leeren Absatz).
@@ -69,6 +72,7 @@ def measure_pdf(pdf_bytes: bytes) -> dict[str, Any]:
     pages: list[list[dict[str, Any]]] = []
     with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
         height_pt = float(pdf.pages[0].height)
+        width_pt = float(pdf.pages[0].width)
         for page in pdf.pages:
             pages.append([w for w in page.extract_words(extra_attrs=["size", "fontname"]) if str(w["text"]).startswith("LM")])
     if not pages or not pages[0]:
@@ -98,7 +102,10 @@ def measure_pdf(pdf_bytes: bytes) -> dict[str, Any]:
     fill = [[w for w in p if str(w["text"]).startswith("LMZ")] for p in pages]
     full = next((p for p in fill[1:] if len(p) > 3), None) or fill[0]
     step = _median([b["top"] - a["top"] for a, b in zip(full, full[1:])])
-    later = next((p for p in fill[1:] if p), None)
+    # Textbeginn: eine Folgeseite, die mit einer Füllzeile beginnt (quer passt weniger auf Seite 1 – dort
+    # steht oben auf Seite 2 noch der Rest der Probe).
+    later = next((f for f, p in zip(fill[1:], pages[1:]) if f and min(w["top"] for w in p) >= f[0]["top"] - 0.5), None) \
+        or next((p for p in fill[1:] if p), None)
     top_pt = (later[0]["top"] if later else pages[0][0]["top"]) - text_lead
     bottoms = [max(w["bottom"] for w in p) for p in fill[:-1] if p] or [max(w["bottom"] for w in pages[0])]
     bottom_pt = max(bottoms) + text_lead
@@ -140,6 +147,7 @@ def measure_pdf(pdf_bytes: bytes) -> dict[str, Any]:
         "textWidthCm": _cm(text_right - text_left),
         "bodyBottomCm": _cm(bottom_pt),
         "pageHeightCm": _cm(height_pt),
+        "pageWidthCm": _cm(width_pt),
         "styles": styles,
         "afterBreakCm": _cm(after_break),
         "karo": karo,

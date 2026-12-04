@@ -264,6 +264,20 @@ OCR_SYMBOL_FIXES: list[tuple[re.Pattern[str], str]] = [
     # 2·π·f bzw. ω = 2·π·f: „2nf“, „2·n·f“, „2 TT f“
     (re.compile(r"(?<![\w,.])2\s?[·*•]?\s?(?:n|TT|π)\s?[·*•]?\s?f\b"), "2·π·f"),
     (re.compile(r"(?<![\w])[wo@](?=\s?=\s?2·π·f)"), "ω"),
+    # Einheiten mit Exponent: „15 N/mm?“, „[N/mm?]“, „9,81 m/s?“, „20 cm?“ (Tesseract liest ² als ?), „5 m3“
+    # „?“ kann ² oder ³ sein – nur dort, wo ² üblich ist (Spannung, Beschleunigung, Fläche in mm²/cm²)
+    (re.compile(r"(?<=\d)(\s?)(N/mm|N/cm|m/s|mm|cm)\?(?![\w?])"), r"\1\2²"),
+    (re.compile(r"(?<![\w/])(N/mm|N/cm|m/s)\?(?![\w?])"), r"\1²"),
+    # zulässige Flächenpressung p_zul: „Pzu = 20 N/mm“, „Pazui 15 N/mm?“
+    (re.compile(r"([Pp]ressung[^\n]{0,40}?)(?<![\w/])[Pp]a?zu[liI1t]?(?![\w])"), r"\1p_{zul}"),
+    # N/mm ohne Exponent: nur bei Festigkeit, Spannung, Flächenpressung (nicht Federkonstante N/mm)
+    (re.compile(r"((?:[Ff]estigkeit|[Ss]pannung|[Pp]ressung|p_\{zul\}|\bR[me]\b|\bRp0)[^\n]{0,40}?\d\s?)N/mm(?![²³?\w])"), r"\1N/mm²"),
+    (re.compile(r"(?<=\d)(\s?)(mm|cm|dm|km|m)([23])(?![\w²³])"), lambda m: m.group(1) + m.group(2) + "²³"[int(m.group(3)) - 2]),
+    # Formelzeichen mit Index (Tesseract setzt den Index auf die Zeile): „Vmax = …“, „UBatt = …“, „R1 = …“.
+    # Nur eindeutige Fälle – Betriebsmittelkennzeichen (B1, P1, Q1, S1, BG1, MB1 …) bleiben, wie sie sind.
+    (re.compile(r"(?<![\w/])([UIRPFMVWQTCLXZ])(max|min|ges|zul|eff|Batt|sat|cesat|Last)(?=\s?[=)\],;:.]|\s|$)"), r"\1_{\2}"),
+    (re.compile(r"(?<![\w/])([UIRPFMVWQTCLXZ])(mech|el|ab|zu|N)(?=\s?=)"), r"\1_{\2}"),
+    (re.compile(r"(?<![\w/])([URICLXZ])(\d{1,2})(?=\s?=\s?[-\d(])"), r"\1_{\2}"),
     # Betriebsmittelkennzeichen: „$3“ → „S3“ (Tesseract liest das S oft als $)
     (re.compile(r"(?<![\w$])\$(?=\d)"), "S"),
 ]

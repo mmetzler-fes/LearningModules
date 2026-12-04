@@ -41,13 +41,20 @@ Verweis, Wiederherstellen ohne Doppelung), Klassennotizbücher („Klasse folgt 
 Hinweis beim Löschen), Klassennotizbuch/Planung/Quick-Link eines Bereichs, GoodNotes-Heft je Abschnitt,
 Kurs-Export. Offen: Nextcloud-Sicherung, KI-Schnittstelle, OneNote/.zlm, Nummer am Link, Seitenleiste.
 
-## Stufe B – Abschnitte hoch/quer
+## Stufe B – Abschnitte hoch/quer (gebaut 2026-12-04)
 
-- Baustein `pageSection` (Abschnittswechsel) mit `orientation: 'portrait' | 'landscape'`; ab dort gilt sie
-  bis zum nächsten Wechsel. Ohne Wechsel bleibt alles wie heute (Ausrichtung der Vorlage).
-- Vorlage: Hoch- und Querseite messen (`bodyTopCm` usw. je Ausrichtung, siehe plan-seitenansicht.md).
-- Seitenrechnung (`page-layout`) je Abschnitt mit dessen Maßen; Modul- und Stift-Editor zeigen es gleich.
-- Renderer: Seitenumbruch mit anderer Seitenvorlage (LibreOffice-Master-Page „quer“).
+Entschieden: ein Bereich (wie ein Kasten) statt einer Wechsel-Marke.
+
+- Baustein `{ type: 'orientation', orientation: 'landscape' | 'portrait', blocks }`, nur in der obersten Ebene
+  (ProseMirror-Gruppe `area`), nie verschachtelt. Anlegen: ➕ Einfügen › „Querformat-Bereich“ (im Querblatt
+  „Hochformat-Bereich“) oder markierte Bausteine › „Im Querformat setzen“; Rechtsklick › auflösen.
+- Renderer: gedrehte Kopie der Seitenvorlage des Blatts (gleiche Ränder, Kopf- und Fußzeile), Wechsel davor
+  und danach; leere Wechsel fallen weg (`tidy_switches`), auch im Skript/Heft.
+- Vorlage: das Probeblatt zusätzlich als Bereich gedruckt → `measured.rotated` (MEASURE_VERSION 4).
+- Seitenrechnung: `computePageMap` mit zweitem, gedrehtem Messblatt, `layoutSegments` je Abschnitt; Karte mit
+  `segments` [{ orientation, area, firstPage, pages }]. Gegen das PDF geprüft.
+- Modul-Editor, Vorschau, Stift-Editor: der Bereich in der Breite der gedrehten Seite (paper.css, `--lm-area-w`),
+  Seitenmarken darin, „· Seite 2–3“ an der Beschriftung; Schreibfelder im Bereich bis zur Querbreite.
 
 ## Stufe C – Dokument einbinden
 

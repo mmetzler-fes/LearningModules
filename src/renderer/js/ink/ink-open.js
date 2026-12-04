@@ -412,7 +412,8 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
    */
   async function printPdf(data, solutions, win) {
     const [{ applyInkToSpec }, { fieldMaxCm }] = await Promise.all([import('../../lm-editor/src/ink/ink-print.js'), import('../../lm-editor/src/ink/ink-view.js')]);
-    const spec = applyInkToSpec(content.spec || { content: [] }, data, { fullCm: fieldMaxCm(paper.landscape, paper.page) });
+    const turnedPage = paper.page ? { ...paper.page, width: paper.page.height, height: paper.page.width } : null;
+    const spec = applyInkToSpec(content.spec || { content: [] }, data, { fullCm: fieldMaxCm(paper.landscape, paper.page), turnedCm: fieldMaxCm(!paper.landscape, turnedPage) });
     const res = await fetch('/api/worksheets/render', {
       method: 'POST',
       headers: authHeaders(),

@@ -22,7 +22,7 @@ import { pickQuiz as pickQuizFrom } from './quiz-picker.js';
 import { pickPdfBlocks } from './views/attachment-convert.js';
 import { arrangeGroup } from './image-arrange.js';
 import { markPageBreaks } from '../lm-editor/src/doc/page-breaks.js';
-import { computePageMap, withPageBreaks, pdfPageCount } from '../lm-editor/src/doc/page-map.js';
+import { computePageMap, withPageBreaks, pdfPageCount, areaPagesLabel, areaVars } from '../lm-editor/src/doc/page-map.js';
 import { applyMeasuredStyles } from '../lm-editor/src/doc/page-layout.js';
 import { lmHost } from './lm-host.js';
 import { templateHeadDefault } from './views/print-dialog.js';
@@ -295,8 +295,8 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     // Auch die Bearbeitungsfläche: Dort folgen Schreibfelder und Bilder in ganzer Breite der Vorlage.
     pm?.el.classList.toggle('ds-landscape', landscape);
     pm?.el.classList.toggle('lm-landscape', landscape);
-    fitPmPaper(landscape);
     spec = parsed;
+    fitPmPaper(landscape);
     // Feste Block-IDs – an ihnen hängen die Striche der Schüler. Neue Blöcke
     // bekommen ihre ID ins YAML, sobald dort niemand tippt (sonst beim Verlassen).
     if (document.activeElement !== textarea && ensureBlockIds(spec)) textarea.value = toYaml(spec);
@@ -357,6 +357,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       ? ` style="width:${page.width}cm;min-height:${page.height}cm;padding:${page.margin.top + (page.header || 0)}cm ${page.margin.right}cm ${page.margin.bottom + (page.footer || 0)}cm ${page.margin.left}cm"` : '';
     sheetWrap.innerHTML = `<div class="lm-paper${(page ? page.width > page.height : spec.orientation === 'landscape') ? ' lm-landscape' : ''}"${pageStyle}>${renderDocSpecHtml(spec, { showSolutions: !!showSolutions?.checked, showPageBreaks: true, blockIds: true, refs: ctx?.refs || undefined })}</div>`;
     // Gemessene Vorlage: Blatt wie im Druck (Schrift, Abstände, Beginn des Textes).
+    areaVars(sheetWrap.firstElementChild, page);
     if (page?.measured) {
       applyMeasuredStyles(sheetWrap.firstElementChild, page.measured);
       sheetWrap.firstElementChild.style.paddingTop = `${page.measured.bodyTopCm}cm`;
@@ -392,6 +393,12 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       el.setAttribute('data-page-start', String(b.page));
       if (b.at > 0) el.style.setProperty('--lm-page-at', `${(b.at * 100).toFixed(2)}%`);
     }
+    // Bereiche hoch/quer: ihre Seiten an der Beschriftung.
+    sheet.querySelectorAll(':scope > .docspec > .ds-b[data-btype="orientation"]').forEach((w) => {
+      const label = areaPagesLabel(pageMap, w.dataset.bid);
+      const area = w.querySelector('.ds-orientation');
+      if (label) area?.setAttribute('data-pages', label); else area?.removeAttribute('data-pages');
+    });
     pagesEl.textContent = pagesEl.textContent.replace(/· \d+ Seiten? \((wie im Druck|wird berechnet …)\)/, `· ${pageMap?.pages || 1} ${(pageMap?.pages || 1) === 1 ? 'Seite' : 'Seiten'} (${pageMap ? 'wie im Druck' : 'wird berechnet …'})`);
   };
   // Bilder laden nach – dann verschieben sich die Umbrüche.
@@ -797,16 +804,31 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       ? { width: 29.7, margin: { left: 2.5, right: 2 } }
       : { width: 21, margin: { left: 2.5, right: 2 } });
     const room = pmBox.clientWidth;
-    const key = `${page.width}|${page.margin.left}|${page.margin.right}|${room}`;
+    // Bereich im anderen Format (orientation): dort ist das Blatt so breit wie die gedrehte Seite (paper.css).
+    const height = page.height || (landscape ? 21 : 29.7);
+    const turned = (spec?.content || []).some((b) => b?.type === 'orientation' && (b.orientation === 'portrait') === landscape);
+    const widest = turned ? Math.max(page.width, height) : page.width;
+    const key = `${page.width}|${height}|${page.margin.left}|${page.margin.right}|${room}|${widest}`;
     if (key === pmFitKey || !room) return;
     pmFitKey = key;
     el.classList.add('ds-pm-paper');
     el.style.width = `${page.width}cm`;
     el.style.paddingLeft = `${page.margin.left}cm`;
     el.style.paddingRight = `${page.margin.right}cm`;
+    el.style.setProperty('--lm-area-w', `${height}cm`);
+    el.style.setProperty('--lm-ml', `${page.margin.left}cm`);
+    el.style.setProperty('--lm-mr', `${page.margin.right}cm`);
     el.style.zoom = '1';
-    const width = el.offsetWidth;
-    if (width > 0) el.style.zoom = String(Math.min(1, room / width));
+    el.style.marginLeft = '';
+    el.style.marginRight = '';
+    const width = el.offsetWidth * (widest / page.width);
+    const zoom = width > 0 ? Math.min(1, room / width) : 1;
+    if (width > 0) el.style.zoom = String(zoom);
+    // Mit breiterer Querseite: Blatt und Querseite zusammen mittig (Ränder zählen im Maßstab des Blatts).
+    if (widest > page.width && width > 0) {
+      el.style.marginLeft = `${Math.max(0, (room - width * zoom) / 2) / zoom}px`;
+      el.style.marginRight = '0';
+    }
     fitHead();
   };
   if (typeof ResizeObserver === 'function') new ResizeObserver(() => fitPmPaper()).observe(pmBox);
@@ -822,6 +844,8 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     if (!headBox || !el) return;
     headBox.style.width = el.style.width;
     headBox.style.zoom = el.style.zoom;
+    headBox.style.marginLeft = el.style.marginLeft;
+    headBox.style.marginRight = el.style.marginRight;
   };
   const dropHead = () => {
     headBox?.remove();

@@ -352,7 +352,8 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
         method: 'POST',
         headers: authHeaders(),
         // „(1/N)“: leeres Blatt mit so vielen Seiten wie die Seitenkarte.
-        body: JSON.stringify({ spec: { ...(content.spec || {}), content: blankPages(paper.pageMap?.pages || 1) }, title: mod.title || '', output: 'pdf', moduleId: mod.id, kind: content.kind }),
+        // {{PUNKTE}}: Summe der Aufgabenpunkte mitschicken – das leere Blatt hat selbst keine (wie im Modul-Editor).
+        body: JSON.stringify({ spec: { ...(content.spec || {}), content: blankPages(paper.pageMap?.pages || 1), meta: { ...(content.spec?.meta || {}), PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } }, title: mod.title || '', output: 'pdf', moduleId: mod.id, kind: content.kind }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `HTTP ${res.status}`);
       return res.arrayBuffer();

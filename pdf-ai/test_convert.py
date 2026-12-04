@@ -39,6 +39,8 @@ class OcrSymbols(unittest.TestCase):
             "c0sp=0,75": "cos φ=0,75",
             "Ra($ = 5°C)": "Ra(ϑ = 5°C)",
             "AT=T3—T1": "ΔT=T3—T1",
+            "Ra=20 KQ und": "Ra=20 kΩ und",
+            "Leistungsfaktors cos p und": "Leistungsfaktors cos φ und",
         }
         for raw, want in cases.items():
             with self.subTest(raw=raw):
@@ -49,7 +51,7 @@ class OcrSymbols(unittest.TestCase):
             "um 2 cm im Kreis", "Das Bedienfeld soll um zwei Anzeigen", "1, @ 400 V [A]",
             "nn = 1410 min", "n = 1500 min^{-1}", "n2 = 3,5 s", "Q = 5 As", "Ladung Q", "i = 11,75: 1",
             "Taster AB S3", "A = 3 cm²", "AB = 1", "As = 10", "9 = 9", "2 Q-Bits", "N = 200 Windungen",
-            "10 kΩ", "4,7 μF", "η = 0,9", "Kosten 5 $",
+            "10 kΩ", "4,7 μF", "η = 0,9", "Kosten 5 $", "5 KW",
         ]:
             with self.subTest(text=text):
                 self.assertEqual(fix_ocr_symbols(text), text)

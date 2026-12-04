@@ -238,6 +238,7 @@ _NUM = r"(?<![A-Za-z0-9,.])\d+(?:[.,]\d+)?"
 _UNIT_END = r"(?![\w²³])"
 OCR_SYMBOL_FIXES: list[tuple[re.Pattern[str], str]] = [
     # Ω: „30,8 Q“, „100 kQ“, „2,2 MQ“, „10 mQ“
+    (re.compile(rf"({_NUM}\s?)K(?=Q(?:[\s,.;:)\]/|=+·*]|$))"), r"\1k"),
     (re.compile(rf"({_NUM}\s?[kMm]?)[Q](?=[\s,.;:)\]/|=+·*]|-\s?\d|$)"), r"\1Ω"),
     (re.compile(r"(\[\s?[kMm]?)Q(\s?\])"), r"\1Ω\2"),
     # µ: „10 us“, „100 uA“, „4,7 uF“, „5 um“ – nur direkt nach einer Zahl
@@ -249,7 +250,7 @@ OCR_SYMBOL_FIXES: list[tuple[re.Pattern[str], str]] = [
     (re.compile(r"(?<![\w])min(?:[”’‘\"'!]{1,2}|\s?-\s?1|\s?[‘’]1|\s?\^-1)(?![\w])"), "min^{-1}"),
     # cos φ / sin φ / tan φ: „cos @“, „COS ¢“, „cos Ø“, „cos On“
     (re.compile(r"(?i)\b(cos|sin|tan)\s?[@¢ØøΦ]"), lambda m: m.group(1).lower() + " φ"),
-    (re.compile(r"(?i)\bc[o0]s\s?p(?=\s?=)"), "cos φ"),
+    (re.compile(r"(?i)\bc[o0]s\s?p(?=\s?=|\b)"), "cos φ"),
     (re.compile(r"(?i)\b(cos|sin|tan)\s?O(?=[a-z0-9]{0,3}(?:\s|[=)\]|,]|$))"), lambda m: m.group(1).lower() + " φ"),
     # φ als Winkel: „@ = 30°“
     (re.compile(r"(?<!\w)[@¢](?=\w{0,3}\s?=\s?-?\d+(?:[.,]\d+)?\s?°)"), "φ"),

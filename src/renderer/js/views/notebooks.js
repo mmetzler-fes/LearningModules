@@ -369,23 +369,54 @@ export class NotebooksView {
     }
     this._childTopics = new Map();
     this._placeOf = new Map();
-    for (const p of [...placements].sort((a, b) => a.orderIndex - b.orderIndex)) {
-      if (!this._topics.has(p.topicId)) continue;
-      const key = p.nodeId || '';
-      if (!this._childTopics.has(key)) this._childTopics.set(key, []);
-      this._childTopics.get(key).push(this._topics.get(p.topicId));
-      this._placeOf.set(p.topicId, p);
+    // 🔗 Links: ein Eintrag, der sich wie das Original verhält (gleiche ID – Öffnen, Bearbeiten, Zuweisen
+    // gehen ans Original), aber seinen eigenen Platz hat. Plätze und Links teilen sich die Reihenfolge.
+    this._linksOf = new Map();
+    const entries = placements.filter((p) => this._topics.has(p.topicId))
+      .map((p) => ({ order: p.orderIndex, nodeId: p.nodeId, topic: this._topics.get(p.topicId), place: p }));
+    for (const l of this._data.links || []) {
+      const topic = this._topics.get(l.topicId);
+      if (!topic?.isOwn) continue;
+      const entry = Object.create(topic);
+      Object.assign(entry, { isLink: true, linkId: l.id, linkNodeId: l.nodeId || null });
+      entries.push({ order: l.orderIndex, nodeId: l.nodeId, topic: entry });
+      if (!this._linksOf.has(l.topicId)) this._linksOf.set(l.topicId, []);
+      this._linksOf.get(l.topicId).push(l);
     }
+    for (const e of entries.sort((a, b) => a.order - b.order)) {
+      const key = e.nodeId || '';
+      if (!this._childTopics.has(key)) this._childTopics.set(key, []);
+      this._childTopics.get(key).push(e.topic);
+      if (e.place) this._placeOf.set(e.place.topicId, e.place);
+    }
+  }
+
+  /** Wo ein Eintrag im Baum steht: Link → sein Knoten, sonst der Platz des Lernthemas. */
+  _nodeOfEntry(t) {
+    return t.isLink ? t.linkNodeId : (this._placeOf.get(t.id)?.nodeId || null);
+  }
+
+  /** Schlüssel eines Eintrags unter seinen Geschwistern (Original und Link haben dieselbe ID). */
+  _slotOf(t) {
+    return t.isLink ? 'l:' + t.linkId : 'p:' + t.id;
   }
 
   _nodesIn(id) { return this._childNodes.get(id || '') || []; }
   _topicsIn(id) { return this._childTopics.get(id || '') || []; }
 
-  /** Alle Lernthemen unterhalb eines Knotens. */
-  _topicsBelow(id) {
-    const out = [...this._topicsIn(id)];
-    for (const n of this._nodesIn(id)) out.push(...this._topicsBelow(n.id));
-    return out;
+  /**
+   * Alle Lernthemen unterhalb eines Knotens – mit denen, die per 🔗 Link darin stehen, jedes nur einmal.
+   * `links: false` nur die, die dort ihren Platz haben (z. B. was beim Löschen umzieht).
+   */
+  _topicsBelow(id, { links = true } = {}) {
+    const all = [];
+    const walk = (nodeId) => {
+      all.push(...this._topicsIn(nodeId).filter((t) => links || !t.isLink));
+      for (const n of this._nodesIn(nodeId)) walk(n.id);
+    };
+    walk(id);
+    const seen = new Set();
+    return all.filter((t) => !seen.has(t.id) && seen.add(t.id));
   }
 
   _isInside(nodeId, ancestorId) {
@@ -781,7 +812,7 @@ export class NotebooksView {
       cls: `nb-topic nb-compact ${on ? '' : 'nb-off'} ${this._query && this._matches(doc.title) ? 'nb-hit' : ''}`,
       meta: escapeHtml(type.name || doc.type) + this._unnumberedMeta(doc)
         + (embedded.length ? ` · ${embedded.length === 1 ? '1 Quiz' : `${embedded.length} Quizze`}` : '') + restMeta,
-      extra: '<span class="nb-reach-slot"></span>' + lock
+      extra: '<span class="nb-reach-slot"></span>' + this._linkBadge(topic) + lock
         + (this._draftIds?.has(doc.id) ? '<span class="nb-badge" title="Nicht gespeicherte Änderungen – beim Bearbeiten wiederherstellbar">📝 Entwurf</span>' : '')
         + (this._mirrorErrors?.has(doc.id) ? `<span class="nb-badge nb-warn" title="${escapeAttr(`Nextcloud: ${this._mirrorErrors.get(doc.id)}`)}">☁️ ⚠</span>` : '')
         + `<button type="button" class="nb-status ${on ? 'on' : ''}" title="${escapeAttr(mixed
@@ -895,6 +926,7 @@ export class NotebooksView {
 
   _renderTopic(topic, depth, inMirror = false) {
     if (topic.isMirror) return this._renderMirror(topic, depth);
+    if (topic.isLink) return this._renderLink(topic, depth);
     const single = inMirror ? null : this._singleDocOf(topic);
     if (single) return this._renderCompact(topic, single, depth);
     const key = 't:' + topic.id;
@@ -913,7 +945,7 @@ export class NotebooksView {
       key, depth, icon: quizSet ? '🧩' : own ? '📘' : '📗', title: topic.title, open,
       cls: `nb-topic ${own ? '' : 'nb-granted'} ${own && !topic.selected ? 'nb-off' : ''}`,
       meta: quizSet ? (shownRoots.length === 1 ? '1 Quiz' : `${shownRoots.length} Quizze`) : this._countText(shownRoots.length),
-      extra: '<span class="nb-reach-slot"></span>' + (topic.teacherOnly ? '<span class="nb-badge nb-lock" title="Nur Lehrkraft: Schüler sehen dieses Lernthema nicht">🔒</span>' : '') + status,
+      extra: '<span class="nb-reach-slot"></span>' + this._linkBadge(topic) + (topic.teacherOnly ? '<span class="nb-badge nb-lock" title="Nur Lehrkraft: Schüler sehen dieses Lernthema nicht">🔒</span>' : '') + status,
       drag: inMirror ? null : { type: 'topic', id: topic.id },
     });
     this._reachRows.push([row, topic]);
@@ -1675,11 +1707,12 @@ export class NotebooksView {
       '-',
       { label: '↔️ Verschieben nach…', run: () => this._moveTopicDialog(topic) },
       { label: '📋 Kopieren', run: () => this._copyTopic(topic) },
+      { label: '🔗 Link anlegen in…', title: 'Das Lernthema zusätzlich an einer anderen Stelle zeigen – gepflegt wird es nur hier', run: () => this._linkTopicDialog(topic) },
       { label: '✏️ Umbenennen / Beschreibung', run: () => this._editTopic(topic) },
       { label: '🏷 Tags…', title: 'Tags zuordnen oder wieder entfernen', run: () => this._editTopicTags(topic) },
       ...(fromShop ? [this._rateItem(topic.id, '⭐ Original bewerten')] : []),
       '-',
-      { label: '🗑 Löschen', danger: true, run: async () => { if (await this.app.topicsView.deleteTopic(topic)) this.refresh(); } },
+      { label: '🗑 Löschen', danger: true, run: async () => { if (await this.app.topicsView.deleteTopic(topic, { note: this._linkDeleteNote(topic) })) this.refresh(); } },
     ];
   }
 
@@ -1960,7 +1993,7 @@ export class NotebooksView {
   }
 
   async _deleteNode(node) {
-    const count = this._topicsBelow(node.id).length;
+    const count = this._topicsBelow(node.id, { links: false }).length;
     const where = node.parentId ? `„${this._nodes.get(node.parentId)?.title}“` : '„Unsortiert“';
     const ok = await this.app.appConfirm(
       `${KIND[node.kind].label} „${node.title}“ samt Unterordnern löschen?` +
@@ -2419,6 +2452,123 @@ export class NotebooksView {
     await this.refresh();
   }
 
+  // ---------- 🔗 Links ----------
+
+  _linkBadge(topic) {
+    const links = this._linksOf?.get(topic.id) || [];
+    if (!links.length) return '';
+    const where = links.map((l) => this._path(l.nodeId) || 'Unsortiert').join('\n');
+    return `<span class="nb-badge" title="${escapeAttr(`Auch per Link gezeigt in:\n${where}`)}">🔗 ${links.length}</span>`;
+  }
+
+  _linkDeleteNote(topic) {
+    const n = (this._linksOf?.get(topic.id) || []).length;
+    return n ? `\n\n${n === 1 ? 'Ein Link' : `${n} Links`} darauf verschwinde${n === 1 ? 't' : 'n'} mit.` : '';
+  }
+
+  async _linkTopicDialog(topic) {
+    const home = this._placeOf.get(topic.id)?.nodeId || null;
+    const taken = new Set([home, ...(this._linksOf.get(topic.id) || []).map((l) => l.nodeId || null)]);
+    const entries = [
+      ...(taken.has(null) ? [] : [{ icon: '📥', label: 'Unsortiert', depth: 0, value: null }]),
+      ...this._nodeEntries((n) => !taken.has(n.id)),
+    ];
+    const target = await this._pickTarget(`🔗 Link auf „${topic.title}“ anlegen in …`, entries);
+    if (target === undefined) return;
+    const res = await this.app.api.createNotebookLink(topic.id, target, null);
+    if (failed(res)) { this.app.showToast('Fehler: ' + (res?.message || 'Link anlegen fehlgeschlagen'), 'error'); return; }
+    this._open.add('n:' + (target || ''));
+    this._saveOpen();
+    this.app.showToast(`🔗 Link angelegt in ${this._path(target) || 'Unsortiert'} – bearbeitet wird weiter das Original.`, 'info');
+    await this.refresh();
+  }
+
+  /** Zeile eines Links: wie das Lernthema, mit 🔗 und dem Weg zum Original. */
+  _renderLink(entry, depth) {
+    const topic = this._topics.get(entry.id);
+    const doc = this._singleDocOf(topic);
+    const type = doc ? ((typeof H5P_TYPES !== 'undefined' && H5P_TYPES[doc.type]) || {}) : {};
+    const home = this._path(this._placeOf.get(topic.id)?.nodeId) || 'Unsortiert';
+    const on = doc ? this._compactOn(topic, doc) : !!topic.selected;
+    const row = this._row({
+      key: 'l:' + entry.linkId, depth, icon: '🔗' + (doc ? (type.icon || '📄') : '📘'), title: topic.title,
+      num: doc ? this._data.docNumbers?.[doc.id] || '' : '', twisty: false,
+      cls: `nb-topic nb-link ${on ? '' : 'nb-off'}`,
+      meta: `Link · Original: ${escapeHtml(home)}`,
+      extra: `<span class="nb-badge" title="${on ? 'Original für Schüler freigegeben' : 'Original nicht freigegeben'}">${on ? '●' : '○'}</span>`
+        + (doc ? '<button type="button" class="nb-edit" title="Original bearbeiten">✏️</button>' : ''),
+      drag: { type: 'link', id: entry.linkId },
+    });
+    row.querySelector('.nb-title').title = `${topic.title} – Link, Original: ${home}`;
+    const openDoc = () => doc && this.app.modulesView.openFrom('teacher-notebooks', topic.id, doc, 'edit');
+    row.querySelector('.nb-title').addEventListener('click', () => {
+      if (this._preview.open) { if (doc) this._preview.showModule(topic, doc); else this._preview.showTopic(topic); } else if (doc) openDoc();
+      else this._goToOriginal(topic);
+    });
+    row.querySelector('.nb-edit')?.addEventListener('click', (e) => { e.stopPropagation(); openDoc(); });
+    this._menuOn(row, () => this._linkMenu(entry, topic));
+    this._bindDrop(row, { type: 'link', id: entry.linkId, topicId: topic.id, nodeId: entry.linkNodeId, own: true });
+    const wrap = document.createElement('div');
+    wrap.appendChild(row);
+    return wrap;
+  }
+
+  _linkMenu(entry, topic) {
+    return [
+      { label: '↗ Zum Original', run: () => this._goToOriginal(topic) },
+      { label: '↔️ Verschieben nach…', run: () => this._moveLinkDialog(entry, topic) },
+      '-',
+      {
+        label: '✂ Verbindung lösen (eigene Kopie)',
+        title: 'Hier entsteht eine eigene Kopie, die du unabhängig vom Original ändern kannst',
+        run: async () => {
+          if (!(await this.app.appConfirm(`Verbindung lösen? An dieser Stelle entsteht eine eigene Kopie von „${topic.title}“. Änderungen am Original kommen dann hier nicht mehr an.`))) return;
+          const res = await this.app.api.detachNotebookLink(entry.linkId);
+          if (failed(res)) { this.app.showToast('Fehler: ' + (res?.message || 'fehlgeschlagen'), 'error'); return; }
+          this.app.showToast('Verbindung gelöst – hier steht jetzt eine eigene Kopie.', 'info');
+          await this.refresh();
+        },
+      },
+      {
+        label: '🗑 Link entfernen', danger: true, title: 'Nur der Link verschwindet, das Original bleibt',
+        run: async () => {
+          const res = await this.app.api.removeNotebookLink(entry.linkId);
+          if (failed(res)) { this.app.showToast('Fehler: ' + (res?.message || 'fehlgeschlagen'), 'error'); return; }
+          await this.refresh();
+        },
+      },
+    ];
+  }
+
+  async _moveLinkDialog(entry, topic) {
+    const home = this._placeOf.get(topic.id)?.nodeId || null;
+    const taken = new Set([home, ...(this._linksOf.get(topic.id) || []).map((l) => l.nodeId || null)]);
+    const entries = [
+      ...(taken.has(null) ? [] : [{ icon: '📥', label: 'Unsortiert', depth: 0, value: null }]),
+      ...this._nodeEntries((n) => !taken.has(n.id)),
+    ];
+    const target = await this._pickTarget(`↔️ Link „${topic.title}“ verschieben nach …`, entries);
+    if (target === undefined) return;
+    const res = await this.app.api.moveInNotebook('link', entry.linkId, target, null);
+    if (failed(res)) { this.app.showToast('Fehler: ' + (res?.message || 'Verschieben fehlgeschlagen'), 'error'); return; }
+    this._open.add('n:' + (target || ''));
+    this._saveOpen();
+    await this.refresh();
+  }
+
+  /** Den Ordner des Originals aufklappen und zur Zeile scrollen. */
+  _goToOriginal(topic) {
+    for (let id = this._placeOf.get(topic.id)?.nodeId; id; id = this._nodes.get(id)?.parentId) this._open.add('n:' + id);
+    this._open.add('n:');
+    this._saveOpen();
+    this._render();
+    const doc = this._singleDocOf(topic);
+    const row = this._tree.querySelector(`.nb-row[data-key="${CSS.escape(doc ? 'm:' + doc.id : 't:' + topic.id)}"]`);
+    row?.scrollIntoView({ block: 'center' });
+    row?.classList.add('nb-flash');
+    setTimeout(() => row?.classList.remove('nb-flash'), 1500);
+  }
+
   async _moveTopicDialog(topic) {
     const entries = [
       { icon: '📥', label: 'Unsortiert', depth: 0, value: null },
@@ -2833,14 +2983,18 @@ export class NotebooksView {
       if (zone === 'bottom') return after || into || before;
       return into || before;
     }
-    if (drag.type === 'topic') {
+    if (drag.type === 'topic' || drag.type === 'link') {
       if (target.type === 'node') return { mode: 'into', parentId: target.id };
-      if (target.type === 'topic' && target.id !== drag.id) {
-        const place = this._placeOf.get(target.id);
-        const siblings = this._topicsIn(place?.nodeId || null).filter((t) => t.id !== drag.id);
+      if (target.type === 'topic' || target.type === 'link') {
+        // Lernthemen und 🔗 Links teilen sich die Reihenfolge; Original und Link haben dieselbe ID → Schlüssel.
+        const dragSlot = (drag.type === 'link' ? 'l:' : 'p:') + drag.id;
+        const targetSlot = (target.type === 'link' ? 'l:' : 'p:') + target.id;
+        if (dragSlot === targetSlot) return null;
+        const nodeId = target.type === 'link' ? target.nodeId || null : this._placeOf.get(target.id)?.nodeId || null;
+        const siblings = this._topicsIn(nodeId).filter((t) => this._slotOf(t) !== dragSlot);
         // Obere Hälfte: davor, untere Hälfte: danach – wie die Linie es zeigt.
         const after = zone === 'bottom';
-        return { mode: 'before', edge: after ? 'bottom' : 'top', parentId: place?.nodeId || null, index: siblings.findIndex((t) => t.id === target.id) + (after ? 1 : 0) };
+        return { mode: 'before', edge: after ? 'bottom' : 'top', parentId: nodeId, index: siblings.findIndex((t) => this._slotOf(t) === targetSlot) + (after ? 1 : 0) };
       }
       return null;
     }

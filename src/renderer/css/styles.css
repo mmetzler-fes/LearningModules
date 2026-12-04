@@ -5605,6 +5605,10 @@ details[open] > summary > .cb-twisty::before { content: '▾'; }
 .nb-splitter:hover::after { background: var(--accent); }
 .nb-row.nb-current { background: color-mix(in srgb, var(--accent) 10%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
 .nb-split.nb-preview-folded .nb-row.nb-current { background: none; box-shadow: none; }
+.nb-row.nb-link .nb-title { font-style: italic; }
+.nb-row.nb-link .nb-meta { opacity: .8; }
+.nb-row.nb-flash { animation: nb-flash 1.5s ease-out; }
+@keyframes nb-flash { from { background: color-mix(in srgb, var(--accent) 35%, transparent); } to { background: transparent; } }
 /* Zugeklappt: nur eine schmale Leiste mit Knopf und senkrechter Beschriftung. */
 .nb-split.nb-preview-folded .nb-splitter,
 .nb-split.nb-tree-folded .nb-splitter { display: none; }

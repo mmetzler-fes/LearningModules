@@ -1,11 +1,12 @@
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { remapQuizBlocks } from '../core/interchange/import/import.service';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, Repository } from 'typeorm';
 import * as crypto from 'crypto';
 import AdmZip from 'adm-zip';
 import { NotebookNode } from '../core/entities/notebook-node.entity';
 import { NotebookPlacement } from '../core/entities/notebook-placement.entity';
+import { NotebookLink } from '../core/entities/notebook-link.entity';
 import { LearningTopic } from '../core/entities/learning-topic.entity';
 import { LearningModule } from '../core/entities/learning-module.entity';
 import { TopicsService } from '../topics/topics.service';
@@ -75,6 +76,7 @@ export class NotebooksService {
     @InjectRepository(User) private readonly userRepo: Repository<User>,
     private readonly features: FeaturesService,
     private readonly docNumbering: DocNumberingService,
+    @InjectRepository(NotebookLink) private readonly linkRepo: Repository<NotebookLink>,
   ) {}
 
   /** Platz eines per Use erworbenen Knotens in den eigenen Notebooks. */
@@ -111,9 +113,10 @@ export class NotebooksService {
     // Erst jetzt laden – die geerbten Tags sollen schon dran sein.
     const own = await this.topics.findAll(user);
 
-    const [nodes, placements] = await Promise.all([
+    const [nodes, placements, links] = await Promise.all([
       this.nodeRepo.find({ where: { ownerId: user.userId }, order: { orderIndex: 'ASC' } }),
       this.placeRepo.find({ where: { ownerId: user.userId }, order: { orderIndex: 'ASC' } }),
+      this.linkRepo.find({ where: { ownerId: user.userId }, order: { orderIndex: 'ASC' } }),
     ]);
     // Dokumente (Modultyp „Dokument“): Nummern und Ordner-Einstellungen nur mit Freischaltung.
     const docs = (await this.features.has(user.userId, 'worksheets')) ? await this.docNumbering.treeNumbers(user.userId) : null;
@@ -123,6 +126,7 @@ export class NotebooksService {
       })),
       ...(docs || {}),
       placements: placements.map(({ topicId, nodeId, orderIndex, inheritedTagIds }) => ({ topicId, nodeId, orderIndex, inheritedTagIds: inheritedTagIds || [] })),
+      links: links.map(({ id, topicId, nodeId, orderIndex }) => ({ id, topicId, nodeId, orderIndex })),
       topics: own.map((t: any) => ({ ...t, isOwn: true })),
       granted: grantedTopics,
       mirrors,
@@ -265,6 +269,10 @@ export class NotebooksService {
     const reachable = new Set([...ownIds, ...grantedIds]);
     const gone = places.filter((p) => !reachable.has(p.topicId));
     if (gone.length) await this.placeRepo.remove(gone);
+    // Links nur auf eigene Lernthemen – gelöschte (oder abgegebene) fallen mit weg.
+    const own = new Set(ownIds);
+    const deadLinks = (await this.linkRepo.find({ where: { ownerId: user.userId } })).filter((l) => !own.has(l.topicId));
+    if (deadLinks.length) await this.linkRepo.remove(deadLinks);
 
     const placed = new Set(places.map((p) => p.topicId));
     const newOwn = ownIds.filter((id) => !placed.has(id));
@@ -406,6 +414,8 @@ export class NotebooksService {
     await this.shop.freezeNodeOffers([...ids]);
     moving.forEach((p, i) => { p.nodeId = target; p.orderIndex = already + i; });
     if (moving.length) await this.placeRepo.save(moving);
+    // Links in gelöschten Knoten verschwinden – die Originale liegen woanders.
+    await this.linkRepo.delete({ ownerId: user.userId, nodeId: In([...ids]) });
     await this.nodeRepo.delete({ id: In([...ids]) });
     await this.applyInheritance(user);
     return { success: true, movedTopics: moving.length };
@@ -498,16 +508,103 @@ export class NotebooksService {
       }
       const previousNode = place.nodeId;
       place.nodeId = parentId;
-      const siblings = places.filter((p) => p.nodeId === parentId && p.topicId !== topicId).sort((a, b) => a.orderIndex - b.orderIndex);
-      const order = insertAt(siblings.map((p) => p.topicId), topicId, index);
-      const byTopic = new Map([...siblings, place].map((p) => [p.topicId, p]));
-      order.forEach((id, i) => { byTopic.get(id)!.orderIndex = i; });
-      await this.placeRepo.save([...byTopic.values()]);
+      await this.reorder(user, parentId, { place }, index);
+      // Ein Link neben seinem Original ist überflüssig.
+      await this.linkRepo.delete({ ownerId: user.userId, topicId, nodeId: parentId === null ? IsNull() : parentId });
       if (previousNode !== parentId || !place.inheritedTagIds) await this.applyInheritance(user);
       return { success: true };
     }
 
+    if (body?.type === 'link') {
+      const link = await this.ownLink(String(body.id || ''), user);
+      const original = await this.placeRepo.findOne({ where: { ownerId: user.userId, topicId: link.topicId } });
+      if ((original?.nodeId ?? null) === parentId) throw new BadRequestException('Dort liegt schon das Original.');
+      link.nodeId = parentId;
+      await this.reorder(user, parentId, { link }, index);
+      return { success: true };
+    }
+
     throw new BadRequestException('Unbekannte Art.');
+  }
+
+  /**
+   * Reihenfolge in einem Knoten: Plätze und Links teilen sich eine Liste.
+   * `moved` (Platz oder Link) kommt an Position `index` (null = ans Ende).
+   */
+  private async reorder(user: any, nodeId: string | null, moved: { place?: NotebookPlacement; link?: NotebookLink }, index: number | null) {
+    const [places, links] = await Promise.all([
+      this.placeRepo.find({ where: { ownerId: user.userId } }),
+      this.linkRepo.find({ where: { ownerId: user.userId } }),
+    ]);
+    type Item = { key: string; order: number; place?: NotebookPlacement; link?: NotebookLink };
+    const movedKey = moved.place ? 'p:' + moved.place.topicId : 'l:' + moved.link!.id;
+    const siblings: Item[] = [
+      ...places.filter((p) => p.nodeId === nodeId).map((p) => ({ key: 'p:' + p.topicId, order: p.orderIndex, place: p })),
+      ...links.filter((l) => l.nodeId === nodeId).map((l) => ({ key: 'l:' + l.id, order: l.orderIndex, link: l })),
+    ].filter((x) => x.key !== movedKey).sort((a, b) => a.order - b.order);
+    const byKey = new Map<string, Item>(siblings.map((x) => [x.key, x]));
+    byKey.set(movedKey, { key: movedKey, order: 0, ...moved });
+    const order = insertAt(siblings.map((x) => x.key), movedKey, index);
+    const savePlaces: NotebookPlacement[] = [];
+    const saveLinks: NotebookLink[] = [];
+    order.forEach((key, i) => {
+      const item = byKey.get(key)!;
+      if (item.place) { item.place.orderIndex = i; savePlaces.push(item.place); }
+      if (item.link) { item.link.orderIndex = i; saveLinks.push(item.link); }
+    });
+    if (savePlaces.length) await this.placeRepo.save(savePlaces);
+    if (saveLinks.length) await this.linkRepo.save(saveLinks);
+  }
+
+  private async ownLink(id: string, user: any): Promise<NotebookLink> {
+    const link = await this.linkRepo.findOne({ where: { id, ownerId: user.userId } });
+    if (!link) throw new NotFoundException('Link nicht gefunden.');
+    return link;
+  }
+
+  // ---- Links ----
+
+  /**
+   * Link auf ein eigenes Lernthema an einer weiteren Stelle (`nodeId`, null =
+   * „Unsortiert“). Nicht auf fremde mit Nutzungsrecht, nicht dorthin, wo das
+   * Original oder schon ein Link darauf liegt.
+   */
+  async createLink(user: any, topicId: string, nodeId: string | null, index: number | null = null) {
+    const topic = await this.topicRepo.findOne({ where: { id: topicId } });
+    if (!topic || topic.ownerId !== user.userId) {
+      throw new ForbiddenException('Links gehen nur auf eigene Lernthemen – auch auf übernommene Kopien, nicht auf solche, die du nur verwenden darfst.');
+    }
+    const parent = await this.parentOrNull(nodeId, user);
+    const parentId = parent?.id ?? null;
+    const original = await this.placeRepo.findOne({ where: { ownerId: user.userId, topicId } });
+    if ((original?.nodeId ?? null) === parentId) throw new BadRequestException('Dort liegt schon das Original.');
+    const existing = await this.linkRepo.findOne({ where: { ownerId: user.userId, topicId, nodeId: parentId === null ? IsNull() : parentId } });
+    if (existing) throw new BadRequestException('Dort gibt es schon einen Link auf dieses Lernthema.');
+    const link = this.linkRepo.create({ id: crypto.randomUUID(), ownerId: user.userId, topicId, nodeId: parentId, orderIndex: 0 });
+    await this.reorder(user, parentId, { link }, index);
+    return { success: true, linkId: link.id };
+  }
+
+  /** Link entfernen – das Original bleibt, wie es ist. */
+  async removeLink(user: any, linkId: string) {
+    const link = await this.ownLink(linkId, user);
+    await this.linkRepo.remove(link);
+    return { success: true };
+  }
+
+  /**
+   * Verbindung lösen: An der Stelle des Links entsteht eine eigene Kopie des
+   * Lernthemas (wie „Kopieren“), der Link verschwindet.
+   */
+  async detachLink(user: any, linkId: string) {
+    const link = await this.ownLink(linkId, user);
+    const source = await this.topicRepo.findOne({ where: { id: link.topicId }, relations: ['modules'] });
+    if (!source || source.ownerId !== user.userId) throw new NotFoundException('Das Original gibt es nicht mehr.');
+    const copy = await this.duplicateTopic(source, user, source.title);
+    const { nodeId, orderIndex } = link;
+    await this.linkRepo.remove(link);
+    await this.move(user, { type: 'topic', id: copy.id, parentId: nodeId, index: orderIndex });
+    return { success: true, topicId: copy.id };
   }
 
   // ---- Kopieren ----

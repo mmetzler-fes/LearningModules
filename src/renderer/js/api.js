@@ -491,7 +491,7 @@ export class BrowserApi {
   deleteNotebookNode(id) {
     return this._fetch(`/api/notebooks/nodes/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
-  /** type 'node' | 'topic'; parentId null = oben bzw. „Unsortiert“; index = Position (leer = ans Ende). */
+  /** type 'node' | 'topic' | 'link'; parentId null = oben bzw. „Unsortiert“; index = Position (leer = ans Ende). */
   moveInNotebook(type, id, parentId, index = null) {
     return this._fetch('/api/notebooks/move', { method: 'POST', body: JSON.stringify({ type, id, parentId, index }) });
   }
@@ -505,6 +505,17 @@ export class BrowserApi {
   }
   copyNotebookNode(id) {
     return this._fetch(`/api/notebooks/nodes/${encodeURIComponent(id)}/copy`, { method: 'POST' });
+  }
+  /** 🔗 Link auf ein eigenes Lernthema an einer weiteren Stelle (nodeId null = Unsortiert). */
+  createNotebookLink(topicId, nodeId, index = null) {
+    return this._fetch(`/api/notebooks/topics/${encodeURIComponent(topicId)}/links`, { method: 'POST', body: JSON.stringify({ nodeId, index }) });
+  }
+  removeNotebookLink(linkId) {
+    return this._fetch(`/api/notebooks/links/${encodeURIComponent(linkId)}`, { method: 'DELETE' });
+  }
+  /** Verbindung lösen: an der Stelle des Links eine eigene Kopie. */
+  detachNotebookLink(linkId) {
+    return this._fetch(`/api/notebooks/links/${encodeURIComponent(linkId)}/detach`, { method: 'POST' });
   }
   copyTopicInNotebook(topicId) {
     return this._fetch(`/api/notebooks/topics/${encodeURIComponent(topicId)}/copy`, { method: 'POST' });

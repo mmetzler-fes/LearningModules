@@ -60,6 +60,7 @@ import { DraftsModule } from './drafts/drafts.module';
 import { ModuleDraft } from './core/entities/module-draft.entity';
 import { NotebookNode } from './core/entities/notebook-node.entity';
 import { NotebookPlacement } from './core/entities/notebook-placement.entity';
+import { NotebookLink } from './core/entities/notebook-link.entity';
 import { UsageCount } from './core/entities/usage-count.entity';
 import { ContentFeedback } from './core/entities/content-feedback.entity';
 import { ImpactModule } from './impact/impact.module';
@@ -142,7 +143,7 @@ function noStaleUi(res: any, path: string) {
       // statt „database is locked“.
       enableWAL: true,
       busyTimeout: 5000,
-      entities: [HtmlAppFile, HtmlAppState, User, StudentClass, ClassStudent, LearningTopic, LearningModule, Result, School, SystemConfig, Tag, TopicLink, TopicQuickLink, TeacherGroup, ShopOffer, UseGrant, PointsEntry, ModuleTiming, ClassShare, NotebookNode, NotebookPlacement, ModuleDraft, UsageCount, ContentFeedback, Category, FederationPeer, RemoteOffer, RemotePerson, FederationCopy, ContentHandover, AccountLink, LinkCode, GithubBackup, NextcloudLink, SchoolNextcloud, DocMirror, WorksheetTemplate, DocumentWork, ExamAttempt, DocumentVersion, RunProgress, DrawingSource, ClassNotebook, ClassNotebookNode, ClassNotebookPlace, AuthSession, DocumentInk, ClassbookProgress, PlanNode, PlanEntry, AiBridgeSessionRow, AiBridgeClientRow, AiBridgeConnectionRow, ClassBoard, ClassSolution, ShortLink, SchoolSso, LtiPlatform, LtiCourse, LtiGrade, Feedback, SchoolClass, SchoolClassStudent, SchoolClassRequest, PlantTemplate, PlantFolder],
+      entities: [HtmlAppFile, HtmlAppState, User, StudentClass, ClassStudent, LearningTopic, LearningModule, Result, School, SystemConfig, Tag, TopicLink, TopicQuickLink, TeacherGroup, ShopOffer, UseGrant, PointsEntry, ModuleTiming, ClassShare, NotebookNode, NotebookPlacement, NotebookLink, ModuleDraft, UsageCount, ContentFeedback, Category, FederationPeer, RemoteOffer, RemotePerson, FederationCopy, ContentHandover, AccountLink, LinkCode, GithubBackup, NextcloudLink, SchoolNextcloud, DocMirror, WorksheetTemplate, DocumentWork, ExamAttempt, DocumentVersion, RunProgress, DrawingSource, ClassNotebook, ClassNotebookNode, ClassNotebookPlace, AuthSession, DocumentInk, ClassbookProgress, PlanNode, PlanEntry, AiBridgeSessionRow, AiBridgeClientRow, AiBridgeConnectionRow, ClassBoard, ClassSolution, ShortLink, SchoolSso, LtiPlatform, LtiCourse, LtiGrade, Feedback, SchoolClass, SchoolClassStudent, SchoolClassRequest, PlantTemplate, PlantFolder],
       synchronize: true,
     }),
     MailModule,

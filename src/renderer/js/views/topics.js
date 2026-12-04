@@ -84,7 +84,7 @@ export class TopicsView {
    * Thema nach Rückfrage löschen; true, wenn gelöscht. Wer das Thema per
    * "Use" verwendet, verliert es mit – das gehört vor die Entscheidung.
    */
-  async deleteTopic(topic) {
+  async deleteTopic(topic, { note = '' } = {}) {
     const paid = topic.paidUseCount || 0;
     const free = (topic.useCount || 0) - paid;
     const users = [
@@ -98,7 +98,7 @@ export class TopicsView {
     const full = (this.app.state.topics || []).find((x) => x.id === topic.id) || topic;
     const outside = usesOutside(this.app.state.topics || [], full);
     const embedded = outside.length ? `\n\nQuizze daraus stecken ${usageText(outside)} – dort fehlen sie dann.` : '';
-    if (!(await this.app.appConfirm(t('topics.delete.confirm', { title: topic.title }) + users + inClasses + embedded))) return false;
+    if (!(await this.app.appConfirm(t('topics.delete.confirm', { title: topic.title }) + users + inClasses + embedded + note))) return false;
     const res = await this.app.api.deleteTopic(topic.id);
     this.app.showToast(res?.preservedCopies
       ? `${t('topics.deleted')} ${res.preservedCopies} Person${res.preservedCopies === 1 ? ' hat' : 'en haben'} eine eigene Kopie erhalten.`

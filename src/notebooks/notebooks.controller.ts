@@ -89,7 +89,7 @@ export class NotebooksController {
     return result;
   }
 
-  /** `{ type: 'node'|'topic', id, parentId, index }` */
+  /** `{ type: 'node'|'topic'|'link', id, parentId, index }` */
   @Post('move')
   async move(@Request() req: any, @Body() body: any) {
     const result = await this.notebooks.move(req.user, body);
@@ -101,6 +101,25 @@ export class NotebooksController {
   async copyNode(@Param('id') id: string, @Request() req: any) {
     const result = await this.notebooks.copyNode(id, req.user);
     docChanged(req.user.userId); // Nextcloud-Abbild der Dokumente
+    return result;
+  }
+
+  /** Link auf ein eigenes Lernthema: `{ nodeId, index? }` */
+  @Post('topics/:topicId/links')
+  async createLink(@Param('topicId') topicId: string, @Request() req: any, @Body() body: { nodeId?: string | null; index?: number | null }) {
+    return this.notebooks.createLink(req.user, topicId, body?.nodeId ?? null, Number.isInteger(body?.index) ? Number(body.index) : null);
+  }
+
+  @Delete('links/:id')
+  async removeLink(@Param('id') id: string, @Request() req: any) {
+    return this.notebooks.removeLink(req.user, id);
+  }
+
+  /** Verbindung lösen: an der Stelle des Links eine eigene Kopie. */
+  @Post('links/:id/detach')
+  async detachLink(@Param('id') id: string, @Request() req: any) {
+    const result = await this.notebooks.detachLink(req.user, id);
+    docChanged(req.user.userId);
     return result;
   }
 

@@ -2150,6 +2150,8 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
   const pmInsertEntries = (p) => {
     const quizzes = (topicModules() || []).filter((m) => m && m.id && m.id !== moduleSource() && !m.parentId && m.type !== 'document');
     const put = (blocks) => p.insertBlocks(blocks);
+    const marked = p.selectedBlock?.();
+    const drawioTarget = marked && ['image', 'group'].includes(marked.block?.type) ? marked : null;
     const putAndEdit = (block) => {
       put([block]);
       const sel = p.selectedBlock();
@@ -2185,12 +2187,29 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       { label: '◌ Platz (unsichtbar)', onClick: () => putAndEdit(STARTERS.spacer) },
       { label: '⤓ Seitenumbruch', onClick: () => put([STARTERS.pagebreak]) },
       { label: '🖼 Bild…', onClick: () => pickImageFile().then((b) => { if (b) put([b]); }) },
+      // Ist ein Bild oder Zeichenrahmen markiert: ihn bearbeiten (wie im Kontextmenü) – die Einträge darunter legen
+      // immer eine neue, leere Zeichnung an.
+      ...(window.lmDrawio?.url && drawioTarget ? [{
+        label: drawioTarget.block.type === 'group' ? '📐 Markierten Zeichenrahmen in draw.io bearbeiten…' : '📐 Markierte Grafik in draw.io bearbeiten…',
+        onClick: async () => {
+          const { drawioToBlock, drawioGroupToBlock } = await import('../lm-editor/src/editor/drawio.js');
+          const page = { landscape: Number(fullWidthCm()) > 20 };
+          if (drawioTarget.block.type === 'group') {
+            const next = await drawioGroupToBlock(drawioTarget.block, { page });
+            if (next) drawioTarget.apply(next);
+            return;
+          }
+          const next = await drawioToBlock([drawioTarget.block], { page });
+          // Die .odg (🖍 In Draw bearbeiten) passt danach nicht mehr dazu.
+          if (next) { const { source, ...rest } = drawioTarget.block; drawioTarget.apply({ ...rest, ...next }); }
+        },
+      }] : []),
       // Grafikbereich: neue Zeichnung im Vollbild mit draw.io (lm-editor/src/editor/drawio.js), nur mit eigenem draw.io.
-      ...(window.lmDrawio?.url ? [{ label: '📐 Grafik zeichnen (draw.io)…', onClick: async () => {
+      ...(window.lmDrawio?.url ? [{ label: '📐 Neue Grafik zeichnen (draw.io)…', onClick: async () => {
         const { drawioToBlock } = await import('../lm-editor/src/editor/drawio.js');
         const next = await drawioToBlock([], { page: { landscape: Number(fullWidthCm()) > 20 } });
         if (next) put([{ type: 'image', align: 'center', alt: 'Grafik', ...next }]);
-      } }, { label: '📐 Zeichenrahmen in draw.io (Grafik + Text)…', onClick: async () => {
+      } }, { label: '📐 Neuer Zeichenrahmen in draw.io (Grafik + Text)…', onClick: async () => {
         // Wie „Grafik zeichnen“, aber Textfelder auf der Ebene „Text (Dokument)“ bleiben Dokumenttext.
         const { drawioGroupToBlock } = await import('../lm-editor/src/editor/drawio.js');
         const next = await drawioGroupToBlock({ type: 'group', width: `${fullWidthCm()}cm`, ratio: 0.5, align: 'center', items: [] },

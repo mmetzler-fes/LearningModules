@@ -19,10 +19,10 @@ Fassung 1 (2026-12-04), Entscheidungen des Nutzers eingearbeitet.
 
 ## Stufe A – Links auf Lernthemen
 
-**Datenmodell:** `notebook_placements` trennt schon den Platz vom Lernthema („je Lehrkraft genau ein Platz“,
-eindeutig `ownerId+topicId`). Ein Link ist ein **zusätzlicher Platz** mit `kind: 'link'`; der bisherige ist
-der Stammplatz (`kind: 'home'`, Vorgabe). Eindeutig wird `ownerId+topicId` nur noch für den Stammplatz
-(Teilindex bzw. Prüfung im Dienst).
+**Datenmodell (umgesetzt):** eigene Tabelle `notebook_links` (ownerId, topicId, nodeId, orderIndex) neben
+`notebook_placements`, das „ein Platz je Lernthema“ behält – so muss keine der vielen Stellen, die den
+Platz lesen, mit mehreren Plätzen rechnen. Plätze und Links teilen sich die Reihenfolge im Knoten
+(`orderIndex`). Wird das Original dorthin verschoben, wo ein Link liegt, fällt der Link weg.
 
 **Verhalten:**
 - Notizbuch, Seitenleiste, Planung: Link erscheint wie das Lernthema, mit 🔗 und „Original: Bereich › Abschnitt“.
@@ -36,6 +36,10 @@ der Stammplatz (`kind: 'home'`, Vorgabe). Eindeutig wird `ownerId+topicId` nur n
 **Mitziehen:** Exporte (.zlm, OneNote, GoodNotes, PDF-Heft je Abschnitt), Nextcloud-Sicherung (Link als
 Verweis, Wiederherstellen ohne Doppelung), Klassennotizbücher („Klasse folgt Plan“), KI-Schnittstelle
 (`get_tree` zeigt Links, `create_link`/`delete_link`), Shop (Links werden nicht angeboten).
+
+**Stand 2026-12-04:** Notizbuch (Anlegen, Ziehen, Verschieben, Entfernen, Verbindung lösen, 🔗 n am Original,
+Hinweis beim Löschen), Klassennotizbuch/Planung/Quick-Link eines Bereichs, GoodNotes-Heft je Abschnitt,
+Kurs-Export. Offen: Nextcloud-Sicherung, KI-Schnittstelle, OneNote/.zlm, Nummer am Link, Seitenleiste.
 
 ## Stufe B – Abschnitte hoch/quer
 

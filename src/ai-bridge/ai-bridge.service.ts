@@ -47,6 +47,8 @@ export type UndoAction =
   | { kind: 'rename_nb_node'; id: string; oldTitle: string; label: string }
   | { kind: 'restore_doc_settings'; id: string; old: any; label: string }
   | { kind: 'move_topic'; topicId: string; oldNodeId: string | null; oldOrderIndex: number; existed: boolean; label: string }
+  | { kind: 'delete_nb_link'; id: string; label: string }
+  | { kind: 'restore_nb_link'; topicId: string; nodeId: string | null; orderIndex: number; label: string }
   | { kind: 'move_modules'; fromTopicId: string; toTopicId: string; moduleIds: string[]; oldOrder: Array<{ id: string; orderIndex: number; parentId: string | null }>; label: string }
   | { kind: 'delete_plan_node'; id: string; label: string }
   | { kind: 'rename_plan_node'; id: string; oldTitle: string; label: string }
@@ -103,6 +105,8 @@ export type AiBridgeOp =
   | { op: 'rename_notebook_node'; id: string; title: string }
   | { op: 'set_doc_settings'; id: string; kurs?: string; titelmuster?: string; numbering?: 'tree' | 'flat' | 'off' | 'inherit' }
   | { op: 'move_topic'; topicId: string; targetNodeId: string | null; index?: number | null }
+  | { op: 'create_link'; topicId: string; targetNodeId: string | null; index?: number | null; ref?: string }
+  | { op: 'delete_link'; linkId: string }
   | { op: 'rename_topic'; topicId: string; title: string; description?: string }
   | { op: 'move_modules'; moduleIds: string[]; topicId: string }
   | { op: 'create_plan_node'; kind: 'folder' | 'plan' | 'area' | 'section'; title: string; parentId?: string | null; ref?: string }
@@ -521,6 +525,15 @@ export class AiBridgeService {
     }
     // Einzeln freigegebene Lernthemen (nur eigene; geprüft beim Erzeugen und beim Lesen über ownerId).
     for (const id of session.scope.topicIds || []) allowedTopics.add(id);
+    // 🔗 Links im freigegebenen Bereich: Sie verhalten sich wie das Original – die KI darf es lesen und
+    // (mit den Rechten der Sitzung) bearbeiten, auch wenn sein Stammplatz außerhalb liegt.
+    const allowedLinks = new Set<string>();
+    for (const l of (nbTree as any).links || []) {
+      const here = l.nodeId === null ? nbAll || !!session.scope.includeUnsorted : allowedNbNodes.has(l.nodeId);
+      if (!here) continue;
+      allowedLinks.add(l.id);
+      allowedTopics.add(l.topicId);
+    }
 
     const planAll = session.scope.planNodeIds.includes('*');
     const allowedPlanNodes = new Set<string>();
@@ -534,7 +547,7 @@ export class AiBridgeService {
       }
     }
 
-    return { nbTree, planTree, nbAll, planAll, allowedNbNodes, allowedTopics, allowedPlanNodes };
+    return { nbTree, planTree, nbAll, planAll, allowedNbNodes, allowedTopics, allowedPlanNodes, allowedLinks };
   }
 
   /** Dokument-Art je Modul – nur das Feld aus dem JSON, nicht der ganze Inhalt. */
@@ -549,7 +562,7 @@ export class AiBridgeService {
   }
 
   async scopedTree(session: AiBridgeSession) {
-    const { nbTree, planTree, allowedNbNodes, allowedTopics, allowedPlanNodes } = await this.resolveScopeSets(session);
+    const { nbTree, planTree, allowedNbNodes, allowedTopics, allowedPlanNodes, allowedLinks } = await this.resolveScopeSets(session);
 
     const nbNodes = nbTree.nodes
       .filter((n: any) => allowedNbNodes.has(n.id))
@@ -561,15 +574,22 @@ export class AiBridgeService {
     // Einzeln freigegebene Lernthemen ohne Platz im Notizbuch stehen wie „Unsortiert“ da.
     const placed = new Set(nbTree.placements.map((p: any) => p.topicId));
     const loose = (session.scope.topicIds || []).filter((id) => !placed.has(id)).map((topicId) => ({ topicId, nodeId: null, orderIndex: 0 }));
+    // Stammplatz außerhalb, aber per 🔗 Link im Bereich: das Lernthema steht unter `topics` mit original: false
+    // (ohne Ort), seine Links unter `links`.
+    const links = ((nbTree as any).links || []).filter((l: any) => allowedLinks.has(l.id));
+    const inScope = new Set(nbTree.placements.filter((p: any) => p.nodeId === null ? true : allowedNbNodes.has(p.nodeId)).map((p: any) => p.topicId));
+    const viaLink = [...new Set(links.map((l: any) => l.topicId as string))].filter((id) => !inScope.has(id) && !loose.some((x) => x.topicId === id));
     const kinds = await this.docKinds([...topicsById.values()].flatMap((t: any) => (t.modules || []).filter((m: any) => m.type === 'document').map((m: any) => m.id)));
     const placements = [...nbTree.placements, ...loose]
       .filter((p: any) => allowedTopics.has(p.topicId))
       .map((p: any) => {
         const t = topicsById.get(p.topicId);
+        const elsewhere = viaLink.includes(p.topicId);
         return {
           topicId: p.topicId,
-          nodeId: p.nodeId && allowedNbNodes.has(p.nodeId) ? p.nodeId : null,
+          nodeId: !elsewhere && p.nodeId && allowedNbNodes.has(p.nodeId) ? p.nodeId : null,
           orderIndex: p.orderIndex,
+          ...(elsewhere ? { outsideScope: true } : {}),
           title: t?.title || 'Lernthema',
           description: t?.description || '',
           modules: (t?.modules || []).map((m: any) => ({
@@ -608,6 +628,8 @@ export class AiBridgeService {
         allowRootCreation: session.scope.notebookNodeIds.includes('*'),
         nodes: nbNodes,
         topics: placements,
+        // 🔗 Links: dasselbe Lernthema an einer weiteren Stelle (bearbeitet wird immer das Original).
+        links: links.map((l: any) => ({ id: l.id, topicId: l.topicId, nodeId: l.nodeId, orderIndex: l.orderIndex, title: topicsById.get(l.topicId)?.title || 'Lernthema' })),
       },
       plans: {
         allowRootCreation: session.scope.planNodeIds.includes('*'),
@@ -1022,6 +1044,52 @@ export class AiBridgeService {
             session.log.push({ at: new Date().toISOString(), op: item.op, summary });
           }
           results.push({ index: i, op: item.op, ok: true, id: topicId, summary: dryRun ? `[Vorschau] ${summary}` : summary });
+          break;
+        }
+
+        case 'create_link': {
+          // 🔗 Link: das Lernthema zusätzlich an einer weiteren Stelle zeigen (notebooks.createLink prüft „nur eigene“).
+          this.requirePerm(session, byTeacher, 'organize', i, item.op);
+          const topicId = resolveRef(item.topicId)!;
+          const targetNodeId = resolveRef(item.targetNodeId);
+          if (!scopeSets.allowedTopics.has(topicId)) {
+            throw new ForbiddenException(`operations[${i}]: Lernthema „${topicId}“ ist nicht im freigegebenen Bereich.`);
+          }
+          if (targetNodeId ? !scopeSets.allowedNbNodes.has(targetNodeId) : !(scopeSets.nbAll || session.scope.includeUnsorted)) {
+            throw new ForbiddenException(`operations[${i}]: Zielordner „${targetNodeId ?? 'Unsortiert'}“ ist nicht im freigegebenen Bereich.`);
+          }
+          const topic = await this.topicRepo.findOne({ where: { id: topicId } });
+          const summary = `🔗 Link auf „${topic?.title || topicId}“ angelegt`;
+          if (dryRun) {
+            if (topic && topic.ownerId !== session.userId) throw new ForbiddenException(`operations[${i}]: Links gehen nur auf eigene Lernthemen.`);
+            const fakeId = `dry_link_${i}`;
+            if (item.ref) refs.set(item.ref, fakeId);
+            results.push({ index: i, op: item.op, ok: true, id: fakeId, summary: `[Vorschau] ${summary}` });
+            break;
+          }
+          const res = await this.notebooks.createLink(user, topicId, targetNodeId, item.index ?? null);
+          if (item.ref) refs.set(item.ref, res.linkId);
+          scopeSets.allowedLinks.add(res.linkId);
+          session.undoStack.push({ kind: 'delete_nb_link', id: res.linkId, label: summary });
+          session.log.push({ at: new Date().toISOString(), op: item.op, summary });
+          results.push({ index: i, op: item.op, ok: true, id: res.linkId, topicId, summary });
+          break;
+        }
+
+        case 'delete_link': {
+          // Nur der Link verschwindet, das Original bleibt.
+          this.requirePerm(session, byTeacher, 'organize', i, item.op);
+          const linkId = resolveRef(item.linkId)!;
+          const link = ((scopeSets.nbTree as any).links || []).find((l: any) => l.id === linkId);
+          if (!link || !scopeSets.allowedLinks.has(linkId)) throw new ForbiddenException(`operations[${i}]: Link „${linkId}“ nicht gefunden oder nicht freigegeben.`);
+          const topic = await this.topicRepo.findOne({ where: { id: link.topicId } });
+          const summary = `🔗 Link auf „${topic?.title || link.topicId}“ entfernt`;
+          if (!dryRun) {
+            await this.notebooks.removeLink(user, linkId);
+            session.undoStack.push({ kind: 'restore_nb_link', topicId: link.topicId, nodeId: link.nodeId ?? null, orderIndex: link.orderIndex, label: summary });
+            session.log.push({ at: new Date().toISOString(), op: item.op, summary });
+          }
+          results.push({ index: i, op: item.op, ok: true, id: linkId, summary: dryRun ? `[Vorschau] ${summary}` : summary });
           break;
         }
 
@@ -1490,6 +1558,12 @@ export class AiBridgeService {
           await this.nbPlaceRepo.delete({ ownerId: userId, topicId: action.topicId });
         }
         break;
+      case 'delete_nb_link':
+        await this.notebooks.removeLink(user, action.id).catch(() => { /* schon weg */ });
+        break;
+      case 'restore_nb_link':
+        await this.notebooks.createLink(user, action.topicId, action.nodeId, action.orderIndex).catch(() => { /* Original weg oder Link schon da */ });
+        break;
       case 'move_modules':
         await this.topics.transferModules(action.toTopicId, action.fromTopicId, action.moduleIds, 'move', user, { allowSeveralDocs: true });
         // Alte Reihenfolge im Quellthema wiederherstellen (das Zurückschieben hängt sonst hinten an).
@@ -1568,6 +1642,16 @@ export class AiBridgeService {
         op: 'move_topic',
         description: 'Verschiebt ein Lernthema im Lernnotizbuch in einen Abschnitt/Bereich (targetNodeId darf auch ein "$ref" sein).',
         example: { op: 'move_topic', topicId: '<topic-id>', targetNodeId: '$sec_grund' },
+      },
+      {
+        op: 'create_link',
+        description: '🔗 Link: zeigt ein eigenes Lernthema zusätzlich in einem weiteren Abschnitt/Bereich – gepflegt wird nur das Original (Dokument, Quizze, Schülerarbeiten). Nicht neben dem Original. Rückgängig machbar.',
+        example: { op: 'create_link', topicId: '<topic-id>', targetNodeId: '<section-id>' },
+      },
+      {
+        op: 'delete_link',
+        description: 'Entfernt einen 🔗 Link (id aus notebook.links in GET /tree); das Original bleibt.',
+        example: { op: 'delete_link', linkId: '<link-id>' },
       },
       {
         op: 'rename_topic',
@@ -1809,6 +1893,7 @@ export class AiBridgeService {
         '`{"op":"rename_notebook_node","id":"<id>","title":"…"}`',
         '`{"op":"set_doc_settings","id":"<nodeId>","kurs":"BPE 8","numbering":"flat"}` – Kurs/Kopfzeile und Nummerierung (flat durchgezählt, tree gegliedert, off, inherit)',
         '`{"op":"move_topic","topicId":"<id>","targetNodeId":"<id|$ref>"}`',
+        '`{"op":"create_link","topicId":"<id>","targetNodeId":"<id|$ref>"}` / `{"op":"delete_link","linkId":"<id>"}` – 🔗 Lernthema zusätzlich an einer weiteren Stelle (nur das Original wird gepflegt)',
         '`{"op":"rename_topic","topicId":"<id>","title":"…","description":"…"}` – Lernthema umbenennen (description optional); ein einzelnes, gleich benanntes Dokument heißt mit',
         '`{"op":"move_modules","moduleIds":["<id>",…],"topicId":"<id|$ref>"}` – Dokumente/Quizze in ein anderes Lernthema (in eines ohne Dokument)',
         '`{"op":"create_plan_node","kind":"folder"|"plan"|"area"|"section","title":"…","parentId":"<id|$ref|null>","ref":"$p1"}`',
@@ -1870,20 +1955,27 @@ export class AiBridgeService {
   /** Knappe Gliederung des Baums für die Anleitung – höchstens etwa `max` Zeichen, Rest per GET /tree. */
   private outline(tree: any, max = 6000): string {
     const lines: string[] = [];
+    let links: any[] = [];
     const walk = (nodes: any[], topics: any[], parentId: string | null, depth: number) => {
       for (const n of nodes.filter((x) => (x.parentId ?? null) === parentId).sort((a, b) => a.orderIndex - b.orderIndex)) {
         lines.push(`${'  '.repeat(depth)}- ${n.kind} „${n.title}“ \`${n.id}\``);
-        for (const t of topics.filter((x) => x.nodeId === n.id).sort((a, b) => a.orderIndex - b.orderIndex)) {
-          lines.push(`${'  '.repeat(depth + 1)}- Lernthema „${t.title}“ \`${t.topicId}\` (${(t.modules || []).length} Module)`);
-        }
+        const here = [
+          ...topics.filter((x) => x.nodeId === n.id).map((t) => ({ o: t.orderIndex, line: `Lernthema „${t.title}“ \`${t.topicId}\` (${(t.modules || []).length} Module)` })),
+          ...links.filter((x) => x.nodeId === n.id).map((l) => ({ o: l.orderIndex, line: `🔗 Link auf „${l.title}“ \`${l.topicId}\` (Link \`${l.id}\`)` })),
+        ].sort((a, b) => a.o - b.o);
+        for (const t of here) lines.push(`${'  '.repeat(depth + 1)}- ${t.line}`);
         walk(nodes, topics, n.id, depth + 1);
       }
     };
     const nb = tree?.notebook || {};
+    links = nb.links || [];
     lines.push('Lernnotizbuch:');
     walk(nb.nodes || [], nb.topics || [], null, 0);
-    const unsorted = (nb.topics || []).filter((t: any) => !t.nodeId);
+    const unsorted = (nb.topics || []).filter((t: any) => !t.nodeId && !t.outsideScope);
     if (unsorted.length) lines.push(`- Unsortiert: ${unsorted.length} Lernthemen`);
+    const outside = (nb.topics || []).filter((t: any) => t.outsideScope);
+    if (outside.length) lines.push(`- Nur per 🔗 Link im Bereich (Original woanders): ${outside.map((t: any) => `„${t.title}“`).join(', ')}`);
+    links = [];
     if ((tree?.plans?.nodes || []).length) {
       lines.push('Planung:');
       walk(tree.plans.nodes, [], null, 0);

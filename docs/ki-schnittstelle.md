@@ -103,6 +103,15 @@ Ein Lernthema enthält höchstens ein Dokument: Ein Ziel, das schon eines hat, l
 Zusammen mit `create_topic` (`"ref": "$t1"`, `"topicId": "$t1"`) wird aus einer Sammlung je Blatt
 ein eigenes Lernthema. ⏪ schiebt zurück und stellt die alte Reihenfolge wieder her.
 
+## 🔗 Links auf Lernthemen
+
+`get_tree` nennt unter `notebook.links` die Links im freigegebenen Bereich (`id`, `topicId`, `nodeId`,
+`orderIndex`, `title`). Ein Link verhält sich wie das Original: Liegt dessen Stammplatz außerhalb des
+Bereichs, steht das Lernthema trotzdem unter `notebook.topics` – ohne Ort, mit `outsideScope: true` – und
+lässt sich lesen und bearbeiten. `create_link` (`topicId`, `targetNodeId`, optional `index`, `ref`) zeigt ein
+eigenes Lernthema zusätzlich an einer weiteren Stelle, `delete_link` (`linkId`) entfernt einen Link, das
+Original bleibt. ⏪ macht beides rückgängig.
+
 ## Lernthemen umbenennen
 
 `rename_topic` (`topicId`, `title`, optional `description`) benennt ein Lernthema um – wie „Umbenennen“

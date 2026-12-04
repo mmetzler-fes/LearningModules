@@ -14,6 +14,8 @@ describe('AiBridgeService (15-Minuten-KI-Token, Scope & Undo)', () => {
   let versions: any[];
   let drafts: any[];
   let links: any[];
+  let nbLinks: any[];
+  let linkSeq = 0;
   let service: AiBridgeService;
 
   beforeEach(() => {
@@ -46,6 +48,7 @@ describe('AiBridgeService (15-Minuten-KI-Token, Scope & Undo)', () => {
     ];
     planEntries = [];
     versions = [];
+    nbLinks = [];
 
     const nbNodeRepo: any = {
       findOne: jest.fn(async ({ where }: any) => nbNodes.find((n) => n.id === where.id && n.ownerId === where.ownerId) || null),
@@ -109,7 +112,17 @@ describe('AiBridgeService (15-Minuten-KI-Token, Scope & Undo)', () => {
         nodes: nbNodes,
         placements: nbPlacements,
         topics: topics.map((t) => ({ ...t, modules: modules.filter((m) => m.topicId === t.id) })),
+        links: nbLinks,
       })),
+      createLink: jest.fn(async (_u: any, topicId: string, nodeId: string | null, index: number | null) => {
+        const id = `lnk-${++linkSeq}`;
+        nbLinks.push({ id, topicId, nodeId, orderIndex: index ?? 0 });
+        return { success: true, linkId: id };
+      }),
+      removeLink: jest.fn(async (_u: any, id: string) => {
+        nbLinks = nbLinks.filter((l) => l.id !== id);
+        return { success: true };
+      }),
       createNode: jest.fn(async (_u: any, body: any) => {
         const id = `nb-${nbNodes.length + 1}`;
         nbNodes.push({ id, ownerId: userId, kind: body.kind, title: body.title, parentId: body.parentId || null, orderIndex: nbNodes.length });
@@ -292,6 +305,30 @@ describe('AiBridgeService (15-Minuten-KI-Token, Scope & Undo)', () => {
     expect(planEntries).toHaveLength(0);
     expect(modules[0].title).toBe('AB 1: Alt');
     expect(modules[0].content.spec.content[0].text).toBe('Alter Inhalt');
+  });
+
+  it('🔗 Links: im Baum, Original außerhalb lesbar, anlegen/entfernen und ⏪ zurück', async () => {
+    nbLinks.push({ id: 'lnk-a', topicId: 'top-secret', nodeId: 'sec-et-1', orderIndex: 1 });
+    const { token, session: info } = await service.createSession(user, { notebookNodeIds: ['book-et'], planNodeIds: [], includeUnsorted: false });
+    const session = await service.authenticateToken(token);
+    const tree: any = await service.scopedTree(session);
+    expect(tree.notebook.links).toEqual([{ id: 'lnk-a', topicId: 'top-secret', nodeId: 'sec-et-1', orderIndex: 1, title: 'Geheimthema' }]);
+    // Das Original liegt außerhalb: ohne Ort, aber les- und bearbeitbar wie über den Link
+    expect(tree.notebook.topics.find((t: any) => t.topicId === 'top-secret')).toMatchObject({ nodeId: null, outsideScope: true });
+    expect(tree.notebook.nodes.map((n: any) => n.id)).not.toContain('book-other');
+
+    const res = await service.executeBatch(session, { operations: [
+      { op: 'create_notebook_node', kind: 'section', title: 'Wiederholung', parentId: 'book-et', ref: '$w' },
+      { op: 'create_link', topicId: 'top-ohm', targetNodeId: '$w', ref: '$l' },
+      { op: 'delete_link', linkId: 'lnk-a' },
+    ] });
+    expect(res.ok).toBe(true);
+    expect(nbLinks.map((l) => [l.topicId, l.nodeId])).toEqual([['top-ohm', 'nb-4']]);
+    // Ziel außerhalb des Bereichs: abgelehnt
+    await expect(service.executeBatch(session, { operations: [{ op: 'create_link', topicId: 'top-ohm', targetNodeId: 'book-other' }] })).rejects.toThrow(/nicht im freigegebenen Bereich/);
+
+    await service.rollbackSession(user, info.id);
+    expect(nbLinks.map((l) => [l.topicId, l.nodeId, l.orderIndex])).toEqual([['top-secret', 'sec-et-1', 1]]);
   });
 
   it('move_modules: Dokumente in ein neues Lernthema, ⏪ stellt Thema und Reihenfolge wieder her', async () => {

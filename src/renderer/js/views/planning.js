@@ -339,6 +339,8 @@ export class PlanningView {
     const pre = pane === 'right' ? 'r' : '';
     const nodes = (n.nodes || []).slice().sort((a, b) => a.orderIndex - b.orderIndex);
     const places = (n.placements || []).slice().sort((a, b) => a.orderIndex - b.orderIndex);
+    // 🔗 Links: dasselbe Lernthema an einer weiteren Stelle – Zeile wie das Lernthema, mit `nbLink`.
+    const nbLinks = (n.links || []).slice().sort((a, b) => a.orderIndex - b.orderIndex);
     const mirrors = new Map((n.mirrors || []).map((m) => [`offer:${m.offerId}`, m]));
     const f = this.filter[pane];
     const rows = [];
@@ -347,7 +349,7 @@ export class PlanningView {
     const topicsBelow = (nodeId, seen = new Set()) => {
       if (seen.has(nodeId)) return [];
       seen.add(nodeId);
-      const out = places.filter((x) => (x.nodeId ?? null) === nodeId).map((x) => x.topicId);
+      const out = [...places, ...nbLinks].filter((x) => (x.nodeId ?? null) === nodeId).map((x) => x.topicId);
       for (const k of nodes.filter((x) => (x.parentId ?? null) === nodeId)) out.push(...topicsBelow(k.id, seen));
       return out;
     };
@@ -356,13 +358,17 @@ export class PlanningView {
     const hasHit = (nodeId, seen = new Set()) => {
       if (seen.has(nodeId)) return false;
       seen.add(nodeId);
-      return places.some((p) => (p.nodeId ?? null) === nodeId && topicInView(p.topicId) && match(p.topicId.startsWith('offer:') ? mirrors.get(p.topicId)?.title : this._topicTitle(p.topicId)))
+      return [...places, ...nbLinks].some((p) => (p.nodeId ?? null) === nodeId && topicInView(p.topicId) && match(p.topicId.startsWith('offer:') ? mirrors.get(p.topicId)?.title : this._topicTitle(p.topicId)))
         || nodes.filter(nodeInView).some((k) => (k.parentId ?? null) === nodeId && (match(k.title) || hasHit(k.id, seen)));
     };
     const topicRows = (nodeId, depth) => {
-      for (const p of places.filter((x) => (x.nodeId ?? null) === nodeId)) {
+      const here = [...places.filter((x) => (x.nodeId ?? null) === nodeId), ...nbLinks.filter((x) => (x.nodeId ?? null) === nodeId).map((l) => ({ ...l, nbLink: l.id }))]
+        .sort((a, b) => a.orderIndex - b.orderIndex);
+      for (const p of here) {
         if (!topicInView(p.topicId)) continue;
-        if (p.topicId.startsWith('offer:')) {
+        if (p.nbLink) {
+          if (match(this._topicTitle(p.topicId))) rows.push({ pane, kind: 'topic', id: p.topicId, nbLink: p.nbLink, nodeId, title: this._topicTitle(p.topicId), depth, key: `${pre}l:${p.nbLink}` });
+        } else if (p.topicId.startsWith('offer:')) {
           const m = mirrors.get(p.topicId);
           if (m && match(m.title)) rows.push({ pane, kind: 'mirror', id: p.topicId, nodeId, title: m.title, depth, key: `${pre}m:${p.topicId}` });
         } else if (match(this._topicTitle(p.topicId))) {
@@ -388,7 +394,7 @@ export class PlanningView {
       return rows;
     }
     walk(null, 0);
-    const unsorted = places.filter((p) => !p.nodeId && topicInView(p.topicId));
+    const unsorted = [...places, ...nbLinks].filter((p) => !p.nodeId && topicInView(p.topicId));
     if (unsorted.length || (this._nbMode() && this.view !== 'quizzes')) {
       const key = `${pre}u`;
       const isOpen = f ? true : this.open.has(key);
@@ -514,6 +520,15 @@ export class PlanningView {
     this._paint();
   }
 
+  /** Weg zum Stammplatz eines Lernthemas („Bereich › Abschnitt“) – für die Zeilen der 🔗 Links. */
+  _originalPath(topicId) {
+    const byId = new Map((this.nb?.nodes || []).map((n) => [n.id, n]));
+    const place = (this.nb?.placements || []).find((p) => p.topicId === topicId);
+    const parts = [];
+    for (let n = place?.nodeId ? byId.get(place.nodeId) : null; n && parts.length < 8; n = n.parentId ? byId.get(n.parentId) : null) parts.unshift(n.title);
+    return parts.join(' › ') || 'Unsortiert';
+  }
+
   /** 📄 ein Dokument, 🧩 nur Quizze, 📘 Mappe – wie im Notizbuch. */
   _topicRowIcon(r) {
     if (r.kind === 'link') {
@@ -525,7 +540,7 @@ export class PlanningView {
   }
 
   _rowHtml(r, i, pane, plan) {
-    const icon = r.kind === 'topic' || r.kind === 'entry' || r.kind === 'link' ? this._topicRowIcon(r) : ICON[r.kind] || '•';
+    const icon = (r.nbLink ? '🔗' : '') + (r.kind === 'topic' || r.kind === 'entry' || r.kind === 'link' ? this._topicRowIcon(r) : ICON[r.kind] || '•');
     const twisty = r.folder ? `<span class="pl-twisty">${r.isOpen ? '▾' : '▸'}</span>` : '<span class="pl-twisty"></span>';
     let extra = '';
     if (pane === 'left' && r.kind === 'topic' && plan.plan) {
@@ -549,6 +564,7 @@ export class PlanningView {
       if (cls?.length) extra += `<span class="pl-note pl-classes" title="Diese Klassennotizbücher folgen dem Plan">📒 ${escapeHtml(cls.map((c) => c.name).join(', '))}</span>`;
       if (r.grows) extra += '<span class="pl-note" title="Aus dem Notizbuch übernommen: Neues dort kommt hier dazu">🌱</span>';
     }
+    if (r.nbLink) extra += `<span class="pl-note" title="🔗 Link – bearbeitet wird das Original">→ ${escapeHtml(this._originalPath(r.id))}</span>`;
     if (r.folder && r.id && r.kind !== 'unsorted') extra += '<span class="pl-dive" title="Hineinwechseln (Strg+↓)">⤵</span>';
     const cls = ['pl-row', `pl-${r.kind}`];
     if (i === this.cursor[pane]) cls.push('cur');
@@ -723,16 +739,18 @@ export class PlanningView {
       }
     }
     const planInfo = this._inCurrentPlan();
-    const inPlanCount = subRows.filter((r) => planInfo.direct.has(r.topicId || r.id) || planInfo.via.has(r.topicId || r.id)).length;
+    // Original und 🔗 Link sind ein Lernthema – gezählt wird es einmal.
+    const distinct = [...new Set(subRows.map((r) => r.topicId || r.id))];
+    const inPlanCount = distinct.filter((id) => planInfo.direct.has(id) || planInfo.via.has(id)).length;
     bodyEl.innerHTML = `
       <div class="pl-pv-meta">
-        <span class="hint">${row.isOpen ? `${subRows.length} sichtbare Lernthemen darunter` : 'Zugeklappt (mit Pfeil rechts oder Doppelklick öffnen)'}</span>
-        ${this.active === 'left' && planInfo.plan && subRows.length ? `<span class="pl-pv-badge on">✓ ${inPlanCount}/${subRows.length} in „${escapeHtml(planInfo.plan.title)}“</span>` : ''}
+        <span class="hint">${row.isOpen ? `${distinct.length} sichtbare Lernthemen darunter` : 'Zugeklappt (mit Pfeil rechts oder Doppelklick öffnen)'}</span>
+        ${this.active === 'left' && planInfo.plan && subRows.length ? `<span class="pl-pv-badge on">✓ ${inPlanCount}/${distinct.length} in „${escapeHtml(planInfo.plan.title)}“</span>` : ''}
       </div>
       ${subRows.length ? `<ul class="pl-pv-topic-list">${subRows.slice(0, 25).map((r) => `
         <li>
           <button type="button" class="pl-pv-topic-btn" data-jump-key="${escapeAttr(r.key)}">
-            ${this._topicRowIcon(r)} ${escapeHtml(r.title)}
+            ${r.nbLink ? '🔗' : ''}${this._topicRowIcon(r)} ${escapeHtml(r.title)}
           </button>
         </li>`).join('')}</ul>` : '<p class="hint" style="margin-top:8px">Wähle ein Lernthema aus, um Arbeitsblätter und Quizze direkt hier anzusehen.</p>'}
     `;
@@ -1404,7 +1422,8 @@ export class PlanningView {
   _nbItems(pane) {
     const out = [];
     for (const r of this._selection(pane)) {
-      if (r.kind === 'topic' || r.kind === 'mirror') out.push({ type: 'topic', id: r.id, title: r.title, kind: r.kind });
+      if (r.nbLink) out.push({ type: 'link', id: r.nbLink, topicId: r.id, title: r.title, kind: r.kind });
+      else if (r.kind === 'topic' || r.kind === 'mirror') out.push({ type: 'topic', id: r.id, title: r.title, kind: r.kind });
       else if (r.kind === 'book' || r.kind === 'area' || r.kind === 'section') out.push({ type: 'node', id: r.id, title: r.title, kind: r.kind });
     }
     return out;
@@ -1430,12 +1449,15 @@ export class PlanningView {
     let done = 0;
     for (const it of items) {
       let id = it.id;
+      let type = it.type;
       if (copy) {
-        const c = it.type === 'topic' ? await this.app.api.copyTopicInNotebook(it.id) : await this.app.api.copyNotebookNode(it.id);
+        // 🔗 Link kopieren: eine Kopie des Originals.
+        const c = type === 'node' ? await this.app.api.copyNotebookNode(it.id) : await this.app.api.copyTopicInNotebook(it.topicId || it.id);
         if (bad(c)) { this.app.showToast(`„${it.title}“: ${c?.message || 'Kopieren fehlgeschlagen.'}`, 'error'); continue; }
-        id = it.type === 'topic' ? c.topicId : c.id;
+        id = type === 'node' ? c.id : c.topicId;
+        if (type === 'link') type = 'topic';
       }
-      const res = await this.app.api.moveInNotebook(it.type, id, to.id, null);
+      const res = await this.app.api.moveInNotebook(type, id, to.id, null);
       if (bad(res)) { this.app.showToast(`„${it.title}“: ${res?.message || 'Verschieben fehlgeschlagen.'}`, 'error'); continue; }
       done++;
     }
@@ -1490,13 +1512,16 @@ export class PlanningView {
     if (!r || r.kind === 'unsorted') return;
     const isNode = r.kind === 'book' || r.kind === 'area' || r.kind === 'section';
     const parentId = isNode ? r.parentId ?? null : r.nodeId ?? null;
+    // Lernthemen und 🔗 Links teilen sich die Reihenfolge im Ordner.
     const siblings = isNode
       ? (this.nb.nodes || []).filter((n) => (n.parentId ?? null) === parentId).sort((a, b) => a.orderIndex - b.orderIndex).map((n) => n.id)
-      : (this.nb.placements || []).filter((p) => (p.nodeId ?? null) === parentId).sort((a, b) => a.orderIndex - b.orderIndex).map((p) => p.topicId);
-    const pos = siblings.indexOf(r.id);
+      : [...(this.nb.placements || []).map((p) => ({ ...p, key: p.topicId })), ...(this.nb.links || []).map((l) => ({ ...l, key: 'l:' + l.id }))]
+        .filter((p) => (p.nodeId ?? null) === parentId).sort((a, b) => a.orderIndex - b.orderIndex).map((p) => p.key);
+    const pos = siblings.indexOf(isNode ? r.id : r.nbLink ? 'l:' + r.nbLink : r.id);
     const index = pos + dir;
     if (pos < 0 || index < 0 || index >= siblings.length) return;
-    if (await this._after(await this.app.api.moveInNotebook(isNode ? 'node' : 'topic', r.id, parentId, index))) {
+    const type = isNode ? 'node' : r.nbLink ? 'link' : 'topic';
+    if (await this._after(await this.app.api.moveInNotebook(type, r.nbLink || r.id, parentId, index))) {
       const i = this.rows[pane].findIndex((x) => x.key === r.key);
       if (i >= 0) this._setCursor(pane, i);
     }

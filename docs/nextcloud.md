@@ -356,6 +356,7 @@ Sicherung/
         02 Kurzquiz Ohm.zlm       ← Quiz ohne Dokument (auch Übungen und HTML-Apps)
         03 Material – Tabelle.pdf ← Anhang als Originaldatei
         _lernthema.json           ← Titel, Reihenfolge, Kennungen
+      _links.json                 ← 🔗 Links in diesem Ordner: Verweise, die Dateien liegen beim Original
   Unsortiert/…
   _Gesichert/2026-11-06/…         ← Ersetztes und Gelöschtes, 180 Tage
 ```
@@ -387,6 +388,8 @@ Sicherung/
   Dokumenten zeigen auf die neuen Quizze), Anhänge werden neu hochgeladen, deine Beschriftung kommt mit.
   Vorhandenes bleibt unberührt; Doppeltes räumst du danach selbst auf. Auch `.zlm`, die du draußen in einen
   Lernthemen-Ordner gelegt hast, kommen mit.
+  🔗 Links (`_links.json`) entstehen wieder als Links: auf das mit wiederhergestellte Lernthema, sonst auf
+  das Original, wenn es noch im Notizbuch ist – ohne zweite Kopie.
 - Der frühere Ordner `Backups` mit je einer JSON-Datei pro Lernthema bleibt, wie er ist, wird aber nicht
   mehr fortgeschrieben.
 

@@ -46,6 +46,11 @@ interface ExportedNode {
   children: ExportedNode[];
   /** Pfade der Themen-Dateien im ZIP. */
   topics: string[];
+  /**
+   * 🔗 Links auf ein Lernthema, das selbst in dieser Datei steht (`topic`: sein Pfad im ZIP), an Stelle `at`
+   * der gemeinsamen Reihenfolge von Themen und Links. Fehlt in älteren Dateien.
+   */
+  links?: Array<{ topic: string; at: number }>;
 }
 
 /** Dateiname im ZIP: Nummer + Titel, ohne störende Zeichen. */
@@ -839,15 +844,26 @@ export class NotebooksService {
    */
   async exportNode(id: string, user: any) {
     const root = await this.ownNode(id, user);
-    const [all, places, tags] = await Promise.all([
+    const [all, places, tags, links] = await Promise.all([
       this.nodeRepo.find({ where: { ownerId: user.userId } }),
       this.placeRepo.find({ where: { ownerId: user.userId } }),
       this.tags.findAll(user),
+      this.linkRepo.find({ where: { ownerId: user.userId } }),
     ]);
     const tagName = new Map(tags.map((t: any) => [t.id, t.name]));
     const zip = new AdmZip();
     const skipped: string[] = [];
     let count = 0;
+    // 🔗 Links: Liegt das Original in dieser Datei, wird der Link ein Verweis darauf (beim Einlesen wieder ein
+    // Link); sonst kommt das Lernthema an der Stelle des Links als eigene Kopie mit.
+    const inside = new Set<string>([root.id]);
+    for (let grew = true; grew;) {
+      grew = false;
+      for (const n of all) if (n.parentId && inside.has(n.parentId) && !inside.has(n.id)) { inside.add(n.id); grew = true; }
+    }
+    const homeInside = new Set(places.filter((p) => p.nodeId && inside.has(p.nodeId)).map((p) => p.topicId));
+    const nameOf = new Map<string, string>();
+    const pending: Array<{ out: ExportedNode; topicId: string; at: number }> = [];
     const build = async (node: NotebookNode): Promise<ExportedNode> => {
       const out: ExportedNode = {
         kind: node.kind,
@@ -856,7 +872,16 @@ export class NotebooksService {
         children: [],
         topics: [],
       };
-      for (const p of places.filter((x) => x.nodeId === node.id).sort((a, b) => a.orderIndex - b.orderIndex)) {
+      const here = [
+        ...places.filter((x) => x.nodeId === node.id).map((p) => ({ topicId: p.topicId, orderIndex: p.orderIndex, link: false })),
+        ...links.filter((x) => x.nodeId === node.id).map((l) => ({ topicId: l.topicId, orderIndex: l.orderIndex, link: true })),
+      ].sort((a, b) => a.orderIndex - b.orderIndex);
+      let at = 0;
+      for (const p of here) {
+        if (p.link && (homeInside.has(p.topicId) || nameOf.has(p.topicId))) {
+          pending.push({ out, topicId: p.topicId, at: at++ });
+          continue;
+        }
         const topic = await this.topicRepo.findOne({ where: { id: p.topicId } });
         if (!topic) continue;
         if (topic.ownerId !== user.userId) { skipped.push(topic.title); continue; }
@@ -870,6 +895,8 @@ export class NotebooksService {
         const name = entryName(++count, topic.title);
         zip.addFile(name, Buffer.from(JSON.stringify(data, null, 2), 'utf-8'));
         out.topics.push(name);
+        if (!nameOf.has(topic.id)) nameOf.set(topic.id, name);
+        at++;
       }
       for (const kid of all.filter((n) => n.parentId === node.id).sort((a, b) => a.orderIndex - b.orderIndex)) {
         out.children.push(await build(kid));
@@ -877,6 +904,10 @@ export class NotebooksService {
       return out;
     };
     const tree = await build(root);
+    for (const l of pending) {
+      const name = nameOf.get(l.topicId);
+      if (name) (l.out.links ||= []).push({ topic: name, at: l.at });
+    }
     const structure = { format: NOTEBOOK_FORMAT, version: 1, exportedAt: new Date().toISOString(), node: tree, skipped };
     zip.addFile(STRUCTURE_FILE, Buffer.from(JSON.stringify(structure, null, 2), 'utf-8'));
     return { title: root.title, buffer: zip.toBuffer(), count, skipped };
@@ -923,6 +954,9 @@ export class NotebooksService {
 
     let topics = 0;
     const failed: string[] = [];
+    // 🔗 Links der Datei: erst wenn alle Themen da sind (das Original kann weiter hinten stehen).
+    const importedAs = new Map<string, string>();
+    const linksToMake: Array<{ nodeId: string; topic: string; at: number }> = [];
     const baseDepth = parent ? nodeDepth(await this.nodeRepo.find({ where: { ownerId: user.userId } }), parent.id) : 0;
     const create = async (src: any, kindHere: NodeKind, parentHere: string | null, orderIndex: number, level: number) => {
       const node = await this.nodeRepo.save(this.nodeRepo.create({
@@ -935,6 +969,7 @@ export class NotebooksService {
         try {
           if (!topicData) throw new Error('fehlt');
           const res = await this.importer.importTopicFromJson(JSON.stringify(topicData), user);
+          if (typeof name === 'string' && !importedAs.has(name)) importedAs.set(name, (res.topicIds || [res.topicId])[0]);
           // Eine Mappe aus einer älteren Datei: je Dokument ein Lernthema, in dieser Reihenfolge.
           for (const id of res.topicIds || [res.topicId]) {
             await this.placeRepo.save(this.placement(user, id, node.id, i++));
@@ -943,6 +978,9 @@ export class NotebooksService {
         } catch {
           failed.push(String(topicData?.topic?.title || name));
         }
+      }
+      for (const l of Array.isArray(src.links) ? src.links : []) {
+        if (typeof l?.topic === 'string') linksToMake.push({ nodeId: node.id, topic: l.topic, at: Math.max(0, Number(l.at) || 0) });
       }
       const kids = Array.isArray(src.children) ? src.children : [];
       for (let k = 0; k < kids.length; k++) {
@@ -955,6 +993,10 @@ export class NotebooksService {
     const count = await this.nodeRepo.count({ where: { ownerId: user.userId, parentId: (parent?.id ?? null) as any } });
     if (baseDepth >= MAX_NODE_DEPTH) throw new BadRequestException(this.tooDeep());
     const node = await create(data.node, kind, parent?.id ?? null, count, baseDepth + 1);
+    for (const l of linksToMake.sort((a, b) => a.at - b.at)) {
+      const topicId = importedAs.get(l.topic);
+      if (topicId) await this.createLink(user, topicId, l.nodeId, l.at).catch(() => { /* z. B. neben dem Original */ });
+    }
     await this.applyInheritance(user);
     return { success: true, id: node.id, title: node.title, importedTopics: topics, failed };
   }

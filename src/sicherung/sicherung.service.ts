@@ -4,6 +4,7 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  Optional,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, IsNull, Repository } from 'typeorm';
@@ -11,6 +12,7 @@ import * as crypto from 'crypto';
 import { NextcloudLink } from '../core/entities/nextcloud-link.entity';
 import { NotebookNode } from '../core/entities/notebook-node.entity';
 import { NotebookPlacement } from '../core/entities/notebook-placement.entity';
+import { NotebookLink } from '../core/entities/notebook-link.entity';
 import { LearningTopic } from '../core/entities/learning-topic.entity';
 import { LearningModule } from '../core/entities/learning-module.entity';
 import { DocumentInk } from '../core/entities/document-ink.entity';
@@ -26,6 +28,7 @@ import { inspectApp } from '../html-apps/html-app-check';
 import { docChanged } from '../core/events/doc-changes';
 import {
   FileRecord,
+  LINKS_META,
   SICHERUNG,
   SAVED,
   TOPIC_META,
@@ -46,6 +49,8 @@ Notizbuchs: je Book, Bereich und Abschnitt ein Ordner, je Lernthema ein Ordner.
   der lm-editor (auch offline) und LearningModules (📂 Datei öffnen).
 - Anhänge liegen als Originaldateien daneben.
 - _lernthema.json hält Titel, Reihenfolge und Kennungen des Lernthemas.
+- _links.json nennt die 🔗 Links eines Ordners: Lernthemen, die dort nur
+  angezeigt werden – ihre Dateien liegen einmal, im Ordner des Originals.
 - Bearbeitest du eine .zlm und speicherst sie hier, meldet LearningModules sie als
   „in der Nextcloud geändert“. Du übernimmst sie im Notizbuch – bis dahin
   überschreibt die App sie nicht.
@@ -133,6 +138,9 @@ export class SicherungService implements OnModuleInit {
     private readonly appFileRepo: Repository<HtmlAppFile>,
     private readonly nextcloud: NextcloudService,
     private readonly backup: NextcloudBackupService,
+    @Optional()
+    @InjectRepository(NotebookLink)
+    private readonly nbLinkRepo?: Repository<NotebookLink>,
   ) {}
 
   onModuleInit() {
@@ -148,13 +156,16 @@ export class SicherungService implements OnModuleInit {
 
   /** Alle Dateien der Sicherung einer Lehrkraft: Ordner wie im Notizbuch, je Lernthema Module, Anhänge, _lernthema.json. */
   async collect(userId: string): Promise<WantedFile[]> {
-    const [nodes, places, topics] = await Promise.all([
+    const [nodes, places, topics, nbLinks] = await Promise.all([
       this.nodeRepo.find({ where: { ownerId: userId } }),
       this.placeRepo.find({ where: { ownerId: userId } }),
       this.topicRepo.find({
         where: { ownerId: userId, classId: IsNull() },
         relations: ['modules'],
       }),
+      this.nbLinkRepo
+        ? this.nbLinkRepo.find({ where: { ownerId: userId } })
+        : Promise.resolve([] as NotebookLink[]),
     ]);
     const own = topics
       .map((t) => ({ t, mods: ownModules(t.modules || [], userId) }))
@@ -208,6 +219,16 @@ export class SicherungService implements OnModuleInit {
         chain.unshift(folderName.get(n.id)!);
       }
       return chain;
+    };
+
+    // Ordner eines Lernthemas in der Sicherung (für die Verweise der 🔗 Links).
+    const topicFolder = (id: string): string[] | null => {
+      const x = own.find((o) => o.t.id === id);
+      if (!x) return null;
+      const nodeId = placeOf.get(id)?.nodeId;
+      return nodeId && byId.has(nodeId)
+        ? [...pathOfNode(nodeId), folderName.get(`t:${id}`)!]
+        : [folderName.get('unsorted')!, unsortedNames.get(x)!];
     };
 
     const out: WantedFile[] = [
@@ -396,6 +417,41 @@ export class SicherungService implements OnModuleInit {
         editable: false,
         topicId: t.id,
         title: t.title,
+        data: async () => Buffer.from(json, 'utf-8'),
+      });
+    }
+    // 🔗 Links: je Ordner eine _links.json mit Verweisen – die Dateien liegen einmal, beim Original.
+    const linksByNode = new Map<string | null, NotebookLink[]>();
+    for (const l of nbLinks) {
+      const key = l.nodeId && byId.has(l.nodeId) ? l.nodeId : null;
+      if (!topicFolder(l.topicId)) continue;
+      linksByNode.set(key, [...(linksByNode.get(key) || []), l]);
+    }
+    for (const [nodeId, list] of linksByNode) {
+      const json =
+        JSON.stringify(
+          {
+            format: 'lm-links',
+            version: 1,
+            links: list
+              .sort((a, b) => a.orderIndex - b.orderIndex)
+              .map((l) => ({
+                topicId: l.topicId,
+                title: own.find((o) => o.t.id === l.topicId)?.t.title || '',
+                original: topicFolder(l.topicId)!.join('/'),
+                orderIndex: l.orderIndex,
+              })),
+          },
+          null,
+          1,
+        ) + '\n';
+      out.push({
+        key: `links:${nodeId ?? 'unsorted'}`,
+        path: [...(nodeId ? pathOfNode(nodeId) : [folderName.get('unsorted')!]), LINKS_META],
+        hash: sha(json),
+        contentType: 'application/json',
+        editable: false,
+        title: LINKS_META,
         data: async () => Buffer.from(json, 'utf-8'),
       });
     }
@@ -922,11 +978,16 @@ export class SicherungService implements OnModuleInit {
       topics: 0,
       modules: 0,
       errors: [] as string[],
+      // 🔗 Links: alte Kennung bzw. Ordner des Lernthemas → neues Lernthema; Links aus _links.json
+      topicIds: new Map<string, string>(),
+      topicPaths: new Map<string, string>(),
+      links: [] as Array<{ nodeId: string; topicId: string; original: string }>,
     };
     const isTopic = async (p: string[]) =>
       !!(await nc.stat([SICHERUNG, ...p, TOPIC_META]));
     if (await isTopic(path)) await this.restoreTopic(ctx, path, book.id, 0);
     else await this.restoreFolder(ctx, path, book.id, 1, isTopic);
+    await this.restoreLinks(ctx);
     // Dokumente zuletzt: Ihre Quiz-Verweise zeigen dann auf die neuen Module.
     for (const d of ctx.docs)
       await this.restoreDocument(ctx, d).catch((e) =>
@@ -952,6 +1013,7 @@ export class SicherungService implements OnModuleInit {
     const entries = (await ctx.nc.list([SICHERUNG, ...path]).catch(() => []))
       .filter((e: any) => e.isFolder && e.name !== SAVED)
       .sort((a: any, b: any) => a.name.localeCompare(b.name, 'de'));
+    await this.readLinks(ctx, path, nodeId);
     let order = 0;
     for (const e of entries) {
       const sub = [...path, e.name];
@@ -976,6 +1038,47 @@ export class SicherungService implements OnModuleInit {
         target = area.id;
       }
       await this.restoreFolder(ctx, sub, target, depth + 1, isTopic);
+    }
+  }
+
+  /** _links.json eines Ordners merken – angelegt wird, wenn alle Lernthemen da sind. */
+  private async readLinks(ctx: any, path: string[], nodeId: string) {
+    const file = await ctx.nc.get([SICHERUNG, ...path, LINKS_META]).catch(() => null);
+    if (!file) return;
+    try {
+      const data = JSON.parse(file.data.toString('utf-8'));
+      for (const l of Array.isArray(data?.links) ? data.links : []) {
+        ctx.links.push({ nodeId, topicId: String(l?.topicId || ''), original: String(l?.original || '') });
+      }
+    } catch {
+      ctx.errors.push(`${[...path, LINKS_META].join('/')}: kein gültiges JSON.`);
+    }
+  }
+
+  /**
+   * 🔗 Links wieder anlegen: auf das mit wiederhergestellte Lernthema, sonst auf das Original, wenn es
+   * noch im Notizbuch ist (keine zweite Kopie). Fehlt beides, entfällt der Link mit Hinweis.
+   */
+  private async restoreLinks(ctx: any) {
+    if (!this.nbLinkRepo) return;
+    for (const l of ctx.links) {
+      let topicId = ctx.topicIds.get(l.topicId) || ctx.topicPaths.get(l.original) || null;
+      if (!topicId && l.topicId) {
+        const still = await this.topicRepo.findOne({ where: { id: l.topicId, ownerId: ctx.userId } });
+        if (still) topicId = still.id;
+      }
+      if (!topicId) {
+        ctx.errors.push(`🔗 Link auf „${l.original || l.topicId}“: Lernthema nicht da – Link entfällt.`);
+        continue;
+      }
+      const home = await this.placeRepo.findOne({ where: { ownerId: ctx.userId, topicId } });
+      if ((home?.nodeId ?? null) === l.nodeId) continue;
+      if (await this.nbLinkRepo.findOne({ where: { ownerId: ctx.userId, topicId, nodeId: l.nodeId } })) continue;
+      const count = await this.nbLinkRepo.count({ where: { ownerId: ctx.userId, nodeId: l.nodeId } })
+        + await this.placeRepo.count({ where: { ownerId: ctx.userId, nodeId: l.nodeId } });
+      await this.nbLinkRepo.save(
+        this.nbLinkRepo.create({ id: crypto.randomUUID(), ownerId: ctx.userId, topicId, nodeId: l.nodeId, orderIndex: count } as any),
+      );
     }
   }
 
@@ -1014,6 +1117,8 @@ export class SicherungService implements OnModuleInit {
       } as any),
     );
     ctx.topics++;
+    if (meta.id) ctx.topicIds?.set(String(meta.id), topic.id);
+    ctx.topicPaths?.set(path.join('/'), topic.id);
     const names = new Set(
       (await ctx.nc.list([SICHERUNG, ...path]).catch(() => []))
         .filter((e: any) => !e.isFolder)

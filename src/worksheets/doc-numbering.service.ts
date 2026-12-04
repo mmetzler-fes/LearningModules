@@ -1,8 +1,9 @@
-import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, Optional } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { NotebookNode } from '../core/entities/notebook-node.entity';
 import { NotebookPlacement } from '../core/entities/notebook-placement.entity';
+import { NotebookLink } from '../core/entities/notebook-link.entity';
 import { LearningTopic } from '../core/entities/learning-topic.entity';
 import { LearningModule } from '../core/entities/learning-module.entity';
 import { SystemConfig } from '../core/entities/system-config.entity';
@@ -26,6 +27,7 @@ export class DocNumberingService implements OnApplicationBootstrap {
     @InjectRepository(LearningTopic) private readonly topicRepo: Repository<LearningTopic>,
     @InjectRepository(LearningModule) private readonly moduleRepo: Repository<LearningModule>,
     @InjectRepository(SystemConfig) private readonly configRepo: Repository<SystemConfig>,
+    @Optional() @InjectRepository(NotebookLink) private readonly linkRepo?: Repository<NotebookLink>,
   ) {}
 
   async onApplicationBootstrap() {
@@ -80,10 +82,11 @@ export class DocNumberingService implements OnApplicationBootstrap {
   }
 
   async numberingFor(userId: string, adjust?: (nodes: any[]) => any[]): Promise<Numbering> {
-    const [nodes, placements, topics] = await Promise.all([
+    const [nodes, placements, topics, links] = await Promise.all([
       this.nodeRepo.find({ where: { ownerId: userId } }),
       this.placeRepo.find({ where: { ownerId: userId } }),
       this.topicRepo.find({ where: { ownerId: userId }, select: ['id'] }),
+      this.linkRepo ? this.linkRepo.find({ where: { ownerId: userId } }) : Promise.resolve([] as NotebookLink[]),
     ]);
     const modules = await this.documentsOf(topics.map((t) => t.id));
     const numNodes = nodes.map(({ id, kind, title, parentId, orderIndex, docSettings }) => ({ id, kind, title, parentId, orderIndex, docSettings }));
@@ -91,6 +94,7 @@ export class DocNumberingService implements OnApplicationBootstrap {
       adjust ? adjust(numNodes) : numNodes,
       placements.map(({ topicId, nodeId, orderIndex }) => ({ topicId, nodeId, orderIndex })),
       modules,
+      links.map(({ id, topicId, nodeId, orderIndex }) => ({ id, topicId, nodeId, orderIndex })),
     );
   }
 
@@ -118,6 +122,8 @@ export class DocNumberingService implements OnApplicationBootstrap {
     const counted = new Set(docs.filter((d) => d.pfad).map((d) => d.scope));
     return {
       docNumbers: Object.fromEntries(docs.map((d) => [d.moduleId, d.pfad])),
+      // 🔗 Links: Nummer an ihrer Stelle („linkId:moduleId“ → Pfad)
+      linkNumbers: Object.fromEntries([...n.linkDocs].filter(([, d]) => d.pfad).map(([k, d]) => [k, d.pfad])),
       nodeNumbers: Object.fromEntries(n.nodeNumbers),
       docKinds: Object.fromEntries(docs.filter((d) => !d.pfad && d.kind !== 'arbeitsblatt' && counted.has(d.scope)).map((d) => [d.moduleId, d.kind])),
     };

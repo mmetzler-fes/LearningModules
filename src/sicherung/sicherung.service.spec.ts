@@ -167,6 +167,7 @@ function setup() {
     }),
   };
   const inks = repo();
+  const nbLinks = repo();
   const svc = new SicherungService(
     links as any,
     nodes as any,
@@ -177,8 +178,9 @@ function setup() {
     repo() as any,
     nextcloud,
     { setRunner() {} } as any,
+    nbLinks as any,
   );
-  return { svc, nc, modules, links, nodes, places, topics, inks };
+  return { svc, nc, modules, links, nodes, places, topics, inks, nbLinks };
 }
 
 describe('Sicherung: Dienst', () => {
@@ -407,5 +409,27 @@ describe('Sicherung: Dienst', () => {
     expect(() => svc.restore({ userId: 'u1' }, ['..'])).rejects.toThrow(
       /Ungültig/,
     );
+  });
+
+  it('🔗 Links: _links.json mit Verweis, Wiederherstellen legt den Link auf die neue Kopie', async () => {
+    const { svc, nc, nodes, nbLinks, topics, places } = setup();
+    nodes.rows.push({ id: 'n2', ownerId: 'u1', kind: 'area', title: 'Wiederholung', parentId: 'n1', orderIndex: 0 });
+    nbLinks.rows.push({ id: 'k1', ownerId: 'u1', topicId: 't1', nodeId: 'n2', orderIndex: 0 });
+    await svc.run('u1');
+    const file = nc.files.get('Sicherung/Elektrotechnik/Wiederholung/_links.json');
+    expect(JSON.parse(file!.data.toString())).toMatchObject({
+      format: 'lm-links',
+      links: [{ topicId: 't1', title: 'Ohmsches Gesetz', original: 'Elektrotechnik/Ohmsches Gesetz' }],
+    });
+    // Die Dateien des Lernthemas liegen nur einmal.
+    expect([...nc.files.keys()].filter((k) => k.endsWith('01 Arbeitsblatt.zlm'))).toHaveLength(1);
+
+    const res = await svc.restore({ userId: 'u1' }, ['Elektrotechnik']);
+    expect(res.errors).toEqual([]);
+    const copy = topics.rows.find((t) => t.title === 'Ohmsches Gesetz' && t.id !== 't1');
+    const area = nodes.rows.find((n) => n.title === 'Wiederholung' && n.id !== 'n2');
+    expect(area.parentId).toBe(res.bookId);
+    expect(places.rows.find((p) => p.topicId === copy.id)?.nodeId).toBe(res.bookId);
+    expect(nbLinks.rows.filter((l) => l.id !== 'k1').map((l) => [l.topicId, l.nodeId])).toEqual([[copy.id, area.id]]);
   });
 });

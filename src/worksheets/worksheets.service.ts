@@ -445,6 +445,8 @@ export class WorksheetsService {
    */
   async renderSheets(user: any, list: LearningModule[], output: WorksheetOutput, opts: {
     quizzes?: QuizPrintMode; numbering?: Awaited<ReturnType<DocNumberingService['numberingFor']>>; template?: string | null;
+    /** Modul → 🔗 Link, über den es im Skript steht (Nummer und Kopfzeile von dessen Stelle). */
+    linkOf?: Map<string, string>;
     course: Record<string, any>; skript: { titel: string; kopfzeile?: string }; karoPage?: boolean; base?: string; quizLink?: string | null;
   }) {
     const n = opts.numbering || await this.numbering!.numberingFor(user.userId);
@@ -453,7 +455,7 @@ export class WorksheetsService {
     const warnings: string[] = [];
     for (const [i, mod] of list.entries()) {
       const id = mod.id;
-      const info = n.docs.get(id);
+      const info = (opts.linkOf?.has(id) ? n.linkDocs?.get(`${opts.linkOf.get(id)}:${id}`) : undefined) || n.docs.get(id);
       if (!mod?.content?.spec || docSpec().validateDocSpec(mod.content.spec).length) { warnings.push(`„${mod?.title || id}“ enthält Fehler und fehlt im Skript.`); continue; }
       const ctx: DocContext = info
         ? { pfad: info.pfad, slug: info.slug, course: info.course, folder: info.folder, refs: n.refs.get(info.scope) || {}, topicId: mod.topicId, ownerId: user.userId }

@@ -37,9 +37,21 @@ Platz lesen, mit mehreren Plätzen rechnen. Plätze und Links teilen sich die Re
 Verweis, Wiederherstellen ohne Doppelung), Klassennotizbücher („Klasse folgt Plan“), KI-Schnittstelle
 (`get_tree` zeigt Links, `create_link`/`delete_link`), Shop (Links werden nicht angeboten).
 
-**Stand 2026-12-04:** Notizbuch (Anlegen, Ziehen, Verschieben, Entfernen, Verbindung lösen, 🔗 n am Original,
-Hinweis beim Löschen), Klassennotizbuch/Planung/Quick-Link eines Bereichs, GoodNotes-Heft je Abschnitt,
-Kurs-Export. Offen: Nextcloud-Sicherung, KI-Schnittstelle, OneNote/.zlm, Nummer am Link, Seitenleiste.
+**Stand 2026-12-04 – Stufe A fertig:** Notizbuch (Anlegen, Ziehen, Verschieben, Entfernen, Verbindung lösen,
+🔗 n am Original, Hinweis beim Löschen), Klassennotizbuch/Planung/Quick-Link eines Bereichs, GoodNotes-Heft je
+Abschnitt, Kurs-Export. Dazu:
+- **Nummer am Link:** `numberDocuments(…, links)` zählt Links an ihrer Stelle mit (`linkDocs`, „linkId:moduleId“);
+  das Original behält seine Nummer, Verweisziele kommen nur vom Original. Notizbuch und GoodNotes-Heft zeigen
+  bzw. drucken die Nummer der Stelle.
+- **Planung:** Links im Notizbuch-Baum (🔗, → Weg zum Original), verschieben/umordnen als Link, Kopieren = Kopie
+  des Originals; die Vorschau eines Ordners zählt jedes Lernthema einmal.
+- **KI-Schnittstelle:** `notebook.links` in get_tree, Original per Link im Bereich lesbar (`outsideScope`),
+  `create_link`/`delete_link` mit ⏪.
+- **OneNote:** ein verlinktes Lernthema ist an seiner Stelle eine Seite.
+- **Notizbuch-Datei (ZIP):** Link auf ein Original in der Datei → `links: [{ topic, at }]`, beim Einlesen wieder
+  ein Link; Original außerhalb → das Lernthema kommt als Kopie mit.
+- **Nextcloud-Sicherung:** `_links.json` je Ordner (Verweise, Dateien nur beim Original); Wiederherstellen legt
+  Links auf die mit wiederhergestellte Kopie oder das noch vorhandene Original.
 
 ## Stufe B – Abschnitte hoch/quer (gebaut 2026-12-04)
 

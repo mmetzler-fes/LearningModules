@@ -70,6 +70,8 @@ export interface NumNode {
   docSettings?: DocSettings | null;
 }
 export interface NumPlacement { topicId: string; nodeId: string | null; orderIndex: number }
+/** 🔗 Link auf ein Lernthema an einer weiteren Stelle (notebook_links) – zählt dort mit, wie ein Platz. */
+export interface NumLink { id: string; topicId: string; nodeId: string | null; orderIndex: number }
 export interface NumModule {
   id: string;
   topicId: string;
@@ -109,6 +111,11 @@ export interface Numbering {
   nodeNumbers: Map<string, string>;
   /** Verweisziele je Zählbereich: slug → Nummer und Titel */
   refs: Map<string, Record<string, { pfad: string; titel: string }>>;
+  /**
+   * 🔗 Links: Nummer und Kopfzeile der Dokumente an der Stelle des Links, Schlüssel „linkId:moduleId“.
+   * Das Original behält seine eigene Nummer (`docs`); Verweisziele (refs) kommen nur vom Original.
+   */
+  linkDocs: Map<string, DocInfo>;
 }
 
 export const DEFAULT_TITELMUSTER = '{kurs} {pfad} – {titel}';
@@ -227,7 +234,7 @@ export function sanitizeDocSettings(input: any, existing: DocSettings | null | u
   return Object.keys(out).length ? out : null;
 }
 
-export function numberDocuments(nodes: NumNode[], placements: NumPlacement[], modules: NumModule[]): Numbering {
+export function numberDocuments(nodes: NumNode[], placements: NumPlacement[], modules: NumModule[], links: NumLink[] = []): Numbering {
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const kidsOf = new Map<string | null, NumNode[]>();
   for (const n of nodes) {
@@ -236,11 +243,17 @@ export function numberDocuments(nodes: NumNode[], placements: NumPlacement[], mo
     kidsOf.get(key)!.push(n);
   }
   for (const list of kidsOf.values()) list.sort(byOrder);
-  const topicsOf = new Map<string | null, string[]>();
-  for (const p of [...placements].sort(byOrder)) {
+  // Plätze und 🔗 Links teilen sich die Reihenfolge im Knoten (wie im Notizbuch).
+  type Slot = { topicId: string; linkId: string | null };
+  const topicsOf = new Map<string | null, Slot[]>();
+  const slots = [
+    ...placements.map((p) => ({ ...p, linkId: null as string | null })),
+    ...links.map((l) => ({ topicId: l.topicId, nodeId: l.nodeId, orderIndex: l.orderIndex, linkId: l.id })),
+  ];
+  for (const p of slots.sort(byOrder)) {
     const key = p.nodeId && nodeById.has(p.nodeId) ? p.nodeId : null;
     if (!topicsOf.has(key)) topicsOf.set(key, []);
-    topicsOf.get(key)!.push(p.topicId);
+    topicsOf.get(key)!.push({ topicId: p.topicId, linkId: p.linkId });
   }
   // Dokumente je Thema in der Reihenfolge der Modulliste (Untermodule nach ihrem Elternmodul).
   const docsOf = new Map<string, NumModule[]>();
@@ -267,9 +280,12 @@ export function numberDocuments(nodes: NumNode[], placements: NumPlacement[], mo
   const isRoot = (n: NumNode) => startOf(n) !== null;
 
   const docs = new Map<string, DocInfo>();
+  const linkDocs = new Map<string, DocInfo>();
   const nodeNumbers = new Map<string, string>();
   const refs = new Map<string, Record<string, { pfad: string; titel: string }>>();
-  const docsIn = (nodeId: string | null) => (topicsOf.get(nodeId) || []).flatMap((t) => docsOf.get(t) || []);
+  type SlotDoc = NumModule & { linkId?: string | null };
+  const docsIn = (nodeId: string | null): SlotDoc[] => (topicsOf.get(nodeId) || [])
+    .flatMap((t) => (docsOf.get(t.topicId) || []).map((m) => (t.linkId ? { ...m, linkId: t.linkId } : m)));
 
   /** Gibt es unterhalb nummerierte Dokumente, die in diesem Zählbereich zählen? */
   const memo = new Map<string, boolean>();
@@ -285,16 +301,18 @@ export function numberDocuments(nodes: NumNode[], placements: NumPlacement[], mo
     return { kurs: s.kurs || '', titelmuster: s.titelmuster || DEFAULT_TITELMUSTER, autor: s.autor || '', meta: s.meta || {} };
   };
 
-  const assign = (m: NumModule, nodeId: string | null, scope: string, path: number[] | null) => {
+  const assign = (m: SlotDoc, nodeId: string | null, scope: string, path: number[] | null) => {
     const course = courseAt(nodeId);
     const pfad = path ? path.join('.') : '';
     const folder = nodeId ? nodeById.get(nodeId)?.title || '' : '';
-    const used = refs.get(scope) || {};
     let slug = String(m.content?.slug || '') || slugify(m.title);
-    for (let i = 2; used[slug]; i++) slug = `${String(m.content?.slug || '') || slugify(m.title)}-${i}`;
-    used[slug] = { pfad, titel: m.title };
-    refs.set(scope, used);
-    docs.set(m.id, {
+    if (!m.linkId) {
+      const used = refs.get(scope) || {};
+      for (let i = 2; used[slug]; i++) slug = `${String(m.content?.slug || '') || slugify(m.title)}-${i}`;
+      used[slug] = { pfad, titel: m.title };
+      refs.set(scope, used);
+    }
+    (m.linkId ? linkDocs : docs).set(m.linkId ? `${m.linkId}:${m.id}` : m.id, {
       moduleId: m.id, topicId: m.topicId, nodeId, pfad, nummer: path ? path[path.length - 1] : null, scope, slug, title: m.title, folder, kind: String(m.content?.kind || 'arbeitsblatt'), course,
       header: formatHeader(course.titelmuster, {
         kurs: course.kurs, pfad, nummer: path ? String(path[path.length - 1]) : '', titel: m.title, autor: course.autor, abschnitt: folder,
@@ -346,5 +364,5 @@ export function numberDocuments(nodes: NumNode[], placements: NumPlacement[], mo
     else none(book, book.id);
   }
   for (const d of docsIn(null)) assign(d, null, '', null); // Unsortiert: ohne Nummer
-  return { docs, nodeNumbers, refs };
+  return { docs, nodeNumbers, refs, linkDocs };
 }

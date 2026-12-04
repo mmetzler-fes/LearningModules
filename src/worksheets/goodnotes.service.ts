@@ -94,30 +94,39 @@ export class GoodnotesService {
     const nodes = await this.nodeRepo.find({ where: { ownerId } });
     const node = nodes.find((n) => n.id === nodeId);
     if (!node) throw new NotFoundException('Ordner nicht gefunden.');
-    const topicIds = await this.topicIdsBelow(ownerId, nodes, nodeId);
+    const slots = await this.topicIdsBelow(ownerId, nodes, nodeId);
+    const topicIds = slots.map((x) => x.topicId);
     const topics = topicIds.length ? await this.topicRepo.find({ where: { id: In(topicIds), ownerId }, relations: ['modules'] }) : [];
     const ordered = topicIds.map((id) => topics.find((t) => t.id === id)).filter((t): t is LearningTopic => !!t);
     const all = ordered.flatMap((t) => t.modules || []);
     const docs = ordered.flatMap((t) => heftDocuments(t.modules || [], opts.allowed));
     if (!docs.length) throw new BadRequestException('Darin gibt es keine Dokumente für ein Heft.');
-    return this.build(ownerId, node.title, all, docs, ordered.map((t) => t.updatedAt), opts);
+    // Über einen 🔗 Link im Heft: Nummer und Kopfzeile von dessen Stelle.
+    const linkOf = new Map<string, string>();
+    for (const x of slots) if (x.linkId) for (const m of topics.find((t) => t.id === x.topicId)?.modules || []) linkOf.set(m.id, x.linkId);
+    return this.build(ownerId, node.title, all, docs, ordered.map((t) => t.updatedAt), { ...opts, linkOf });
   }
 
   /** Lernthemen unter einem Knoten, Unterordner zuerst (wie im Notizbuch). */
-  private async topicIdsBelow(ownerId: string, nodes: NotebookNode[], nodeId: string): Promise<string[]> {
-    const out: string[] = [];
+  private async topicIdsBelow(ownerId: string, nodes: NotebookNode[], nodeId: string): Promise<Array<{ topicId: string; linkId: string | null }>> {
+    const out: Array<{ topicId: string; linkId: string | null }> = [];
     for (const kid of nodes.filter((n) => n.parentId === nodeId).sort((a, b) => a.orderIndex - b.orderIndex)) out.push(...(await this.topicIdsBelow(ownerId, nodes, kid.id)));
     const places = this.placeRepo ? await this.placeRepo.find({ where: { ownerId, nodeId } }) : [];
     // 🔗 Links stehen wie Lernthemen an ihrer Stelle im Heft.
     const links = this.linkRepo ? await this.linkRepo.find({ where: { ownerId, nodeId } }) : [];
-    out.push(...[...places, ...links].sort((a, b) => a.orderIndex - b.orderIndex).map((p) => p.topicId).filter((id) => !id.startsWith('offer:')));
-    return [...new Set(out)];
+    out.push(...[...places.map((p) => ({ ...p, linkId: null })), ...links.map((l) => ({ topicId: l.topicId, orderIndex: l.orderIndex, linkId: (l as any).id ?? null }))]
+      .sort((a, b) => a.orderIndex - b.orderIndex).filter((p) => !p.topicId.startsWith('offer:')).map((p) => ({ topicId: p.topicId, linkId: p.linkId })));
+    // Je Lernthema einmal – an seiner ersten Stelle.
+    const seen = new Set<string>();
+    return out.filter((x) => !seen.has(x.topicId) && !!seen.add(x.topicId));
   }
 
-  private async build(ownerId: string, title: string, all: LearningModule[], docs: LearningModule[], touched: Array<Date | string | undefined>, opts: HeftOpts): Promise<Heft> {
+  private async build(ownerId: string, title: string, all: LearningModule[], docs: LearningModule[], touched: Array<Date | string | undefined>,
+    opts: HeftOpts & { linkOf?: Map<string, string> }): Promise<Heft> {
     const user = { userId: ownerId };
     const n = await this.numbering.numberingFor(ownerId);
-    const nodeId = docs.map((d) => n.docs.get(d.id)?.nodeId).find(Boolean) || null;
+    const infoOf = (id: string) => (opts.linkOf?.has(id) ? n.linkDocs?.get(`${opts.linkOf.get(id)}:${id}`) : undefined) || n.docs.get(id);
+    const nodeId = docs.map((d) => infoOf(d.id)?.nodeId).find(Boolean) || null;
     const nodes = await this.nodeRepo.find({ where: { ownerId } });
     const settings = nodeId ? settingsAt(nodes, nodeId) : ({} as any);
     const tpl = this.templates ? await this.templates.resolve(ownerId, nodeId, 'skript', nodes) : null;
@@ -128,7 +137,7 @@ export class GoodnotesService {
     const solution = !!opts.solution;
     const hash = crypto.createHash('sha256').update(JSON.stringify({
       v: LAYOUT, solution, title, stand,
-      docs: docs.map((d) => [d.id, d.title, d.content, n.docs.get(d.id) ? [n.docs.get(d.id)!.pfad, n.docs.get(d.id)!.slug, n.docs.get(d.id)!.course] : null]),
+      docs: docs.map((d) => [d.id, d.title, d.content, infoOf(d.id) ? [infoOf(d.id)!.pfad, infoOf(d.id)!.slug, infoOf(d.id)!.course] : null]),
       quizzes: all.filter((m) => m.type !== 'document').map((m) => [m.id, new Date(m.updatedAt as any).getTime() || 0]),
       tpl: tpl ? [tpl.id, new Date(tpl.updatedAt as any).getTime() || 0] : null,
       kurs: settings.kurs || '', autor: settings.autor || '', base: opts.base || '', quizLink: opts.quizLink || '',
@@ -148,7 +157,7 @@ export class GoodnotesService {
       job = (async () => {
         const kurs = settings.kurs || '';
         const { file, warnings } = await this.worksheets.renderSheets(user, docs, solution ? 'loesung_pdf' : 'pdf', {
-          quizzes: 'print', numbering: n, template: tpl?.data ?? null, karoPage: true, base: opts.base, quizLink: opts.quizLink,
+          quizzes: 'print', numbering: n, linkOf: opts.linkOf, template: tpl?.data ?? null, karoPage: true, base: opts.base, quizLink: opts.quizLink,
           course: { kurs, autor: settings.autor || '', ...(settings.meta ? { meta: settings.meta } : {}) },
           skript: { titel: title, kopfzeile: [kurs, title, `Stand ${deDay(stand)}`].filter(Boolean).join(' – ') },
         });

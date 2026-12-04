@@ -1467,7 +1467,10 @@ export class NotebooksView {
       for (const k of this._nodesIn(id)) walk(k.id);
       for (const t of this._topicsIn(id)) {
         if (t.isMirror) continue;
-        for (const m of docs(t)) lines.push(`${this._data.docNumbers?.[m.id] ? `${this._data.docNumbers[m.id]} ` : ''}${m.title}`);
+        for (const m of docs(t)) {
+          const num = t.isLink ? this._data.linkNumbers?.[`${t.linkId}:${m.id}`] : this._data.docNumbers?.[m.id];
+          lines.push(`${num ? `${num} ` : ''}${t.isLink ? '🔗 ' : ''}${m.title}`);
+        }
       }
     };
     walk(nodeId);
@@ -2492,7 +2495,8 @@ export class NotebooksView {
     const on = doc ? this._compactOn(topic, doc) : !!topic.selected;
     const row = this._row({
       key: 'l:' + entry.linkId, depth, icon: '🔗' + (doc ? (type.icon || '📄') : '📘'), title: topic.title,
-      num: doc ? this._data.docNumbers?.[doc.id] || '' : '', twisty: false,
+      // Nummer an der Stelle des Links (zählt dort mit), nicht die des Originals.
+      num: doc ? this._data.linkNumbers?.[`${entry.linkId}:${doc.id}`] || '' : '', twisty: false,
       cls: `nb-topic nb-link ${on ? '' : 'nb-off'}`,
       meta: `Link · Original: ${escapeHtml(home)}`,
       extra: `<span class="nb-badge" title="${on ? 'Original für Schüler freigegeben' : 'Original nicht freigegeben'}">${on ? '●' : '○'}</span>`

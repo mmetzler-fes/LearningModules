@@ -364,7 +364,8 @@ export async function openOneNoteExport(app, { nodeId = null, topicId = null } =
   const tree = await app.api.getNotebooks().catch(() => null);
   if (!tree?.nodes) { app.showToast('Lernnotizbuch nicht abrufbar.', 'error'); return; }
   const topicById = new Map((tree.topics || []).map((t) => [t.id, t]));
-  const topicsIn = (id) => (tree.placements || []).filter((p) => p.nodeId === id)
+  // Plätze und 🔗 Links in ihrer gemeinsamen Reihenfolge – ein verlinktes Lernthema ist an seiner Stelle eine Seite.
+  const topicsIn = (id) => [...(tree.placements || []), ...(tree.links || [])].filter((p) => p.nodeId === id)
     .sort((a, b) => a.orderIndex - b.orderIndex).map((p) => topicById.get(p.topicId)).filter(Boolean);
   const children = (id) => tree.nodes.filter((n) => n.parentId === id).sort((a, b) => a.orderIndex - b.orderIndex);
   let plan;

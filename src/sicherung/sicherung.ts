@@ -22,6 +22,8 @@
 export const SICHERUNG = 'Sicherung';
 export const SAVED = '_Gesichert';
 export const TOPIC_META = '_lernthema.json';
+/** 🔗 Links eines Ordners: Verweise auf Lernthemen, deren Ordner woanders in der Sicherung liegt. */
+export const LINKS_META = '_links.json';
 export const KEEP_SAVED_DAYS = 180;
 
 export interface SicherungNc {

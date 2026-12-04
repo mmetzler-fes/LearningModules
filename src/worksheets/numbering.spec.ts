@@ -1,4 +1,4 @@
-import { formatHeader, legacyNumbering, numberDocuments, sanitizeDocSettings, slugify, NumModule, NumNode, NumPlacement } from './numbering';
+import { formatHeader, legacyNumbering, numberDocuments, sanitizeDocSettings, slugify, NumLink, NumModule, NumNode, NumPlacement } from './numbering';
 
 /** Kleiner Baukasten: Knoten, Themen mit je einem Dokument (oder mehreren). */
 function build() {
@@ -15,12 +15,28 @@ function build() {
       mods.push({ id: title, topicId: id, type: 'document', title, orderIndex: i, content: { kind } });
     });
   };
-  const run = () => numberDocuments(nodes, places, mods);
+  const links: NumLink[] = [];
+  const run = () => numberDocuments(nodes, places, mods, links);
   const pfade = () => Object.fromEntries([...run().docs.values()].map((d) => [d.moduleId, d.pfad]));
-  return { node, topic, mods, run, pfade };
+  return { node, topic, mods, links, run, pfade };
 }
 
 describe('numberDocuments', () => {
+  it('🔗 Link zählt an seiner Stelle mit, das Original behält seine Nummer', () => {
+    const b = build();
+    b.node('kurs', 'book', null, { kurs: 'TG', numbering: 'tree' });
+    b.node('a', 'section', 'kurs');
+    b.node('b', 'section', 'kurs');
+    b.topic('t1', 'a', ['Ohm']);
+    b.topic('t2', 'b', ['Kirchhoff']);
+    // Link auf t1 in b, vor Kirchhoff (Reihenfolge gemeinsam mit den Plätzen)
+    b.links.push({ id: 'L', topicId: 't1', nodeId: 'b', orderIndex: -1 });
+    const r = b.run();
+    expect(b.pfade()).toEqual({ Ohm: '1.1', Kirchhoff: '2.2' });
+    expect(r.linkDocs.get('L:Ohm')).toMatchObject({ pfad: '2.1', header: 'TG 2.1 – Ohm', nodeId: 'b' });
+    expect(Object.keys(r.refs.get('kurs')!)).toEqual(['ohm', 'kirchhoff']); // Verweise nur vom Original
+  });
+
   it('Arduino-Kurs: Abschnitte zählen neu, Pfadnummer, Kopfzeile aus dem Kurs', () => {
     const b = build();
     b.node('arduino', 'book', null, { kurs: 'Arduino', numbering: 'tree' });

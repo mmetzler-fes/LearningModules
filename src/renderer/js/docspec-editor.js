@@ -1511,7 +1511,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     const para = e.target.closest?.('ul, ol') || (e.target.closest?.('p:not([data-ds])'));
     const paraEntry = para && surface.contains(para) ? [{ label: '¶ Absatz …', onClick: () => openParagraphDialog(para.closest('ul, ol') || para) }] : [];
     if (table) entries.push(...table, '-', ...paraEntry, { label: '➕ Einfügen', submenu: insertEntries(after) });
-    else entries.push(...insertEntries(after), ...(paraEntry.length ? ['-', ...paraEntry] : []));
+    else entries.push(...paraEntry, ...(paraEntry.length ? ['-'] : []), { label: '➕ Einfügen', submenu: insertEntries(after) });
     showContextMenu(e.clientX, e.clientY, entries);
   });
 

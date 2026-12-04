@@ -103,14 +103,155 @@ def _caption(item, doc) -> str:
         return ""
 
 
-def document_to_spec(doc) -> tuple[dict[str, Any], list[str], str]:
+# Hoch-/Tiefstellung bei gescannten Seiten (OCR): docling liefert aus Tesseract
+# nur den fertigen Text, ohne Koordinaten der einzelnen Wörter – „x2“ statt
+# „x²“. Ein zweiter, unabhängiger Tesseract-Durchlauf (TSV statt Klartext)
+# liefert Position und Größe je Wort; ein kurzes Wort, das deutlich kleiner
+# ist als der Zeilenmedian und spürbar über bzw. unter der Grundlinie der
+# Zeile liegt, wird als `^{...}`/`_{...}` markiert (SPEC.md) – dieselbe
+# Schreibweise, die Editor und Renderer schon für Exponenten/Indizes kennen.
+def _ocr_words(image) -> list[dict[str, Any]]:
+    """Tesseract-TSV einer Seite: Wort, Position, Zeile."""
+    import pytesseract  # noqa: PLC0415
+
+    data = pytesseract.image_to_data(image, lang="deu+eng", output_type=pytesseract.Output.DICT, timeout=30)
+    words = []
+    for i, text in enumerate(data["text"]):
+        if not text.strip():
+            continue
+        words.append({
+            "text": text,
+            "top": data["top"][i],
+            "height": data["height"][i],
+            "line": (data["block_num"][i], data["par_num"][i], data["line_num"][i]),
+        })
+    return words
+
+
+def _flag_scripts(words: list[dict[str, Any]]) -> None:
+    """Markiert kurze Wörter je Zeile als hoch- ('sup') bzw. tiefgestellt ('sub'):
+    deutlich kleiner als der Zeilenmedian und spürbar über bzw. unter der
+    Grundlinie – ein nur hochstehender Großbuchstabe (höherer oberer Rand,
+    aber gleicher unterer Rand) oder ein Unterlängen-Zeichen wie „g“, „j“
+    (tieferer unterer Rand, aber gleicher oberer Rand) zählt nicht."""
+    lines: dict[tuple, list[dict[str, Any]]] = {}
+    for w in words:
+        lines.setdefault(w["line"], []).append(w)
+    for line in lines.values():
+        if len(line) < 2:
+            continue
+        heights = sorted(w["height"] for w in line)
+        med_h = heights[len(heights) // 2]
+        if med_h <= 0:
+            continue
+        tops = sorted(w["top"] for w in line)
+        bottoms = sorted(w["top"] + w["height"] for w in line)
+        med_top, med_bottom = tops[len(tops) // 2], bottoms[len(bottoms) // 2]
+        for w in line:
+            if w["height"] > med_h * 0.75 or len(w["text"]) > 4:
+                continue
+            top, bottom = w["top"], w["top"] + w["height"]
+            if top < med_top - med_h * 0.2 and bottom < med_bottom - med_h * 0.15:
+                w["script"] = "sup"
+            elif bottom > med_bottom + med_h * 0.2 and top > med_top + med_h * 0.15:
+                w["script"] = "sub"
+
+
+def _build_script_queues(doc) -> dict[int, list[dict[str, Any]]]:
+    """Je Seite eine Wortliste mit Position – unabhängig von docling (das nur
+    den fertigen Text liefert); scheitert eine Seite, bleibt sie unangetastet."""
+    queues: dict[int, list[dict[str, Any]]] = {}
+    for page_no, page in getattr(doc, "pages", {}).items():
+        image = getattr(getattr(page, "image", None), "pil_image", None)
+        if image is None:
+            continue
+        try:
+            words = _ocr_words(image)
+        except Exception:  # noqa: BLE001 – Korrektur ist nur ein Zusatz, darf den Import nicht gefährden
+            continue
+        _flag_scripts(words)
+        queues[page_no] = words
+    return queues
+
+
+def _norm_word(text: str) -> str:
+    return re.sub(r"\W+", "", text).casefold()
+
+
+def _annotate_scripts(text: str, queue: list[dict[str, Any]], cursor: list[int]) -> str:
+    """Gleicht die Wörter von `text` gegen `queue` ab (ab `cursor[0]`, mit
+    kleinem Suchfenster nach vorn, ohne zurückzuspringen) und setzt erkannte
+    Hoch-/Tiefstellungen direkt ans vorige Wort – ohne das Leerzeichen, das
+    Tesseract zwischen „x“ und dem abgesetzten Exponenten „2“ eingefügt hat."""
+    tokens = list(re.finditer(r"\S+", text))
+    if not tokens or not queue:
+        return text
+    flags: dict[int, str] = {}
+    qi = cursor[0]
+    for ti, tok in enumerate(tokens):
+        norm = _norm_word(tok.group())
+        if not norm:
+            continue
+        found = next((look for look in range(qi, min(qi + 8, len(queue)))
+                      if _norm_word(queue[look]["text"]) == norm), None)
+        if found is None:
+            continue
+        qi = found + 1
+        script = queue[found].get("script")
+        if script:
+            flags[ti] = script
+    cursor[0] = qi
+    if not flags:
+        return text
+
+    out: list[str] = []
+    prev_end = 0
+    ti = 0
+    while ti < len(tokens):
+        tok = tokens[ti]
+        script = flags.get(ti)
+        if script and out and "\n" not in text[prev_end:tok.start()]:
+            run = tok.group()
+            j = ti + 1
+            while j < len(tokens) and flags.get(j) == script and "\n" not in text[tokens[j - 1].end():tokens[j].start()]:
+                run += tokens[j].group()
+                j += 1
+            out[-1] += f"^{{{run}}}" if script == "sup" else f"_{{{run}}}"
+            prev_end = tokens[j - 1].end()
+            ti = j
+        else:
+            out.append(text[prev_end:tok.start()] + tok.group())
+            prev_end = tok.end()
+            ti += 1
+    out.append(text[prev_end:])
+    return "".join(out)
+
+
+def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None = None) -> tuple[dict[str, Any], list[str], str]:
     from docling_core.types.doc import DocItemLabel  # noqa: PLC0415
 
     content: list[dict[str, Any]] = []
     warnings: list[str] = []
     title = ""
     captions: set[str] = set()
-    pictures = formulas_as_text = 0
+    pictures = formulas_as_text = scripts_annotated = 0
+    cursors: dict[int, list[int]] = {}
+
+    def annotate(text: str, item) -> str:
+        nonlocal scripts_annotated
+        if not script_queues or not text:
+            return text
+        try:
+            page_no = item.prov[0].page_no
+        except (AttributeError, IndexError):
+            return text
+        queue = script_queues.get(page_no)
+        if not queue:
+            return text
+        result = _annotate_scripts(text, queue, cursors.setdefault(page_no, [0]))
+        if result != text:
+            scripts_annotated += 1
+        return result
 
     def add_text(text: str) -> None:
         last = content[-1] if content else None
@@ -126,6 +267,8 @@ def document_to_spec(doc) -> tuple[dict[str, Any], list[str], str]:
     for item, level in doc.iterate_items():
         label = getattr(item, "label", None)
         text = (getattr(item, "text", "") or "").strip()
+        if text:
+            text = annotate(text, item)
         if label in (DocItemLabel.PAGE_HEADER, DocItemLabel.PAGE_FOOTER) or _in_margin(item, doc):
             continue
         if label == DocItemLabel.CAPTION:
@@ -205,6 +348,8 @@ def document_to_spec(doc) -> tuple[dict[str, Any], list[str], str]:
         block.pop("_closed", None)
     if formulas_as_text:
         warnings.append(f"{formulas_as_text} Formel(n) als Text übernommen – im Editor über ➕ Einfügen → Formel neu setzen.")
+    if scripts_annotated:
+        warnings.append(f"{scripts_annotated}-mal Hoch-/Tiefstellung (Exponent, Index) automatisch erkannt – bitte im Editor prüfen.")
     warnings.append("KI-Erkennung: Karos, Lösungen und Formeln bitte im Editor prüfen.")
     return {"content": content}, warnings, title
 
@@ -225,6 +370,8 @@ def converter(ocr: bool):
             # Tesseract mit deutschem Sprachpaket (im Image) statt EasyOCR – kleiner, ohne Nachladen.
             from docling.datamodel.pipeline_options import TesseractCliOcrOptions  # noqa: PLC0415
             opts.ocr_options = TesseractCliOcrOptions(lang=["deu", "eng"])
+            # Seitenbilder behalten – für den zweiten Tesseract-Durchlauf (Hoch-/Tiefstellung, _build_script_queues).
+            opts.generate_page_images = True
         opts.do_table_structure = True
         opts.generate_picture_images = True
         opts.images_scale = 2.0
@@ -248,7 +395,8 @@ def pdf_to_spec(data: bytes, ocr: bool = False) -> tuple[dict[str, Any], list[st
         result = converter(ocr).convert(DocumentStream(name="import.pdf", stream=io.BytesIO(data)), max_num_pages=MAX_PAGES)
     except Exception as e:  # noqa: BLE001 – docling meldet sehr unterschiedlich
         raise ConvertError(f"Das PDF ließ sich nicht erkennen ({e}).") from e
-    spec, warnings, title = document_to_spec(result.document)
+    script_queues = _build_script_queues(result.document) if ocr else None
+    spec, warnings, title = document_to_spec(result.document, script_queues)
     if not spec["content"]:
         raise ConvertError("Im PDF wurde nichts erkannt." + ("" if ocr else " Bei gescannten Seiten „Text erkennen (OCR)“ anhaken."))
     return spec, warnings, title

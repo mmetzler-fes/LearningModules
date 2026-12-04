@@ -12,6 +12,13 @@ Der Container ist optional. Ohne ihn gibt es im Editor weiterhin
 `worksheet-renderer/tools/pdf_import.py`). Die KI-Erkennung ist besser bei
 Tabellen, mehrspaltigem Satz und Scans, braucht aber mehr Rechenzeit.
 
+Bei OCR (gescannte Seiten) läuft zusätzlich ein zweiter, unabhängiger
+Tesseract-Durchlauf (TSV statt Klartext) über die Seitenbilder: Wörter, die
+deutlich kleiner als der Zeilenmedian sind und spürbar über bzw. unter der
+Grundlinie liegen, gelten als Exponent/Index und werden als `^{...}`/`_{...}`
+markiert (SPEC.md) – sonst liefert Tesseract nur Klartext ohne „hochgestellt“.
+Das ist eine Heuristik; Ergebnis im Editor prüfen.
+
 | Datei | Inhalt |
 |---|---|
 | `convert.py` | docling-Ergebnis → Dokument |

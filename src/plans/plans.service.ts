@@ -389,11 +389,11 @@ export class PlansService {
 
   /** Lernthemen direkt in einem Notizbuch-Knoten, erworbene Bereiche darin aufgelöst. */
   private async topicsIn(user: any, nbNodeId: string): Promise<string[]> {
-    const places = (await this.nbPlaceRepo.find({ where: { ownerId: user.userId, nodeId: nbNodeId } })).sort((a, b) => a.orderIndex - b.orderIndex);
+    // Mit den Lernthemen, die per 🔗 Link in diesem Knoten stehen.
     const out: string[] = [];
-    for (const p of places) {
-      if (!p.topicId.startsWith('offer:')) out.push(p.topicId);
-      else out.push(...(await this.notebooks.topicsOfNode(p.topicId, user).catch(() => ({ included: [] as string[] }))).included);
+    for (const id of await this.notebooks.topicIdsIn(user, nbNodeId)) {
+      if (!id.startsWith('offer:')) out.push(id);
+      else out.push(...(await this.notebooks.topicsOfNode(id, user).catch(() => ({ included: [] as string[] }))).included);
     }
     return out;
   }

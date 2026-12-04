@@ -702,17 +702,39 @@ export class NotebooksService {
 
   /** Themen-IDs im Teilbaum, in der Reihenfolge der Anzeige. */
   private async topicIdsBelow(node: NotebookNode, user: any): Promise<string[]> {
-    const [all, places] = await Promise.all([
+    const [all, places, links] = await Promise.all([
       this.nodeRepo.find({ where: { ownerId: user.userId } }),
       this.placeRepo.find({ where: { ownerId: user.userId } }),
+      this.linkRepo.find({ where: { ownerId: user.userId } }),
     ]);
     const out: string[] = [];
     const walk = (id: string) => {
-      places.filter((p) => p.nodeId === id).sort((a, b) => a.orderIndex - b.orderIndex).forEach((p) => out.push(p.topicId));
+      out.push(...NotebooksService.inOrder(places, links, id));
       all.filter((n) => n.parentId === id).sort((a, b) => a.orderIndex - b.orderIndex).forEach((n) => walk(n.id));
     };
     walk(node.id);
-    return out;
+    return [...new Set(out)];
+  }
+
+  /** Lernthemen direkt in einem Knoten: Plätze und 🔗 Links in ihrer gemeinsamen Reihenfolge, je einmal. */
+  private static inOrder(places: NotebookPlacement[], links: NotebookLink[], nodeId: string | null): string[] {
+    const here = [
+      ...places.filter((p) => (p.nodeId ?? null) === nodeId).map((p) => ({ o: p.orderIndex, t: p.topicId })),
+      ...links.filter((l) => (l.nodeId ?? null) === nodeId).map((l) => ({ o: l.orderIndex, t: l.topicId })),
+    ].sort((a, b) => a.o - b.o).map((x) => x.t);
+    return [...new Set(here)];
+  }
+
+  /**
+   * Lernthemen direkt in einem eigenen Knoten in der Reihenfolge des Notizbuchs – mit denen, die per
+   * 🔗 Link dort stehen. Erworbene Bereiche bleiben als „offer:…“ stehen (wie in den Plätzen).
+   */
+  async topicIdsIn(user: any, nodeId: string): Promise<string[]> {
+    const [places, links] = await Promise.all([
+      this.placeRepo.find({ where: { ownerId: user.userId, nodeId } }),
+      this.linkRepo.find({ where: { ownerId: user.userId, nodeId } }),
+    ]);
+    return NotebooksService.inOrder(places, links, nodeId);
   }
 
   /** Alle eigenen Lernthemen im Knoten für Schüler freigeben bzw. sperren. */

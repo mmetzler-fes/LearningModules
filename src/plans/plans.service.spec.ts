@@ -31,7 +31,12 @@ function setup() {
     { id: 'sps', ownerId: 't1', title: 'SPS' },
     { id: 'fremd', ownerId: 'x', title: 'Fremd' },
   ]);
-  const svc = new PlansService(nodes as any, entries as any, nbNodes as any, nbPlaces as any, topics as any, { topicsOfNode: async () => ({ included: [], notReleased: [], title: '' }) } as any);
+  const svc = new PlansService(nodes as any, entries as any, nbNodes as any, nbPlaces as any, topics as any, {
+    topicsOfNode: async () => ({ included: [], notReleased: [], title: '' }),
+    // wie NotebooksService.topicIdsIn: Plätze im Knoten in ihrer Reihenfolge (Links gibt es hier keine)
+    topicIdsIn: async (u: any, nodeId: string) => (await nbPlaces.find({ where: { ownerId: u.userId, nodeId } }))
+      .sort((a: any, b: any) => a.orderIndex - b.orderIndex).map((p: any) => p.topicId),
+  } as any);
   return { svc, nodes, entries, nbNodes, nbPlaces, topics };
 }
 

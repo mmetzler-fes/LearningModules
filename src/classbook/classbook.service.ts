@@ -792,11 +792,11 @@ export class ClassbookService {
     let topicIds: string[];
     if (sourceId.startsWith('offer:')) topicIds = startable.included;
     else {
-      const places = (await this.nbPlaceRepo.find({ where: { ownerId: user.userId, nodeId: sourceId } })).sort((a, b) => a.orderIndex - b.orderIndex);
+      // Mit den Lernthemen, die per 🔗 Link in diesem Knoten stehen.
       topicIds = [];
-      for (const p of places) {
-        if (!p.topicId.startsWith('offer:')) topicIds.push(p.topicId);
-        else topicIds.push(...(await this.notebooks.topicsOfNode(p.topicId, user).catch(() => ({ included: [] as string[] }))).included);
+      for (const id of await this.notebooks.topicIdsIn(user, sourceId)) {
+        if (!id.startsWith('offer:')) topicIds.push(id);
+        else topicIds.push(...(await this.notebooks.topicsOfNode(id, user).catch(() => ({ included: [] as string[] }))).included);
       }
     }
     // `exclude`: der Bereichs-Link, der gerade zum Baum wird – seine Lernthemen kommen einzeln.

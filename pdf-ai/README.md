@@ -19,6 +19,14 @@ Grundlinie liegen, gelten als Exponent/Index und werden als `^{...}`/`_{...}`
 markiert (SPEC.md) – sonst liefert Tesseract nur Klartext ohne „hochgestellt“.
 Das ist eine Heuristik; Ergebnis im Editor prüfen.
 
+Danach korrigiert `fix_ocr_symbols` griechische Buchstaben und Sonderzeichen,
+die Tesseract (deu+eng) nicht kennt – nur in eindeutigem Zusammenhang:
+`10 kQ` → `10 kΩ`, `100 uA` → `100 μA`, `cos @` → `cos φ`, `Wirkungsgrad n` /
+`n = 0,89` → `η`, `9 = 50°C` → `ϑ`, `AU =` → `ΔU =`, `min”` → `min^{-1}`,
+`$3` → `S3`. Ein griechisches Sprachmodell (ell) zusätzlich macht das Ergebnis
+schlechter (lateinischer Text wird griechisch gelesen). Tests:
+`python3 -m unittest pdf-ai/test_convert.py`.
+
 | Datei | Inhalt |
 |---|---|
 | `convert.py` | docling-Ergebnis → Dokument |

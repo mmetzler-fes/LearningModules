@@ -227,14 +227,62 @@ def _annotate_scripts(text: str, queue: list[dict[str, Any]], cursor: list[int])
     return "".join(out)
 
 
-def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None = None) -> tuple[dict[str, Any], list[str], str]:
+# Griechische Buchstaben und Sonderzeichen bei OCR: Tesseract (deu+eng) kennt
+# kaum Griechisch und liest z. B. „10 kΩ“ als „10 kQ“, „100 µA“ als „100 uA“,
+# „cos φ“ als „cos @“, „η = 0,89“ als „n = 0,89“, „ϑ = 50 °C“ als „9 = 50°C“,
+# „min⁻¹“ als „min”“. Ein griechisches Sprachmodell dazu (ell) macht es
+# schlechter – dann wird auch lateinischer Text griechisch („Ua“ → „αι“).
+# Deshalb hier nur Ersetzungen, deren Zusammenhang eindeutig ist (Zahl davor,
+# Einheit, Formelzeichen vor „=“); alles andere bleibt, wie Tesseract es las.
+_NUM = r"(?<![A-Za-z0-9,.])\d+(?:[.,]\d+)?"
+_UNIT_END = r"(?![\w²³])"
+OCR_SYMBOL_FIXES: list[tuple[re.Pattern[str], str]] = [
+    # Ω: „30,8 Q“, „100 kQ“, „2,2 MQ“, „10 mQ“
+    (re.compile(rf"({_NUM}\s?[kMm]?)[Q](?=[\s,.;:)\]/|=+·*]|-\s?\d|$)"), r"\1Ω"),
+    (re.compile(r"(\[\s?[kMm]?)Q(\s?\])"), r"\1Ω\2"),
+    # µ: „10 us“, „100 uA“, „4,7 uF“, „5 um“ – nur direkt nach einer Zahl
+    (re.compile(rf"({_NUM}\s?)u([sAFVHWCgml]){_UNIT_END}"), r"\1μ\2"),
+    (re.compile(r"(\[\s?)u([sAFVHWCgml])(\s?\])"), r"\1μ\2\3"),
+    # °C: „50 *C“, „50 ºC“, „50 °C“ schon richtig
+    (re.compile(rf"({_NUM})\s?[*º˚]\s?C{_UNIT_END}"), r"\1 °C"),
+    # min⁻¹ / s⁻¹: „1450 min”“, „[min’]“, „min-1“, „min!“ (Tesseract kennt das hochgestellte −1 nicht)
+    (re.compile(r"(?<![\w])min(?:[”’‘\"'!]{1,2}|\s?-\s?1|\s?[‘’]1|\s?\^-1)(?![\w])"), "min^{-1}"),
+    # cos φ / sin φ / tan φ: „cos @“, „COS ¢“, „cos Ø“, „cos On“
+    (re.compile(r"(?i)\b(cos|sin|tan)\s?[@¢ØøΦ]"), lambda m: m.group(1).lower() + " φ"),
+    (re.compile(r"(?i)\bc[o0]s\s?p(?=\s?=)"), "cos φ"),
+    (re.compile(r"(?i)\b(cos|sin|tan)\s?O(?=[a-z0-9]{0,3}(?:\s|[=)\]|,]|$))"), lambda m: m.group(1).lower() + " φ"),
+    # φ als Winkel: „@ = 30°“
+    (re.compile(r"(?<!\w)[@¢](?=\w{0,3}\s?=\s?-?\d+(?:[.,]\d+)?\s?°)"), "φ"),
+    # ϑ (Temperatur): „9 = 50°C“, „8u = 20 °C“
+    (re.compile(r"(?<![\w,.])[98$](?=[a-zA-Z]{0,3}\s?=\s?-?\d+(?:[.,]\d+)?\s?°\s?C)"), "ϑ"),
+    # η (Wirkungsgrad): „Wirkungsgrad(es) n“, „n = 0,89“, „nT = 74 %“
+    (re.compile(r"(Wirkungsgrad(?:e?s)?\s)[nN](?=\b|[a-zA-Zı]{1,3}\b)"), r"\1η"),
+    (re.compile(r"(?<![\w,.])[nN](?=[a-zA-Zı0-9]{0,3}\s?=\s?(?:0[,.]\d+|1[,.]0+|\d{1,2}(?:[,.]\d+)?\s?%)(?![\d\w]|\s?[a-zA-Zµμ]))"), "η"),
+    # Δ: „AU = …“, „At = …“, „AT“, „Ap“ vor „=“ (Differenz) – nur bei Formelzeichen, die sonst nicht so heißen
+    (re.compile(r"(?<![\w])A(?=[UItTpϑφWEQvx][a-zA-Z0-9]{0,3}\s?=\s?[-\d(A-Za-z])"), "Δ"),
+    # 2·π·f bzw. ω = 2·π·f: „2nf“, „2·n·f“, „2 TT f“
+    (re.compile(r"(?<![\w,.])2\s?[·*•]?\s?(?:n|TT|π)\s?[·*•]?\s?f\b"), "2·π·f"),
+    (re.compile(r"(?<![\w])[wo@](?=\s?=\s?2·π·f)"), "ω"),
+    # Betriebsmittelkennzeichen: „$3“ → „S3“ (Tesseract liest das S oft als $)
+    (re.compile(r"(?<![\w$])\$(?=\d)"), "S"),
+]
+
+
+def fix_ocr_symbols(text: str) -> str:
+    """Griechische Buchstaben und Sonderzeichen nach OCR (siehe OCR_SYMBOL_FIXES)."""
+    for pattern, repl in OCR_SYMBOL_FIXES:
+        text = pattern.sub(repl, text)
+    return text
+
+
+def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None = None, ocr: bool = False) -> tuple[dict[str, Any], list[str], str]:
     from docling_core.types.doc import DocItemLabel  # noqa: PLC0415
 
     content: list[dict[str, Any]] = []
     warnings: list[str] = []
     title = ""
     captions: set[str] = set()
-    pictures = formulas_as_text = scripts_annotated = 0
+    pictures = formulas_as_text = scripts_annotated = symbols_fixed = 0
     cursors: dict[int, list[int]] = {}
 
     def annotate(text: str, item) -> str:
@@ -253,6 +301,13 @@ def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None 
             scripts_annotated += 1
         return result
 
+    def symbols(text: str) -> str:
+        nonlocal symbols_fixed
+        result = fix_ocr_symbols(text)
+        if result != text:
+            symbols_fixed += 1
+        return result
+
     def add_text(text: str) -> None:
         last = content[-1] if content else None
         if last and last.get("type") == "text" and not last.get("_closed"):
@@ -269,6 +324,8 @@ def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None 
         text = (getattr(item, "text", "") or "").strip()
         if text:
             text = annotate(text, item)
+            if ocr:
+                text = symbols(text)
         if label in (DocItemLabel.PAGE_HEADER, DocItemLabel.PAGE_FOOTER) or _in_margin(item, doc):
             continue
         if label == DocItemLabel.CAPTION:
@@ -319,6 +376,10 @@ def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None 
         if label == DocItemLabel.TABLE:
             close()
             block = _table(item, doc)
+            if block and ocr:
+                if "header" in block:
+                    block["header"] = [symbols(c) for c in block["header"]]
+                block["rows"] = [[symbols(c) for c in r] for r in block["rows"]]
             if block:
                 if block.get("caption"):
                     captions.add(block["caption"])
@@ -350,6 +411,8 @@ def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None 
         warnings.append(f"{formulas_as_text} Formel(n) als Text übernommen – im Editor über ➕ Einfügen → Formel neu setzen.")
     if scripts_annotated:
         warnings.append(f"{scripts_annotated}-mal Hoch-/Tiefstellung (Exponent, Index) automatisch erkannt – bitte im Editor prüfen.")
+    if symbols_fixed:
+        warnings.append(f"{symbols_fixed}-mal griechische Buchstaben/Sonderzeichen nach der Texterkennung ergänzt (Ω, μ, η, φ, ϑ, Δ, °C, min⁻¹) – bitte im Editor prüfen.")
     warnings.append("KI-Erkennung: Karos, Lösungen und Formeln bitte im Editor prüfen.")
     return {"content": content}, warnings, title
 
@@ -396,7 +459,7 @@ def pdf_to_spec(data: bytes, ocr: bool = False) -> tuple[dict[str, Any], list[st
     except Exception as e:  # noqa: BLE001 – docling meldet sehr unterschiedlich
         raise ConvertError(f"Das PDF ließ sich nicht erkennen ({e}).") from e
     script_queues = _build_script_queues(result.document) if ocr else None
-    spec, warnings, title = document_to_spec(result.document, script_queues)
+    spec, warnings, title = document_to_spec(result.document, script_queues, ocr)
     if not spec["content"]:
         raise ConvertError("Im PDF wurde nichts erkannt." + ("" if ocr else " Bei gescannten Seiten „Text erkennen (OCR)“ anhaken."))
     return spec, warnings, title

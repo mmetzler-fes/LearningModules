@@ -1210,6 +1210,10 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       { label: '▥ Spalten (nebeneinander)', onClick: () => put([{ type: 'columns', blocks: [{ type: 'column', blocks: [{ type: 'text', text: 'links …' }] }, { type: 'column', blocks: [{ type: 'text', text: 'rechts …' }] }] }]) },
       { label: '◌ Platz (unsichtbar)', onClick: () => putAndEdit(STARTERS.spacer) },
       { label: '⤓ Seitenumbruch', onClick: () => put([STARTERS.pagebreak]) },
+      // Bereich im anderen Seitenformat (eigene Seiten, gleiche Kopf-/Fußzeile) – im Querformat-Blatt hoch.
+      Number(fullWidthCm()) > 20
+        ? { label: '⟲ Hochformat-Bereich', title: 'Eigene Seiten im Hochformat, gleiche Kopf- und Fußzeile', onClick: () => p.insertArea('portrait') }
+        : { label: '⟲ Querformat-Bereich', title: 'Eigene Seiten im Querformat, gleiche Kopf- und Fußzeile', onClick: () => p.insertArea('landscape') },
       { label: '🖼 Bild…', onClick: () => pickImageFile().then((b) => { if (b) put([b]); }) },
       // Ist ein Bild oder Zeichenrahmen markiert: ihn bearbeiten (wie im Kontextmenü) – die Einträge darunter legen
       // immer eine neue, leere Zeichnung an.

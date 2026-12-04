@@ -11,6 +11,7 @@ from __future__ import annotations
 import base64
 import io
 import json
+import re
 import os
 import subprocess
 import sys
@@ -247,6 +248,49 @@ class RendererTest(unittest.TestCase):
         for key in ("pdf", "loesung_pdf"):
             self.assertTrue(base64.b64decode(body["files"][key]).startswith(b"%PDF"))
 
+    @unittest.skipUnless(server.soffice_available(), "LibreOffice nicht installiert")
+    def test_querformat_bereich(self):
+        """orientation: eigene gedrehte Seiten mit derselben Kopfzeile, ohne leere Seiten davor/dazwischen/danach;
+        Schreibfeld im Querformat so breit wie die Querzeile."""
+        import pypdfium2 as pdfium
+
+        def pages(content):
+            status, body = self.request("/render", {"spec": {"title": "Q", "content": content}, "outputs": ["pdf", "odt"]})
+            self.assertEqual(status, 200, body)
+            pdf = pdfium.PdfDocument(base64.b64decode(body["files"]["pdf"]))
+            sizes = ["quer" if pdf[i].get_width() > pdf[i].get_height() else "hoch" for i in range(len(pdf))]
+            texts = [pdf[i].get_textpage().get_text_range() for i in range(len(pdf))]
+            return sizes, texts, base64.b64decode(body["files"]["odt"])
+
+        quer = lambda *blocks: {"type": "orientation", "orientation": "landscape", "blocks": list(blocks)}
+        sizes, texts, odt = pages([{"type": "text", "text": "VORHER"}, quer({"type": "text", "text": "QUERTEXT"}, {"type": "karo", "lines": 2}),
+                                   {"type": "text", "text": "NACHHER"}])
+        self.assertEqual(sizes, ["hoch", "quer", "hoch"])
+        self.assertIn("QUERTEXT", texts[1])
+        self.assertIn("NACHHER", texts[2])
+        self.assertIn("Q", texts[1])  # Kopfzeile (Titel) auch auf der Querseite
+        content = zipfile.ZipFile(io.BytesIO(odt)).read("content.xml").decode()
+        cols = re.findall(r'table:number-columns-repeated="(\d+)"', content)
+        self.assertTrue(any(int(c) > 40 for c in cols), cols)  # Karo über die Querbreite
+        # Anfang, zwei hintereinander, Ende: keine leeren Seiten
+        sizes, texts, _ = pages([quer({"type": "text", "text": "EINS"}), quer({"type": "text", "text": "ZWEI"})])
+        self.assertEqual(sizes, ["quer", "quer"])
+        self.assertIn("EINS", texts[0])
+        # Eigener Seitenumbruch direkt davor: keine zusätzliche Seite
+        sizes, _, _ = pages([{"type": "text", "text": "A"}, {"type": "pagebreak"}, quer({"type": "text", "text": "B"})])
+        self.assertEqual(sizes, ["hoch", "quer"])
+        # Skript/Heft: Bereich in einem Blatt, gleiche Kopfzeile, danach wieder hoch
+        sheets = [{"titel": "Eins", "spec": {"content": [quer({"type": "text", "text": "QUERSKRIPT"})]}},
+                  {"titel": "Zwei", "spec": {"content": [{"type": "text", "text": "HOCHSKRIPT"}]}}]
+        status, body = self.request("/render-script", {"sheets": sheets, "course": {"kurs": "Probe"}, "skript": {"titel": "S"},
+                                                       "outputs": ["pdf"]})
+        self.assertEqual(status, 200, body)
+        pdf = pdfium.PdfDocument(base64.b64decode(body["files"]["pdf"]))
+        text = lambda quer_: "".join(pdf[i].get_textpage().get_text_range() for i in range(len(pdf))
+                                     if (pdf[i].get_width() > pdf[i].get_height()) == quer_)
+        self.assertIn("QUERSKRIPT", text(True))
+        self.assertIn("HOCHSKRIPT", text(False))
+        self.assertNotIn("HOCHSKRIPT", text(True))
 
     # ---- PDF-Import ----
 

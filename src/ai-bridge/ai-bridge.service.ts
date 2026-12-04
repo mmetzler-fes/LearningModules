@@ -1671,6 +1671,7 @@ export class AiBridgeService {
         karo: '{ type: "karo", lines: 1..60, pattern?: "karo"|"linien"|"leer"|"frei", width?: "10cm" }',
         solution: '{ type: "solution", blocks: Block[] } (darf keine weiteren solution- oder quiz-Blöcke enthalten)',
         box: '{ type: "box", title?: "Merke", shaded?: boolean, blocks: Block[] }',
+        orientation: '{ type: "orientation", orientation: "landscape"|"portrait", blocks: Block[] } – nur in der obersten Ebene: diese Bausteine auf eigenen Seiten im anderen Format (Querformat-Bereich in einem Hochformat-Blatt), gleiche Kopf-/Fußzeile',
         columns: '{ type: "columns", blocks: [{ type: "column", width?: "8cm", blocks: Block[] }, { type: "column", blocks: Block[] }] }',
         code: '{ type: "code", code: "void setup() {}", size?: 8|9|10, run?: true (Python im Browser ausführbar), view?: "result" (nur mit run) }',
       },

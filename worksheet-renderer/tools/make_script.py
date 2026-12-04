@@ -61,6 +61,7 @@ from make_worksheet import (  # noqa: E402  (Pfad muss vorher stehen)
     merge_spec,
     rel,
     render_blocks,
+    tidy_switches,
     replace_in_element,
     resolve_styles,
     unresolved_placeholders,
@@ -223,6 +224,8 @@ def render_sheets(doc, spec: dict[str, Any], course: dict[str, Any], course_dir:
     set_inline_context(doc, present, styles)
 
     elements: list[Element] = []
+    # Querformat-Bereiche: gedrehte Seitenvorlagen und Wechsel gelten über alle Blätter.
+    shared: dict[str, Any] = {"rotated_masters": {}, "switches": set()}
     for nummer, path in enumerate(sheet_specs(spec, course_dir), start=1):
         sheet = merge_spec(yaml.safe_load(path.read_text(encoding="utf-8")) or {}, course)
         set_inline_mathml(sheet)
@@ -247,9 +250,10 @@ def render_sheets(doc, spec: dict[str, Any], course: dict[str, Any], course_dir:
             "level_shift": 1,
             # Heft (GoodNotes): Schreibfelder, Platz und Umbrüche bleiben – zum Ausfüllen.
             "skip": () if spec.get("heft") else SKIP_BLOCKS,
+            **shared,
         }
         elements.extend(render_blocks(sheet.get("content"), styles, ctx))
-    return elements
+    return tidy_switches(elements, {**shared, "pagebreak_style": ensure_pagebreak_style(doc, present)})
 
 
 def insert(doc, elements: list[Element]) -> None:

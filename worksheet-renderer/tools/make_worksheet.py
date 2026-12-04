@@ -50,6 +50,7 @@ from odf.style import (
     GraphicProperties,
     ListLevelLabelAlignment,
     HeaderFooterProperties,
+    MasterPage,
     PageLayout,
     PageLayoutProperties,
     ListLevelProperties,
@@ -917,25 +918,40 @@ def ensure_overlay_styles(doc, present: set[str]) -> Style:
 def use_template_width(doc) -> None:
     """Satzbreite der Vorlage für Schreibfelder: im Querformat (Satzbreite ab 20 cm)
     so viele Karos, wie hineinpassen – sonst wie bisher 33 (16,5 cm)."""
-    global KARO_COLUMNS, TABLE_WIDTH_CM, TEXT_HEIGHT_CM
-
-    def length(value: str | None) -> float:
-        m = re.fullmatch(r"\s*(\d+(?:\.\d+)?)\s*(cm|mm|in|pt)\s*", value or "")
-        if not m:
-            return 0.0
-        return float(m.group(1)) * {"cm": 1, "mm": 0.1, "in": 2.54, "pt": 2.54 / 72}[m.group(2)]
-
     widest = 0.0
     lowest = 0.0
     for layout in doc.getElementsByType(PageLayout):
-        for props in layout.getElementsByType(PageLayoutProperties):
-            widest = max(widest, length(props.getAttribute("pagewidth"))
-                         - length(props.getAttribute("marginleft")) - length(props.getAttribute("marginright")))
-            # Höhe für Inhalt: ohne Ränder und Kopf-/Fußzeile (deren Mindesthöhe und Abstand).
-            height = length(props.getAttribute("pageheight")) - length(props.getAttribute("margintop")) - length(props.getAttribute("marginbottom"))
-            for hf in layout.getElementsByType(HeaderFooterProperties):
-                height -= length(hf.getAttribute("minheight")) + length(hf.getAttribute("marginbottom")) + length(hf.getAttribute("margintop"))
-            lowest = height if not lowest else min(lowest, height)
+        width, height = text_area_cm(layout)
+        widest = max(widest, width)
+        lowest = height if not lowest else min(lowest, height)
+    set_text_area(widest, lowest)
+
+
+def page_length_cm(value: str | None) -> float:
+    m = re.fullmatch(r"\s*(-?\d+(?:\.\d+)?)\s*(cm|mm|in|pt)\s*", value or "")
+    if not m:
+        return 0.0
+    return float(m.group(1)) * {"cm": 1, "mm": 0.1, "in": 2.54, "pt": 2.54 / 72}[m.group(2)]
+
+
+def text_area_cm(layout, rotated: bool = False) -> tuple[float, float]:
+    """Satzbreite und -höhe einer Seitenvorlage in cm (ohne Ränder, Kopf-/Fußzeile); `rotated`: gedreht."""
+    for props in layout.getElementsByType(PageLayoutProperties):
+        page_w, page_h = page_length_cm(props.getAttribute("pagewidth")), page_length_cm(props.getAttribute("pageheight"))
+        if rotated:
+            page_w, page_h = page_h, page_w
+        width = page_w - page_length_cm(props.getAttribute("marginleft")) - page_length_cm(props.getAttribute("marginright"))
+        # Höhe für Inhalt: ohne Ränder und Kopf-/Fußzeile (deren Mindesthöhe und Abstand).
+        height = page_h - page_length_cm(props.getAttribute("margintop")) - page_length_cm(props.getAttribute("marginbottom"))
+        for hf in layout.getElementsByType(HeaderFooterProperties):
+            height -= page_length_cm(hf.getAttribute("minheight")) + page_length_cm(hf.getAttribute("marginbottom")) + page_length_cm(hf.getAttribute("margintop"))
+        return width, height
+    return 0.0, 0.0
+
+
+def set_text_area(widest: float, lowest: float) -> None:
+    """Schreibfelder, Tabellen, Bilder richten sich nach dieser Satzbreite/-höhe (auch je Querformat-Bereich)."""
+    global KARO_COLUMNS, TABLE_WIDTH_CM, TEXT_HEIGHT_CM
     TEXT_HEIGHT_CM = lowest if lowest > 5 else 24.0
     KARO_COLUMNS = int(widest // KARO_CELL) if widest >= 20 else 33
     # Tabellen, Kästen, Spalten: ebenso die ganze Zeile.
@@ -2962,6 +2978,9 @@ def render_block_content(block: Any, styles: dict[str, str], ctx: dict[str, Any]
     elif kind == "pagebreak":
         out.append(P(stylename=ctx["pagebreak_style"], text=""))
 
+    elif kind == "orientation":
+        out.extend(orientation_area(block, styles, ctx))
+
     elif kind == "toc":
         out.append(toc_element(block, ctx))
 
@@ -2994,6 +3013,137 @@ def read_code(block: dict[str, Any], search: list[Path]) -> str:
             text = "\n".join(lines[(start - 1 if start else 0):(end if end else len(lines))])
         return text
     return str(block["code"])
+
+
+# --------------------------------------------------------------------------
+# Querformat-/Hochformat-Bereich
+# --------------------------------------------------------------------------
+
+def clone_element(el):
+    """Tiefe Kopie eines ODF-Elements (Kopf-/Fußzeile, Seitenlayout)."""
+    from odf.element import Text as TextNode
+    if not hasattr(el, "qname"):
+        return TextNode(el.data)
+    copy_el = Element(qname=el.qname, check_grammar=False)
+    for key, value in el.attributes.items():
+        copy_el.setAttrNS(key[0], key[1], value)
+    for child in el.childNodes:
+        copy_el.appendChild(clone_element(child))
+    return copy_el
+
+
+def master_and_layout(doc, name: str | None):
+    """Seitenvorlage `name` (sonst die erste) und ihr Seitenlayout."""
+    masters = list(doc.getElementsByType(MasterPage))
+    # Ohne Angabe gilt die Standard-Seitenvorlage.
+    master = (next((m for m in masters if m.getAttribute("name") == (name or "Standard")), None)
+              or (masters[0] if masters else None))
+    if master is None:
+        return None, None
+    layout_name = master.getAttribute("pagelayoutname")
+    layout = next((pl for pl in doc.getElementsByType(PageLayout) if pl.getAttribute("name") == layout_name), None)
+    return master, layout
+
+
+def is_landscape(layout) -> bool:
+    for props in layout.getElementsByType(PageLayoutProperties):
+        return length_cm(props.getAttribute("pagewidth")) > length_cm(props.getAttribute("pageheight"))
+    return False
+
+
+def rotated_master(ctx: dict[str, Any], master, layout) -> str:
+    """Kopie der Seitenvorlage des Blatts, um 90° gedreht – gleiche Ränder, Kopf- und Fußzeile."""
+    doc = ctx["doc"]
+    base = str(master.getAttribute("name"))
+    suffix = "Hoch" if is_landscape(layout) else "Quer"
+    name = f"{base}_{suffix}"
+    made = ctx.setdefault("rotated_masters", {})
+    if name in made:
+        return name
+    new_layout = clone_element(layout)
+    new_layout.setAttrNS(STYLENS, "name", f"{layout.getAttribute('name')}_{suffix}")
+    for props in new_layout.childNodes:
+        if getattr(props, "qname", ("", ""))[1] != "page-layout-properties":
+            continue
+        width = props.getAttrNS(FONS, "page-width")
+        height = props.getAttrNS(FONS, "page-height")
+        props.setAttrNS(FONS, "page-width", height)
+        props.setAttrNS(FONS, "page-height", width)
+        props.setAttrNS(STYLENS, "print-orientation", "portrait" if suffix == "Hoch" else "landscape")
+    doc.automaticstyles.addElement(new_layout)
+    new_master = clone_element(master)
+    new_master.setAttrNS(STYLENS, "name", name)
+    new_master.setAttrNS(STYLENS, "display-name", name)
+    new_master.setAttrNS(STYLENS, "page-layout-name", str(new_layout.getAttrNS(STYLENS, "name")))
+    if new_master.getAttrNS(STYLENS, "next-style-name"):
+        new_master.setAttrNS(STYLENS, "next-style-name", name)
+    doc.masterstyles.addElement(new_master)
+    made[name] = new_layout
+    return name
+
+
+def switch_paragraph(ctx: dict[str, Any], master: str) -> Element:
+    """Unscheinbarer Absatz, der die Seitenvorlage wechselt (neue Seite)."""
+    style_name = f"AB_Wechsel_{master}"
+    if style_name not in ctx["present"]:
+        style = Style(name=style_name, family="paragraph", parentstylename="Standard", masterpagename=master)
+        style.addElement(ParagraphProperties(margintop="0cm", marginbottom="0cm", lineheight="0.05cm"))
+        style.addElement(TextProperties(fontsize="1pt"))
+        ctx["doc"].automaticstyles.addElement(style)
+        ctx["present"].add(style_name)
+    para = P(stylename=style_name)
+    ctx.setdefault("switches", set()).add(id(para))
+    return para
+
+
+def orientation_area(block: dict[str, Any], styles: dict[str, str], ctx: dict[str, Any]) -> list[Element]:
+    """Bereich hoch/quer (`orientation`): eigene, gedrehte Seiten mit derselben Kopf-/Fußzeile, davor und
+    danach ein Seitenwechsel. Steht das Blatt schon so, bleibt es beim Inhalt."""
+    master, layout = master_and_layout(ctx["doc"], ctx.get("master"))
+    inner = block.get("blocks") or []
+    want = block.get("orientation") == "landscape"
+    if master is None or layout is None or is_landscape(layout) == want or ctx.get("in_area"):
+        return render_blocks(inner, styles, ctx)
+    name = rotated_master(ctx, master, layout)
+    saved = (KARO_COLUMNS, TABLE_WIDTH_CM, TEXT_HEIGHT_CM)
+    ctx["in_area"] = True
+    try:
+        set_text_area(*text_area_cm(layout, rotated=True))
+        body = render_blocks(inner, styles, ctx)
+    finally:
+        set_text_area_raw(*saved)
+        ctx["in_area"] = False
+    return [switch_paragraph(ctx, name), *body, switch_paragraph(ctx, str(master.getAttribute("name")))]
+
+
+def set_text_area_raw(columns: int, width: float, height: float) -> None:
+    global KARO_COLUMNS, TABLE_WIDTH_CM, TEXT_HEIGHT_CM
+    KARO_COLUMNS, TABLE_WIDTH_CM, TEXT_HEIGHT_CM = columns, width, height
+
+
+def tidy_switches(elements: list[Element], ctx: dict[str, Any]) -> list[Element]:
+    """Wechsel ohne Inhalt dazwischen fallen weg: zurück und gleich wieder gedreht (zwei Bereiche hintereinander)
+    und der Wechsel zurück am Ende des Blatts – sonst entstünden leere Seiten."""
+    switches = ctx.get("switches") or set()
+    if not switches:
+        return elements
+    brk = ctx.get("pagebreak_style")
+
+    def is_break(el) -> bool:
+        return (getattr(el, "qname", ("", ""))[1] == "p" and str(el.getAttribute("stylename") or "") == brk
+                and not el.hasChildNodes())
+
+    out: list[Element] = []
+    for el in elements:
+        # Ein eigener Seitenumbruch direkt am Wechsel: Der Wechsel beginnt ohnehin eine neue Seite.
+        if is_break(el) and out and id(out[-1]) in switches:
+            continue
+        while id(el) in switches and out and (id(out[-1]) in switches or is_break(out[-1])):
+            out.pop()  # zwei Wechsel hintereinander: nur der letzte zählt
+        out.append(el)
+    while out and id(out[-1]) in switches:
+        out.pop()
+    return out
 
 
 # --------------------------------------------------------------------------
@@ -3030,6 +3180,8 @@ def insert_content(doc, spec: dict[str, Any], styles: dict[str, str], mode: str,
     _inline["search"] = search
     ctx: dict[str, Any] = {
         "doc": doc,
+        # Seitenvorlage des Blatts (Platzhalter-Absatz) – Querformat-Bereiche drehen eine Kopie davon.
+        "master": anchor_master_page(doc, anchor) if anchor is not None else None,
         "mode": mode,
         "search": search,
         "image_index": 0,
@@ -3042,7 +3194,7 @@ def insert_content(doc, spec: dict[str, Any], styles: dict[str, str], mode: str,
         "pagebreak_style": ensure_pagebreak_style(doc, present),
         "present": present,
     }
-    elements = render_blocks(spec.get("content"), styles, ctx)
+    elements = tidy_switches(render_blocks(spec.get("content"), styles, ctx), ctx)
     elements = move_pagebreaks(elements, doc, present, ctx["pagebreak_style"])
     keep_karo_with_question(elements, doc, present)
     if mode == "loesung":
@@ -3069,7 +3221,8 @@ def insert_content(doc, spec: dict[str, Any], styles: dict[str, str], mode: str,
     # Setzt der Platzhalter-Absatz eine Seitenvorlage (z. B. „MP0“ mit Kopfzeile), ginge sie mit
     # ihm verloren – das Blatt liefe dann ohne Kopfzeile. Ein unscheinbarer Absatz übernimmt sie.
     master = anchor_master_page(doc, anchor)
-    if master:
+    # Beginnt das Blatt mit einem Querformat-Bereich, setzt dessen Wechsel die erste Seite (keine leere davor).
+    if master and not (elements and id(elements[0]) in (ctx.get("switches") or set())):
         start = Style(name="AB_SeitenStart", family="paragraph", parentstylename="Standard", masterpagename=master)
         start.addElement(ParagraphProperties(margintop="0cm", marginbottom="0cm", lineheight="0.05cm"))
         start.addElement(TextProperties(fontsize="1pt"))

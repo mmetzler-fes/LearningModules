@@ -57,7 +57,8 @@ Verweis, Wiederherstellen ohne Doppelung), Klassennotizbücher („Klasse folgt 
   Abgaben vorliegen).
 - **Verbindung lösen:** `include` → Kopie der Bausteine an dieser Stelle.
 
-## Offen
+## Geklärt (2026-12-04)
 
-- Darf ein eingebundenes Dokument selbst `include` enthalten? (Vorschlag: nein, eine Ebene.)
-- Links über Notizbücher hinweg (Fach-Notizbuch ↔ Klassennotizbuch) – erst nach Stufe A klären.
+- Eingebundene Dokumente enthalten selbst kein `include` – nur eine Ebene.
+- Klassennotizbücher sind eine Auswahl aus dem Fach-Notizbuch: Links erscheinen dort wie jedes andere
+  Lernthema, eine eigene Link-Art zwischen Notizbüchern braucht es nicht.

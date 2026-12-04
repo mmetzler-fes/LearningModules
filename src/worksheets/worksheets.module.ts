@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { NotebookNode } from '../core/entities/notebook-node.entity';
 import { NotebookPlacement } from '../core/entities/notebook-placement.entity';
+import { NotebookLink } from '../core/entities/notebook-link.entity';
 import { LearningTopic } from '../core/entities/learning-topic.entity';
 import { LearningModule } from '../core/entities/learning-module.entity';
 import { DocMirror } from '../core/entities/doc-mirror.entity';
@@ -30,7 +31,7 @@ import { GoodnotesService } from './goodnotes.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([NotebookNode, NotebookPlacement, LearningTopic, LearningModule, DocMirror, WorksheetTemplate, User, TopicLink, SystemConfig]),
+    TypeOrmModule.forFeature([NotebookNode, NotebookPlacement, NotebookLink, LearningTopic, LearningModule, DocMirror, WorksheetTemplate, User, TopicLink, SystemConfig]),
     FeaturesModule,
     NextcloudModule,
     InterchangeModule,

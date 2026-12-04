@@ -6,6 +6,7 @@ import AdmZip from 'adm-zip';
 import { dump as yamlDump } from 'js-yaml';
 import { NotebookNode } from '../core/entities/notebook-node.entity';
 import { NotebookPlacement } from '../core/entities/notebook-placement.entity';
+import { NotebookLink } from '../core/entities/notebook-link.entity';
 import { LearningTopic } from '../core/entities/learning-topic.entity';
 import { LearningModule } from '../core/entities/learning-module.entity';
 import { ImportService } from '../core/interchange/import/import.service';
@@ -70,6 +71,7 @@ export class CourseService {
     @InjectRepository(LearningModule) private readonly moduleRepo: Repository<LearningModule>,
     private readonly importer: ImportService,
     @Optional() private readonly nextcloud?: NextcloudService,
+    @Optional() @InjectRepository(NotebookLink) private readonly linkRepo?: Repository<NotebookLink>,
   ) {}
 
   /** Ein Kurs-ZIP (kurs.yaml) und keine Notebook-Datei (notebook.json)? */
@@ -142,7 +144,9 @@ export class CourseService {
     const nodes = await this.nodeRepo.find({ where: { ownerId: user.userId } });
     const root = nodes.find((n) => n.id === nodeId);
     if (!root) throw new NotFoundException('Eintrag nicht gefunden.');
-    const places = await this.placeRepo.find({ where: { ownerId: user.userId } });
+    // Plätze und 🔗 Links: verlinkte Blätter stehen an ihrer Stelle im Kurs.
+    const places = [...await this.placeRepo.find({ where: { ownerId: user.userId } }),
+      ...(this.linkRepo ? await this.linkRepo.find({ where: { ownerId: user.userId } }) : [])];
     const byOrder = (a: { orderIndex: number }, b: { orderIndex: number }) => a.orderIndex - b.orderIndex;
 
     // Reihenfolge wie im Baum: Unterordner, dann Lernthemen; Abschnitt merken.
@@ -153,6 +157,8 @@ export class CourseService {
       for (const p of places.filter((x) => x.nodeId === n.id).sort(byOrder)) order.push({ topicId: p.topicId, section: here });
     };
     visit(root, null);
+    const seen = new Set<string>();
+    order.splice(0, order.length, ...order.filter((o) => !seen.has(o.topicId) && seen.add(o.topicId)));
 
     const ownTopics = new Set((await this.topicRepo.find({ where: { ownerId: user.userId, id: In(order.map((o) => o.topicId)) }, select: ['id'] })).map((t) => t.id));
     const mods = ownTopics.size ? await this.moduleRepo.find({ where: { topicId: In([...ownTopics]) } }) : [];

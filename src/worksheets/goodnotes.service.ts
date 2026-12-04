@@ -8,6 +8,7 @@ import { LearningModule } from '../core/entities/learning-module.entity';
 import { LearningTopic } from '../core/entities/learning-topic.entity';
 import { NotebookNode } from '../core/entities/notebook-node.entity';
 import { NotebookPlacement } from '../core/entities/notebook-placement.entity';
+import { NotebookLink } from '../core/entities/notebook-link.entity';
 import { NextcloudService } from '../nextcloud/nextcloud.service';
 import { safeFolderName } from '../nextcloud/nextcloud-api';
 import { DocNumberingService } from './doc-numbering.service';
@@ -68,6 +69,7 @@ export class GoodnotesService {
     @Optional() private readonly templates?: TemplatesService,
     @Optional() private readonly nextcloud?: NextcloudService,
     @Optional() @InjectRepository(NotebookPlacement) private readonly placeRepo?: Repository<NotebookPlacement>,
+    @Optional() @InjectRepository(NotebookLink) private readonly linkRepo?: Repository<NotebookLink>,
   ) {}
 
   /**
@@ -106,8 +108,10 @@ export class GoodnotesService {
     const out: string[] = [];
     for (const kid of nodes.filter((n) => n.parentId === nodeId).sort((a, b) => a.orderIndex - b.orderIndex)) out.push(...(await this.topicIdsBelow(ownerId, nodes, kid.id)));
     const places = this.placeRepo ? await this.placeRepo.find({ where: { ownerId, nodeId } }) : [];
-    out.push(...places.sort((a, b) => a.orderIndex - b.orderIndex).map((p) => p.topicId).filter((id) => !id.startsWith('offer:')));
-    return out;
+    // 🔗 Links stehen wie Lernthemen an ihrer Stelle im Heft.
+    const links = this.linkRepo ? await this.linkRepo.find({ where: { ownerId, nodeId } }) : [];
+    out.push(...[...places, ...links].sort((a, b) => a.orderIndex - b.orderIndex).map((p) => p.topicId).filter((id) => !id.startsWith('offer:')));
+    return [...new Set(out)];
   }
 
   private async build(ownerId: string, title: string, all: LearningModule[], docs: LearningModule[], touched: Array<Date | string | undefined>, opts: HeftOpts): Promise<Heft> {

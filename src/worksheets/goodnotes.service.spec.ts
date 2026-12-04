@@ -132,6 +132,18 @@ describe('GoodNotes-Heft eines Abschnitts', () => {
     await svc.heftForNode('u1', 'S', { allowed: new Set(['d2']) });
     expect(lists[1]).toEqual(['d2']);
     await expect(svc.heftForNode('u1', 'X')).rejects.toThrow(/nicht gefunden/);
-    fs.rmSync(dir, { recursive: true, force: true });
+    // 🔗 Link auf A im Bereich S, vor C: A steht dort an seiner Stelle – aber nur einmal im Heft.
+    const linkRepo: any = { find: async ({ where }: any) => (where.nodeId === 'S' ? [{ topicId: 'a', orderIndex: 0 }] : []) };
+    const withLinks = new GoodnotesService(worksheets, numbering, topicRepo, nodeRepo, undefined, undefined, placeRepo, linkRepo);
+    (withLinks as any).dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gn-'));
+    await withLinks.heftForNode('u1', 'S');
+    expect(lists[2]).toEqual(['d1', 'd2', 'd3']);
+    const onlyLink: any = { find: async ({ where }: any) => (where.nodeId === 'S' ? [{ topicId: 'c', orderIndex: 0 }] : []) };
+    const emptyPlaces: any = { find: async () => [] };
+    const linked = new GoodnotesService(worksheets, numbering, topicRepo, nodeRepo, undefined, undefined, emptyPlaces, onlyLink);
+    (linked as any).dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gn-'));
+    await linked.heftForNode('u1', 'S');
+    expect(lists[3]).toEqual(['d3']);
+    for (const d of [dir, (withLinks as any).dir, (linked as any).dir]) fs.rmSync(d, { recursive: true, force: true });
   });
 });

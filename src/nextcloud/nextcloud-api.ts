@@ -237,7 +237,7 @@ export class ShareClient {
   async put(parts: string[], data: Buffer, contentType: string): Promise<string> {
     const res = await this.request('PUT', parts, { body: new Uint8Array(data), headers: { 'Content-Type': contentType || 'application/octet-stream' } });
     if (!res.ok) this.fail(res.status, 'Hochladen', data.length);
-    return String(res.headers?.get?.('oc-etag') || res.headers?.get?.('etag') || '').replace(/"/g, '');
+    return String(res.headers?.get?.('oc-etag') || res.headers?.get?.('etag') || '').trim().replace(/^W\//i, '').replace(/"/g, '');
   }
 
   /** ETag und Größe (Ordner: Gesamtgröße); null, wenn es den Pfad nicht gibt. */
@@ -251,7 +251,7 @@ export class ShareClient {
     return {
       isFolder,
       size: Number(isFolder ? tag('size') || tag('quota-used-bytes') : tag('getcontentlength')) || 0,
-      etag: tag('getetag').replace(/&quot;|"/g, ''),
+      etag: tag('getetag').trim().replace(/^W\//i, '').replace(/&quot;|"/g, ''),
     };
   }
 

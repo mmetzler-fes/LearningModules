@@ -98,7 +98,14 @@ export async function mirrorDocs(
   root: string[],
   docs: DesiredDoc[],
   records: Map<string, MirrorRecord>,
-  opts: { storeKey: string; now?: Date },
+  opts: {
+    storeKey: string;
+    now?: Date;
+    /** Nach jedem geschriebenen/geänderten Dokument sofort speichern, damit ein Abbruch keine ETags/Hashes vergisst. */
+    onRecord?: (rec: MirrorRecord) => Promise<void> | void;
+    /** Sofort melden, wenn ein gelöschtes Dokument gesichert wurde. */
+    onRemoved?: (moduleId: string) => Promise<void> | void;
+  },
 ): Promise<{ records: Map<string, MirrorRecord>; removed: string[]; report: MirrorReport }> {
   const now = opts.now || new Date();
   const today = now.toISOString().slice(0, 10);
@@ -139,6 +146,7 @@ export async function mirrorDocs(
       ? { ...old, files: old.files.map((f) => ({ ...f, path: [...f.path] })) }
       : { moduleId: doc.moduleId, storeKey: opts.storeKey, files: [], hash: null, status: 'ok', error: null };
     out.set(doc.moduleId, rec);
+    let dirty = !old || old.storeKey !== opts.storeKey || old.status !== 'ok' || old.error !== null;
     try {
       const arts: MirrorArt[] = [...doc.formats.filter((a) => PRINT_ARTS.includes(a)), 'yaml'];
       // 1. Nicht mehr gewünschte Formate sichern, verschobene Dokumente umziehen.
@@ -146,18 +154,26 @@ export async function mirrorDocs(
         if (!arts.includes(f.art)) {
           await backup(f.path);
           rec.files = rec.files.filter((x) => x !== f);
+          dirty = true;
+          await opts.onRecord?.(rec);
           continue;
         }
         const target = desiredPath(doc, f.art);
         if (same(f.path, target)) continue;
         const st = await nc.stat(abs(f.path));
-        if (!st) { rec.files = rec.files.filter((x) => x !== f); continue; } // fehlt – wird neu geschrieben
+        if (!st) {
+          rec.files = rec.files.filter((x) => x !== f);
+          dirty = true;
+          continue; // fehlt – wird neu geschrieben
+        }
         if (await nc.stat(abs(target))) await backup(target);
         await nc.ensureFolder(abs(dirOf(target)));
         await nc.move(abs(f.path), abs(target));
         vacated.add(JSON.stringify(dirOf(f.path)));
         f.path = target;
         report.moved++;
+        dirty = true;
+        await opts.onRecord?.(rec);
       }
       // 2. Neu drucken, wenn sich etwas geändert hat oder eine Datei fehlt.
       const missing = arts.filter((a) => !rec.files.some((f) => f.art === a));
@@ -170,15 +186,22 @@ export async function mirrorDocs(
           const known = rec.files.find((f) => f.art === art);
           const written = await write(desiredPath(doc, art), data, art, known);
           rec.files = [...rec.files.filter((f) => f.art !== art), written];
+          dirty = true;
+          // ETag der geschriebenen Datei sofort sichern – selbst bei Abbruch mitten im Dokument
+          // gilt diese Datei beim nächsten Lauf als eigene Fassung (kein falsches _Gesichert (2)/(3)/(4)).
+          await opts.onRecord?.(rec);
         }
         rec.hash = doc.hash;
+        dirty = true;
       }
       rec.status = 'ok';
       rec.error = null;
+      if (dirty) await opts.onRecord?.(rec);
     } catch (err: any) {
       rec.status = 'error';
       rec.error = String(err?.response?.message || err?.message || err).slice(0, 300);
       report.errors.push({ moduleId: doc.moduleId, error: rec.error });
+      await opts.onRecord?.(rec);
     }
   }
 
@@ -190,6 +213,7 @@ export async function mirrorDocs(
       for (const f of rec.files) await backup(f.path).catch(() => undefined);
     }
     removed.push(moduleId);
+    await opts.onRemoved?.(moduleId);
   }
 
   // Leer gewordene Ordner entfernen (nie die Wurzel oder _Gesichert).

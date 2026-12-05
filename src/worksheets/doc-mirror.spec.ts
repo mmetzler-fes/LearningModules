@@ -190,4 +190,60 @@ describe('mirrorDocs', () => {
     expect(r.records.get('m1')!.storeKey).toBe('school:9');
     expect(nc.names()).toContain('Arbeitsblätter/Arduino/01 Grundlagen/01 Erste LED.odt');
   });
+
+  it('Abbruch mitten im Lauf: bereits geschriebene Dokumente bleiben gemerkt (kein _Gesichert (2))', async () => {
+    const nc = new FakeNc();
+    const persisted = new Map<string, MirrorRecord>();
+    const onRecord = (rec: MirrorRecord) => {
+      persisted.set(rec.moduleId, { ...rec, files: rec.files.map((f) => ({ ...f, path: [...f.path] })) });
+    };
+
+    const d1 = doc({ moduleId: 'm1', base: '01 Erste LED' });
+    const d2 = doc({ moduleId: 'm2', base: '02 Zweite LED' });
+    // Simuliert einen harten Server-Abbruch während des zweiten Dokuments (nachdem die erste Datei von d2 bereits hochgeladen wurde)
+    const origPut = nc.put.bind(nc);
+    let puts = 0;
+    nc.put = async (p: string[], data: Buffer) => {
+      puts++;
+      if (puts === 5) throw new Error('ABBRUCH'); // 3 Dateien von d1 + 1 Datei von d2 durch, dann Crash bei 2. Datei von d2
+      return origPut(p, data);
+    };
+
+    const first = await mirrorDocs(nc, ROOT, [d1, d2], new Map(), { storeKey: 'own:1', now: new Date('2026-10-21T10:00:00Z'), onRecord });
+    expect(first.report.errors).toHaveLength(1);
+    expect(persisted.get('m1')).toMatchObject({ hash: 'h1', status: 'ok' });
+    expect(persisted.get('m2')!.files).toHaveLength(1); // ETag der bereits hochgeladenen odt wurde sofort gemerkt
+
+    // Nächster Lauf nach Neustart: d1 wird gar nicht neu gedruckt, und für d2 wird NICHTS nach _Gesichert verschoben!
+    nc.put = origPut;
+    const d1Next = doc({ moduleId: 'm1', base: '01 Erste LED' });
+    const d2Next = doc({ moduleId: 'm2', base: '02 Zweite LED' });
+    const second = await mirrorDocs(nc, ROOT, [d1Next, d2Next], persisted, { storeKey: 'own:1', now: new Date('2026-10-21T11:00:00Z'), onRecord });
+    expect(d1Next.renders).toBe(0);
+    expect(d2Next.renders).toBe(1);
+    expect(second.report.saved).toBe(0);
+    expect(nc.names().some((n) => n.includes('_Gesichert'))).toBe(false);
+  });
+
+  it('unveränderte Dokumente lösen kein onRecord aus; entfernte melden onRemoved', async () => {
+    const nc = new FakeNc();
+    const first = await run(nc, [doc()]);
+    const savedIds: string[] = [];
+    const removedIds: string[] = [];
+    await mirrorDocs(nc, ROOT, [doc()], first.records, {
+      storeKey: 'own:1',
+      now: new Date('2026-10-21T10:00:00Z'),
+      onRecord: (r) => { savedIds.push(r.moduleId); },
+      onRemoved: (id) => { removedIds.push(id); },
+    });
+    expect(savedIds).toEqual([]);
+    expect(removedIds).toEqual([]);
+
+    await mirrorDocs(nc, ROOT, [], first.records, {
+      storeKey: 'own:1',
+      now: new Date('2026-10-21T10:00:00Z'),
+      onRemoved: (id) => { removedIds.push(id); },
+    });
+    expect(removedIds).toEqual(['m1']);
+  });
 });

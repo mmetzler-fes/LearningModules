@@ -134,6 +134,16 @@ export class DocMirrorService implements OnApplicationBootstrap {
     };
 
     const templateOf = this.templates.resolver(userId, nodes);
+    const tplHashes = new Map<string, string>();
+    const templateStamp = (tpl: { id: string; data: string } | null) => {
+      if (!tpl) return null;
+      let h = tplHashes.get(tpl.id);
+      if (!h) {
+        h = `${tpl.id}@${crypto.createHash('sha256').update(tpl.data || '').digest('hex').slice(0, 16)}`;
+        tplHashes.set(tpl.id, h);
+      }
+      return h;
+    };
     const docs: DesiredDoc[] = [];
     for (const info of n.docs.values()) {
       const mod = modById.get(info.moduleId);
@@ -154,7 +164,7 @@ export class DocMirrorService implements OnApplicationBootstrap {
         folder: folderOf(info.nodeId),
         base: safeFolderName(info.nummer !== null ? `${String(info.nummer).padStart(2, '0')} ${mod.title}` : mod.title),
         formats,
-        hash: crypto.createHash('sha256').update(JSON.stringify({ v: RENDER_EPOCH, resolved, title: mod.title, header, course: ctx.course, formats, template: tpl ? `${tpl.id}@${new Date(tpl.updatedAt).getTime()}` : null, ...(quick !== null ? { quick } : {}) })).digest('hex'),
+        hash: crypto.createHash('sha256').update(JSON.stringify({ v: RENDER_EPOCH, resolved, title: mod.title, header, course: ctx.course, formats, template: templateStamp(tpl), ...(quick !== null ? { quick } : {}) })).digest('hex'),
         handMaintained: !!mod.content?.handMaintained,
         yaml: yamlDump({ titel: mod.title, ...spec }, { lineWidth: -1, noRefs: true }),
         render: async (arts) => {
@@ -170,18 +180,32 @@ export class DocMirrorService implements OnApplicationBootstrap {
     const records = new Map<string, MirrorRecord>(rows.map((r) => [r.moduleId, {
       moduleId: r.moduleId, storeKey: r.storeKey, files: r.files as any, hash: r.hash, status: r.status, error: r.error,
     }]));
-    const result = await mirrorDocs(store.nc, store.root, docs, records, { storeKey: store.key });
-
     const rowByModule = new Map(rows.map((r) => [r.moduleId, r]));
-    const save: DocMirror[] = [];
-    for (const rec of result.records.values()) {
+    const persistRecord = async (rec: MirrorRecord) => {
       const row = rowByModule.get(rec.moduleId) || this.mirrorRepo.create({ id: crypto.randomUUID(), ownerId: userId, moduleId: rec.moduleId });
-      Object.assign(row, { storeKey: rec.storeKey, files: rec.files, hash: rec.hash, status: rec.status, error: rec.error });
-      save.push(row);
-    }
-    if (save.length) await this.mirrorRepo.save(save);
-    const gone = rows.filter((r) => result.removed.includes(r.moduleId));
-    if (gone.length) await this.mirrorRepo.remove(gone);
+      Object.assign(row, {
+        storeKey: rec.storeKey,
+        files: rec.files.map((f) => ({ ...f, path: [...f.path] })),
+        hash: rec.hash,
+        status: rec.status,
+        error: rec.error,
+      });
+      await this.mirrorRepo.save(row);
+      rowByModule.set(rec.moduleId, row);
+    };
+    const persistRemoved = async (moduleId: string) => {
+      const row = rowByModule.get(moduleId);
+      if (row) {
+        await this.mirrorRepo.remove(row);
+        rowByModule.delete(moduleId);
+      }
+    };
+
+    const result = await mirrorDocs(store.nc, store.root, docs, records, {
+      storeKey: store.key,
+      onRecord: persistRecord,
+      onRemoved: persistRemoved,
+    });
     return { report: result.report };
   }
 

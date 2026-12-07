@@ -1140,6 +1140,9 @@ export class ModulesView {
 
     if (!title || !type) { this.app.showToast(t('module.missing.fields'), 'error'); return; }
 
+    // Visuelle Dokumentänderungen werden debounced. Vor dem Sammeln des
+    // gespeicherten Inhalts synchron in das hidden DocSpec-Feld übernehmen.
+    window.dispatchEvent(new CustomEvent('lm-document-save-sync'));
     const content = state.contentEditor.collectData();
     // Formelaufgabe: Formeln und Variablen vor dem Speichern prüfen – sonst
     // sähen Schüler nur eine Fehlermeldung.
@@ -1214,6 +1217,9 @@ export class ModulesView {
       await this._discardDraft();
       this._newModuleId = null;
       const savedId = state.editingModuleId;
+      window.dispatchEvent(new CustomEvent('lm-document-saved', {
+        detail: { moduleId: savedId || moduleData.id, content },
+      }));
       if (savedId) workspace.drop(`m|${savedId}`);
       this._resetModuleForm();
       await this._afterEditor(this.backView(), savedId);

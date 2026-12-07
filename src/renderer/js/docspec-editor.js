@@ -904,6 +904,16 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     textarea.value = toYaml(pm.getSpec());
     update();
   };
+  const syncDocumentSave = () => {
+    if (mode === 'visual') fromVisual();
+    else if (mode === 'markdown') {
+      textarea.value = toYaml(pmToSpec(markdownToPm(markdownEl.value)));
+      update();
+    } else {
+      update();
+    }
+  };
+  window.addEventListener('lm-document-save-sync', syncDocumentSave);
 
   const setMode = (next) => {
     if (next === 'visual') {

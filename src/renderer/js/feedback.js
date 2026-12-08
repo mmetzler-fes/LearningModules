@@ -48,6 +48,8 @@ function context() {
     view,
     tab: document.querySelector('.ws-tab.active .ws-tab-title')?.textContent || null,
     ink: document.querySelector('.ink-overlay')?.getAttribute('aria-label') || null,
+    // Stift-Editor: Werkzeug, Stift, letzte Touch-/Klick-Ereignisse (✋ = Standard verhindert), Auslastung – zur Fehlersuche
+    inkDiag: (() => { try { return document.querySelector('.ink-overlay')?._diag?.() || null; } catch (_) { return null; } })(),
     role: appRef?.state?.currentUser?.role || null,
     screen: `${window.innerWidth}×${window.innerHeight} @${window.devicePixelRatio || 1}`,
     touch: window.matchMedia('(pointer: coarse)').matches,

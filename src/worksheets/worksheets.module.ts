@@ -18,6 +18,7 @@ import { NextcloudModule } from '../nextcloud/nextcloud.module';
 import { WorksheetsController } from './worksheets.controller';
 import { OrientationSyncService } from './orientation-sync.service';
 import { IncludeSyncService } from './include-sync.service';
+import { ExamAttempt } from '../core/entities/exam-attempt.entity';
 import { WorksheetsService } from './worksheets.service';
 import { WorksheetRendererClient } from './renderer.client';
 import { PdfAiClient } from './pdf-ai.client';
@@ -32,7 +33,7 @@ import { GoodnotesService } from './goodnotes.service';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([NotebookNode, NotebookPlacement, NotebookLink, LearningTopic, LearningModule, DocMirror, WorksheetTemplate, User, TopicLink, SystemConfig]),
+    TypeOrmModule.forFeature([NotebookNode, NotebookPlacement, NotebookLink, LearningTopic, LearningModule, DocMirror, WorksheetTemplate, User, TopicLink, SystemConfig, ExamAttempt]),
     FeaturesModule,
     NextcloudModule,
     InterchangeModule,

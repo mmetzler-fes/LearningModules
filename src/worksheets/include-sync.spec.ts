@@ -63,4 +63,26 @@ describe('Dokument einbinden (include)', () => {
     expect(updates.ab.spec.content[1]).toEqual(docs[1].content.spec.content[1]); // fremdes Lernthema: unverändert
     expect(updates.ka.spec.content[0]).toMatchObject({ changed: true, blocks: [{ type: 'text', text: 'alt' }] });
   });
+
+  it('Status: wo eingebunden, Abgaben der Klassenarbeit nur als Anzahl', async () => {
+    const docs = [
+      { id: 'src', topicId: 'tQuelle', parentId: null, content: { kind: 'klassenarbeit', spec: SRC } },
+      { id: 'ab', topicId: 'tAB', parentId: null, content: { spec: { content: [include()] } } },
+      { id: 'ka', topicId: 'tKA', parentId: null, content: { kind: 'klassenarbeit', spec: { content: [include({ changed: true })] } } },
+    ];
+    const moduleRepo = { find: jest.fn(async () => docs) };
+    const topicRepo = { find: jest.fn(async () => [{ id: 'tQuelle', title: 'Ohm' }, { id: 'tAB', title: 'AB' }, { id: 'tKA', title: 'KA' }]) };
+    const linkRepo = { find: jest.fn(async () => [{ id: 'l1', selection: [{ topicId: 'tQuelle' }] }, { id: 'l2', selection: [{ topicId: 'tAnders' }] }]) };
+    const attemptRepo = { find: jest.fn(async () => [{ id: 'a1', submittedAt: new Date() }, { id: 'a2', submittedAt: null }]) };
+    const svc = new IncludeSyncService(moduleRepo as any, topicRepo as any, linkRepo as any, attemptRepo as any);
+    const st = await svc.includeStatus('u1', 'tQuelle');
+    expect(st.usedIn).toEqual([
+      { topicId: 'tAB', title: 'AB', exam: false, changed: false },
+      { topicId: 'tKA', title: 'KA', exam: true, changed: true },
+    ]);
+    expect(st.exam).toEqual({ assigned: true, started: 2, submitted: 1 });
+    expect((attemptRepo.find.mock.calls[0] as any)[0].where.linkId._value).toEqual(['l1']);
+    // fremdes Lernthema: nichts
+    expect(await svc.includeStatus('u1', 'tFremd')).toEqual({ usedIn: [], exam: null });
+  });
 });

@@ -12,6 +12,7 @@ import { WORKSHEET_OUTPUTS, WorksheetOutput } from './renderer.client';
 import type { PdfImportMode } from './worksheets.service';
 import { PdfImportJobs } from './pdf-import-jobs.service';
 import { GoodnotesService } from './goodnotes.service';
+import { IncludeSyncService } from './include-sync.service';
 import { baseUrl } from '../core/share/link-url';
 
 const MAX_PDF_BYTES = 40 * 1024 * 1024;
@@ -35,7 +36,14 @@ export class WorksheetsController {
     private readonly features: FeaturesService,
     private readonly pdfJobs: PdfImportJobs,
     private readonly goodnotes: GoodnotesService,
+    private readonly includes: IncludeSyncService,
   ) {}
+
+  /** Dokument einbinden: Wo ist das Lernthema eingebunden, Abgaben der Klassenarbeit (Anzahlen). */
+  @Get('includes/:topicId')
+  includeStatus(@Request() req: any, @Param('topicId') topicId: string) {
+    return this.includes.includeStatus(req.user.userId, topicId);
+  }
 
   // ---- Vorlagen (eigene und der Schule) ----
 

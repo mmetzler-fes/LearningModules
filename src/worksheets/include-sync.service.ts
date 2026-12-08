@@ -4,6 +4,7 @@ import { In, Repository } from 'typeorm';
 import { LearningModule } from '../core/entities/learning-module.entity';
 import { LearningTopic } from '../core/entities/learning-topic.entity';
 import { TopicLink } from '../core/entities/topic-link.entity';
+import { ExamAttempt } from '../core/entities/exam-attempt.entity';
 import { docChanged, docChanges } from '../core/events/doc-changes';
 import { includeLib } from './docspec';
 
@@ -65,7 +66,38 @@ export class IncludeSyncService implements OnApplicationBootstrap {
     @InjectRepository(LearningModule) private readonly moduleRepo: Repository<LearningModule>,
     @InjectRepository(LearningTopic) private readonly topicRepo: Repository<LearningTopic>,
     @InjectRepository(TopicLink) private readonly linkRepo: Repository<TopicLink>,
+    @InjectRepository(ExamAttempt) private readonly attemptRepo?: Repository<ExamAttempt>,
   ) {}
+
+  /**
+   * Für den Modul-Editor: Wo ist das Dokument dieses Lernthemas eingebunden (`usedIn`), und – ist es selbst eine
+   * Klassenarbeit – wie viele Schüler sie über aktive Links schon begonnen bzw. abgegeben haben (`exam`).
+   * Nur eigene Lernthemen; Schülernamen verlassen den Server nicht, nur Anzahlen.
+   */
+  async includeStatus(userId: string, topicId: string) {
+    const topics = await this.topicRepo.find({ where: { ownerId: userId }, select: ['id', 'title'] });
+    const titles = new Map(topics.map((t) => [t.id, t.title || '']));
+    if (!titles.has(topicId)) return { usedIn: [], exam: null };
+    const docs = await this.moduleRepo.find({ where: { topicId: In([...titles.keys()]), type: 'document' }, select: ['id', 'topicId', 'parentId', 'content'] });
+    const lib = includeLib();
+    const usedIn = docs
+      .filter((d) => !d.parentId && d.topicId !== topicId && lib.includedTopicIds(d.content?.spec).includes(topicId))
+      .map((d) => ({
+        topicId: d.topicId,
+        title: titles.get(d.topicId) || '',
+        exam: isExam(d.content),
+        changed: lib.includesOf(d.content?.spec).some((b: any) => b.topicId === topicId && b.changed),
+      }));
+    const own = docs.find((d) => !d.parentId && d.topicId === topicId);
+    let exam: { assigned: boolean; started: number; submitted: number } | null = null;
+    if (own && isExam(own.content)) {
+      const links = await this.linkRepo.find({ where: { ownerId: userId, active: true }, select: ['id', 'selection'] });
+      const linkIds = links.filter((l) => (l.selection || []).some((s: any) => s.topicId === topicId)).map((l) => l.id);
+      const attempts = linkIds.length && this.attemptRepo ? await this.attemptRepo.find({ where: { teacherId: userId, linkId: In(linkIds) }, select: ['id', 'submittedAt'] }) : [];
+      exam = { assigned: linkIds.length > 0, started: attempts.length, submitted: attempts.filter((a) => a.submittedAt).length };
+    }
+    return { usedIn, exam };
+  }
 
   onApplicationBootstrap() {
     docChanges.on('changed', (userId: string) => this.schedule(userId));

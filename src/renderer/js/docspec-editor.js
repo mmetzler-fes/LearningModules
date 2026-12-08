@@ -19,7 +19,7 @@ import { mathmlToLatex, mathmlForEditing, looksLikeMathml } from '../lm-editor/s
 import { ensureBlockIds, stampBlockIds } from '../lm-editor/src/doc/ids.js';
 import { newlineIndent, shiftLines, reindentPaste, insertAfterItem } from './yaml-edit.js';
 import { pickQuiz as pickQuizFrom } from './quiz-picker.js';
-import { pickInclude, openIncludeDialog } from './include-picker.js';
+import { pickInclude, openIncludeDialog, fetchIncludeStatus } from './include-picker.js';
 import { pickPdfBlocks } from './views/attachment-convert.js';
 import { arrangeGroup } from './image-arrange.js';
 import { markPageBreaks } from '../lm-editor/src/doc/page-breaks.js';
@@ -160,6 +160,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
   root.className = 'form-group ds-editor';
   root.innerHTML = `
     <div class="ds-editor-header hint" hidden></div>
+    <div class="ds-editor-included hint" hidden></div>
     <div class="ds-editor-panes">
       <div class="ds-editor-left">
         <div class="ds-mode admin-tabs">
@@ -204,6 +205,16 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
   const headerEl = root.querySelector('.ds-editor-header');
   const titleInput = document.getElementById('moduleTitle');
   const moduleId = moduleSource();
+
+  // Quelle eingebundener Dokumente: sagen, wo sie überall steht – Änderungen hier kommen dort an (Stufe C).
+  void (async () => {
+    const st = await fetchIncludeStatus(topicSource());
+    const used = st?.usedIn || [];
+    const el = root.querySelector('.ds-editor-included');
+    if (!used.length || !el) return;
+    el.hidden = false;
+    el.innerHTML = `🔗 Eingebunden in ${used.map((u) => `„${escapeHtml(u.title || 'Lernthema')}“${u.exam ? ' (Klassenarbeit)' : ''}`).join(', ')} – Änderungen kommen dort beim Speichern an${used.some((u) => u.exam) ? '; zugewiesene Klassenarbeiten behalten ihren Stand, bis du dort übernimmst' : ''}.`;
+  })();
 
   // Platz im Notebook: Nummer, Kopfzeile, Verweisziele (nur für gespeicherte Module).
   let ctx = null;
@@ -1328,7 +1339,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       return;
     }
     if (block.type === 'include') {
-      openIncludeDialog(block, { apply, remove: () => apply(null) });
+      openIncludeDialog(block, { apply, remove: () => apply(null), topicId: topicSource() });
       return;
     }
     openBlockDialog(block, { apply, remove: () => apply(null) });

@@ -34,6 +34,18 @@ export async function fetchIncludeSource(topicId) {
   return { title: doc.title || '', spec, orientation };
 }
 
+/**
+ * Wo ist das Lernthema eingebunden ({ usedIn: [{ topicId, title, exam, changed }] }), und ist es eine Klassenarbeit:
+ * wie viele haben sie begonnen bzw. abgegeben ({ exam: { assigned, started, submitted } }). null, wenn nicht abrufbar.
+ */
+export async function fetchIncludeStatus(topicId) {
+  if (!topicId) return null;
+  try {
+    const res = await fetch(`/api/worksheets/includes/${encodeURIComponent(topicId)}`, authed());
+    return res.ok ? await res.json() : null;
+  } catch (_) { return null; }
+}
+
 /** Baustein mit frischer Abschrift der Quelle (Titel = Lernthema). */
 export async function includeFromSource(include, topicTitle = '') {
   const src = await fetchIncludeSource(include.topicId);
@@ -107,14 +119,15 @@ export async function pickInclude(topicId = null) {
  * Doppelklick auf ein eingebundenes Dokument: übernehmen (frische Abschrift), Verbindung lösen (eigene Kopie),
  * entfernen. `apply(next)`: Baustein oder Liste von Bausteinen an seiner Stelle; `remove()`.
  */
-export function openIncludeDialog(block, { apply, remove, isExam = false }) {
+export function openIncludeDialog(block, { apply, remove, topicId = null }) {
   const overlay = document.createElement('div');
   overlay.className = 'confirm-overlay';
   const at = block.at ? new Date(block.at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '';
   overlay.innerHTML = `<div class="import-modules-card">
       <h3>🔗 ${escapeHtml(block.title || 'Eingebundenes Dokument')}</h3>
       <p class="hint">Eingebunden aus dem Lernthema „${escapeHtml(block.title || '')}“ – bearbeitet wird es dort.${at ? ` Stand: ${escapeHtml(at)}.` : ''}</p>
-      ${block.changed ? `<p class="hint"><strong>⚠️ Die Quelle wurde geändert.</strong> ${isExam ? 'Diese Klassenarbeit ist schon zugewiesen und behält ihren Stand, bis du übernimmst – Antworten zu geänderten Aufgaben passen danach evtl. nicht mehr.' : 'Mit „Übernehmen“ kommt der neue Stand hierher.'}</p>` : ''}
+      ${block.changed ? '<p class="hint"><strong>⚠️ Die Quelle wurde geändert.</strong> Mit „Übernehmen“ kommt der neue Stand hierher.</p>' : ''}
+      <p class="hint ds-inc-exam" hidden></p>
       <p class="hint ds-inc-status" role="status"></p>
       <div class="confirm-actions">
         <button type="button" class="btn btn-primary ds-inc-take">↻ ${block.changed ? 'Änderung übernehmen' : 'Neu von der Quelle holen'}</button>
@@ -126,6 +139,17 @@ export function openIncludeDialog(block, { apply, remove, isExam = false }) {
   document.body.appendChild(overlay);
   const status = overlay.querySelector('.ds-inc-status');
   const close = () => overlay.remove();
+  // Klassenarbeit, die schon läuft: vor dem Übernehmen sagen, wie viele schon begonnen/abgegeben haben.
+  let exam = null;
+  const examLoaded = fetchIncludeStatus(topicId).then((st) => {
+    exam = st?.exam || null;
+    const el = overlay.querySelector('.ds-inc-exam');
+    if (!exam?.assigned) return;
+    el.hidden = false;
+    el.innerHTML = exam.started
+      ? `<strong>⚠️ Klassenarbeit läuft:</strong> ${exam.started} Schüler ${exam.started === 1 ? 'hat' : 'haben'} begonnen, ${exam.submitted} abgegeben. Antworten zu geänderten Aufgaben passen nach dem Übernehmen evtl. nicht mehr.`
+      : 'Diese Klassenarbeit ist zugewiesen und behält ihren Stand, bis du übernimmst. Begonnen hat noch niemand.';
+  });
   overlay.querySelector('.ds-inc-close').addEventListener('click', close);
   overlay.addEventListener('click', (ev) => { if (ev.target === overlay) close(); });
   overlay.querySelector('.ds-inc-remove').addEventListener('click', () => { close(); remove(); });
@@ -135,6 +159,8 @@ export function openIncludeDialog(block, { apply, remove, isExam = false }) {
     apply(unlinkInclude(block));
   });
   overlay.querySelector('.ds-inc-take').addEventListener('click', async () => {
+    await examLoaded;
+    if (exam?.started && !confirm(`${exam.started} Schüler ${exam.started === 1 ? 'hat' : 'haben'} die Klassenarbeit schon begonnen (${exam.submitted} abgegeben). Trotzdem den neuen Stand der Quelle übernehmen?`)) return;
     status.textContent = '⏳ Quelle wird geladen …';
     const res = await includeFromSource(block);
     if (res.error) { status.textContent = `❌ ${res.error}`; return; }

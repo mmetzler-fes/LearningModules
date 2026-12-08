@@ -80,8 +80,10 @@ eingebundene Dokument ohne eigene Anpassung. `IncludeSyncService` (src/worksheet
 - Einfrieren: Klassenarbeit, deren Lernthema in einem aktiven Link steht → nur `changed: true`
   („Quelle geändert“), übernommen wird von Hand im Dialog.
 - Druck und Seitenrechnung lösen `include` auf (`expandIncludes`); andere Ausrichtung der Quelle → Bereich (Stufe B).
-- Offen: Anzeige im Blatt in der anderen Ausrichtung (nur Druck und Seitenrechnung drehen), Prüfung „keine Abgaben“
-  vor dem Übernehmen, Hinweis an der Quelle („eingebunden in …“).
+- Im Blatt: andere Ausrichtung der Quelle → der Baustein ist zugleich ein Bereich hoch/quer (`ds-orientation`).
+- Übernehmen in eine zugewiesene Klassenarbeit: Dialog nennt begonnen/abgegeben (Anzahlen aus `exam_attempts`
+  der aktiven Links), Rückfrage, wenn schon jemand begonnen hat – `GET /api/worksheets/includes/:topicId`.
+- An der Quelle: Modul-Editor zeigt „🔗 Eingebunden in …“ (gleicher Endpunkt, `usedIn`).
 
 
 - Baustein `include` mit `topicId`; zeigt das Dokument des Lernthemas nur lesend, bearbeitet wird an der

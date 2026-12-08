@@ -7274,3 +7274,6 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 .ai-mode-icon { font-size: 1.8em; }
 .ai-mode-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
 .ai-undo { margin-left: 6px; }
+
+/* Quelle eingebundener Dokumente: wo sie steht (docspec-editor.js, Stufe C) */
+.ds-editor-included:not([hidden]) { margin: 4px 0 6px; padding: 4px 10px; border-left: 3px solid #94a3b8; background: rgba(148, 163, 184, .12); border-radius: 4px; font-size: 0.88em; }

@@ -243,6 +243,6 @@ export async function openFeedback(blob = null) {
 /** Einmal beim Start: Stift-Editor und Tab-Leiste bieten 💬 an. */
 export function initFeedback(app) {
   appRef = app;
-  initInputTrace();
+  try { initInputTrace(); } catch (_) { /* ohne Aufzeichnung */ }
   window.lmOpenFeedback = (blob) => { void openFeedback(blob || null); };
 }

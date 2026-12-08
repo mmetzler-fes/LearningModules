@@ -5,6 +5,7 @@ import { DEFAULT_IMAGE_STYLE, parseImageWords, buildImagePrompt, matchImageFiles
 import { DocPromptView } from './doc-prompt-view.js';
 import { PromptMaterial, presetPromptMaterial, resetPromptMaterial } from './prompt-material.js';
 import { copyWhenReady, mountAnswerBox } from './ai-answer.js';
+import { mountAiAssistant } from './ai-bridge-dialog.js';
 
 // ==================== KI-PROMPT-GENERATOR ====================
 
@@ -26,34 +27,15 @@ export class AiPromptView {
     this.box = document.getElementById('aiPromptPanel');
     this.target = { nodeId: null, topicId: null, label: '' };
     this.run = { topicId: null, title: '', count: 0, docs: [] };
-    // Zwei Wege (Feedback 2026-12-07): erst wählen, dann nur der gewählte. „mcp“ öffnet den Dialog der Live-Verbindung.
-    this._mode = null;
-    document.querySelectorAll('[data-ai-mode]').forEach((b) => b.addEventListener('click', () => this.chooseMode(b.dataset.aiMode)));
-    document.getElementById('btnAiModeBack')?.addEventListener('click', () => this.chooseMode(null));
+    // Die Seite KI-Assistent (Reiter MCP | Copy & Paste) – dieses Formular ist darin „Neu erstellen“.
+    this._assistant = null;
+    this._pending = null;
   }
 
-  /** Weg wählen: 'paste' zeigt den Prompt-Ablauf, 'mcp' den Dialog der Live-Verbindung, null die Auswahl. */
-  chooseMode(mode) {
-    if (mode === 'mcp') {
-      this._mode = null;
-      this._showMode();
-      void import('./ai-bridge-dialog.js').then((m) => m.openAiBridgeDialog(this.app, { onDone: () => this.app.notebooksView?.refresh?.() }));
-      return;
-    }
-    this._mode = mode === 'paste' ? 'paste' : null;
-    this._showMode();
-    if (this._mode === 'paste') {
-      if (this.box && !this.form) this._render();
-      this._syncSteps();
-      this._renderRun();
-    }
-  }
-
-  _showMode() {
-    const paste = this._mode === 'paste';
-    document.getElementById('aiModeChooser')?.classList.toggle('hidden', paste);
-    document.getElementById('aiPasteBar')?.classList.toggle('hidden', !paste);
-    this.box?.classList.toggle('hidden', !paste);
+  /** Seite KI-Assistent öffnen: `{ tab: 'mcp'|'new'|'change', items, onDone }` (ai-bridge-dialog.js). */
+  async openAssistant(opts = {}) {
+    this._pending = opts;
+    await this.app.navigateToView('teacher-ai-prompt');
   }
 
   _docsOn() {
@@ -61,9 +43,10 @@ export class AiPromptView {
   }
 
   refresh() {
-    // Beim Öffnen zuerst die Auswahl der Wege – außer aus dem Notizbuch mit Ziel (openFor): gleich Copy & Paste.
-    if (!this._keepMode) this._mode = null;
-    this._showMode();
+    const host = document.getElementById('aiAssistant');
+    if (!this._assistant && host && this.box) this._assistant = mountAiAssistant(this.app, host, this.box);
+    this._assistant?.show({ onDone: () => this.app.notebooksView?.refresh?.(), ...(this._pending || {}) });
+    this._pending = null;
     // Nur einmal zeichnen – sonst wären Eingaben und erzeugter Prompt weg.
     if (this.box && !this.form) this._render();
     if (this.form) this._updateNextcloud();
@@ -95,9 +78,8 @@ export class AiPromptView {
     this.run = { topicId, title: topicTitle, count: 0, docs: [] };
     if (material) presetPromptMaterial(material);
     this._keepMaterial = !!material;
-    this._mode = 'paste';
-    this._keepMode = true;
-    try { await this.app.navigateToView('teacher-ai-prompt'); } finally { this._keepMaterial = false; this._keepMode = false; }
+    this._pending = { tab: 'new' };
+    try { await this.app.navigateToView('teacher-ai-prompt'); } finally { this._keepMaterial = false; }
     if (material) {
       await this._material?.render();
       this.box.querySelector('.ai-material').open = true;

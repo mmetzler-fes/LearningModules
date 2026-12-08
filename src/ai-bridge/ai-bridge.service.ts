@@ -94,7 +94,7 @@ export interface AiBridgeSession {
   undoStack: UndoAction[];
   log: AiBridgeLogItem[];
   /** `regenerate`: Blatt neu aufbereiten – nur Dokumente überarbeiten. */
-  purpose: 'regenerate' | null;
+  purpose: 'regenerate' | 'paste' | null;
   /** Dauerhafter Zugang: Token bleibt, die Lehrkraft schaltet ihn zeitweise ein (`expiresAt`). */
   persistent: boolean;
   runs: AiBridgeRun[];
@@ -148,6 +148,9 @@ const LAB_REFERENCE = {
 const DEFAULT_TTL_MINUTES = 60;
 const MIN_TTL_MINUTES = 5;
 const MAX_TTL_MINUTES = 240;
+/** Dauerhafter Zugang „dauerhaft eingeschaltet“: 10 Jahre – aus schaltet die Lehrkraft selbst. */
+const FOREVER_MINUTES = 10 * 365 * 24 * 60;
+const isForever = (m: unknown) => m === 'forever' || m === 0 || m === '0';
 /** Entschiedene Läufe, die eine Sitzung höchstens aufbewahrt. */
 const KEEP_DECIDED_RUNS = 30;
 /** So lange nach dem Ablauf lässt sich eine Sitzung noch rückgängig machen. */
@@ -190,7 +193,7 @@ export class AiBridgeService {
     return {
       id: r.id, tokenHash: r.tokenHash, tokenPreview: r.tokenPreview, userId: r.userId,
       createdAt: new Date(r.createdAt).getTime(), expiresAt: new Date(r.expiresAt).getTime(),
-      scope: r.scope, undoStack: r.undoStack || [], log: r.log || [], purpose: r.purpose === 'regenerate' ? 'regenerate' : null,
+      scope: r.scope, undoStack: r.undoStack || [], log: r.log || [], purpose: r.purpose === 'regenerate' || r.purpose === 'paste' ? r.purpose : null,
       persistent: !!r.persistent, runs: Array.isArray(r.runs) ? r.runs : [],
     };
   }
@@ -231,10 +234,18 @@ export class AiBridgeService {
       withQuizFormats?: boolean;
       /** Dauerhafter Zugang: gibt es schon einen, bekommt er ein neues Token (Läufe bleiben). */
       persistent?: boolean;
+      /**
+       * Copy & Paste (KI-Assistent): Anleitung ohne Token und ohne HTTP-Teil – die KI antwortet mit JSON, die Lehrkraft
+       * fügt es ein (executeBatchByTeacher). Die Sitzung dient nur der Reichweite und den offenen Änderungen.
+       */
+      paste?: boolean;
     },
   ) {
     await this.cleanup(user.userId);
-    const ttl = Math.max(MIN_TTL_MINUTES, Math.min(MAX_TTL_MINUTES, Number(body?.ttlMinutes) || DEFAULT_TTL_MINUTES));
+    const paste = !!body?.paste && !body?.persistent;
+    const ttl = paste ? MAX_TTL_MINUTES : body?.persistent && isForever(body?.ttlMinutes)
+      ? FOREVER_MINUTES
+      : Math.max(MIN_TTL_MINUTES, Math.min(MAX_TTL_MINUTES, Number(body?.ttlMinutes) || DEFAULT_TTL_MINUTES));
     const rawToken = `lma_${crypto.randomBytes(24).toString('hex')}`;
     const tokenHash = sha256(rawToken);
     const now = Date.now();
@@ -285,7 +296,7 @@ export class AiBridgeService {
         scope,
         undoStack: [],
         log: [],
-        purpose: regenerate ? 'regenerate' : null,
+        purpose: regenerate ? 'regenerate' : paste ? 'paste' : null,
         persistent,
         runs: [],
       };
@@ -293,15 +304,17 @@ export class AiBridgeService {
 
     await this.store(session);
     const base = String(body?.baseUrl || '').replace(/\/+$/, '') || 'http://localhost:3000';
+    // Copy & Paste: kein Token in der Anleitung (leer = ohne Zugang, nur JSON-Antwort).
+    const shown = paste ? '' : rawToken;
     const prompt = quizRegen
-      ? await this.buildQuizRevisePrompt(session, rawToken, base)
+      ? await this.buildQuizRevisePrompt(session, shown, base)
       : regenerate
-        ? await this.buildRegeneratePrompt(session, rawToken, base)
-        : this.buildTeacherPrompt(session, rawToken, base, await this.scopedTree(session), { quizFormats: !!body?.withQuizFormats });
+        ? await this.buildRegeneratePrompt(session, shown, base)
+        : this.buildTeacherPrompt(session, shown, base, await this.scopedTree(session), { quizFormats: !!body?.withQuizFormats });
 
     return {
       session: this.publicSession(session),
-      token: rawToken,
+      ...(paste ? {} : { token: rawToken }),
       prompt,
     };
   }
@@ -348,9 +361,10 @@ export class AiBridgeService {
   async activateSession(user: { userId: string }, sessionId: string, minutes?: number) {
     const s = await this.ownSession(user.userId, sessionId);
     if (!s.persistent) throw new BadRequestException('Nur der dauerhafte KI-Zugang lässt sich wieder einschalten.');
-    const span = Math.max(MIN_TTL_MINUTES, Math.min(MAX_TTL_MINUTES, Number(minutes) || DEFAULT_TTL_MINUTES));
+    const forever = isForever(minutes);
+    const span = forever ? FOREVER_MINUTES : Math.max(MIN_TTL_MINUTES, Math.min(MAX_TTL_MINUTES, Number(minutes) || DEFAULT_TTL_MINUTES));
     s.expiresAt = Date.now() + span * 60_000;
-    s.log.push({ at: new Date().toISOString(), op: 'activate', summary: `▶ Eingeschaltet für ${span} Minuten.` });
+    s.log.push({ at: new Date().toISOString(), op: 'activate', summary: forever ? '▶ Dauerhaft eingeschaltet.' : `▶ Eingeschaltet für ${span} Minuten.` });
     await this.store(s);
     return { success: true, session: this.publicSession(s) };
   }
@@ -410,6 +424,8 @@ export class AiBridgeService {
       expiresAt: new Date(s.expiresAt).toISOString(),
       active: s.expiresAt > now,
       remainingSeconds: Math.max(0, Math.round((s.expiresAt - now) / 1000)),
+      // Dauerhaft eingeschaltet (KI-Assistent: „dauerhaft“ statt 1–4 Std.)
+      forever: s.persistent && s.expiresAt - now > MAX_TTL_MINUTES * 60_000 * 2,
       scope: s.scope,
       purpose: s.purpose,
       opsCount: s.undoStack.length,
@@ -1809,14 +1825,16 @@ export class AiBridgeService {
       '- Formeln als LaTeX (`$…$` im Text, `formula`-Block für abgesetzte Formeln), Tabellen als `table`, Programmcode als `code`.',
       '- Keine Seitenbegrenzung – lieber vollständig als kurz.',
       '',
-      '## Zugang',
-      `- **Gültig bis:** ${expiresTime} Uhr · Rechte: nur diese Dokumente überarbeiten. Vorher wird jeweils eine Fassung gesichert; ich kann alles rückgängig machen.`,
-      `- **Basis-URL:** \`${baseUrl}/api/ai-bridge\` · **Token:** \`${rawToken}\``,
-      '',
-      ...this.httpLines(baseUrl, rawToken, [`- Ein Dokument mit DocSpec und Bild-Verweisen: \`GET ${baseUrl}/api/ai-bridge/documents/<moduleId>\``]),
-      '- Erst mit `"dryRun": true` prüfen, dann ausführen.',
-      '',
-      '### Falls du KEINEN HTTP-Zugriff hast (normaler KI-Chat):',
+      ...(rawToken ? [
+        '## Zugang',
+        `- **Gültig bis:** ${expiresTime} Uhr · Rechte: nur diese Dokumente überarbeiten. Vorher wird jeweils eine Fassung gesichert; ich kann alles rückgängig machen.`,
+        `- **Basis-URL:** \`${baseUrl}/api/ai-bridge\` · **Token:** \`${rawToken}\``,
+        '',
+        ...this.httpLines(baseUrl, rawToken, [`- Ein Dokument mit DocSpec und Bild-Verweisen: \`GET ${baseUrl}/api/ai-bridge/documents/<moduleId>\``]),
+        '- Erst mit `"dryRun": true` prüfen, dann ausführen.',
+        '',
+        '### Falls du KEINEN HTTP-Zugriff hast (normaler KI-Chat):',
+      ] : ['## Deine Antwort']),
       '- Antworte mit genau einem ```json-Codeblock `{ "operations": [ { "op": "update_document", "moduleId": "…", "spec": { "content": [ … ] } } ] }`. Ich füge ihn in LearningModules ein; Fehler melde ich dir zurück.',
       '',
       '## Format (DocSpec, Kurzreferenz)',
@@ -1852,14 +1870,16 @@ export class AiBridgeService {
       '',
       `Bitte überarbeite ${one ? 'dieses Quiz' : 'diese Quizze'} (\`update_quiz\`). Der Typ bleibt. Sag mir unten, was dir auffällt, wenn ich keinen Wunsch nenne: unklare Fragen, unplausible Ablenker, Fehler in der Lösung.`,
       '',
-      '## Zugang',
-      `- **Gültig bis:** ${expiresTime} Uhr · Rechte: nur ${one ? 'dieses Quiz' : 'diese Quizze'} überarbeiten. Ich kann alles rückgängig machen.`,
-      `- **Basis-URL:** \`${baseUrl}/api/ai-bridge\` · **Token:** \`${rawToken}\``,
-      '',
-      ...this.httpLines(baseUrl, rawToken),
-      '- Erst mit `"dryRun": true` prüfen, dann ausführen.',
-      '',
-      '### Falls du KEINEN HTTP-Zugriff hast (normaler KI-Chat):',
+      ...(rawToken ? [
+        '## Zugang',
+        `- **Gültig bis:** ${expiresTime} Uhr · Rechte: nur ${one ? 'dieses Quiz' : 'diese Quizze'} überarbeiten. Ich kann alles rückgängig machen.`,
+        `- **Basis-URL:** \`${baseUrl}/api/ai-bridge\` · **Token:** \`${rawToken}\``,
+        '',
+        ...this.httpLines(baseUrl, rawToken),
+        '- Erst mit `"dryRun": true` prüfen, dann ausführen.',
+        '',
+        '### Falls du KEINEN HTTP-Zugriff hast (normaler KI-Chat):',
+      ] : ['## Deine Antwort']),
       '- Antworte mit genau einem ```json-Codeblock `{ "operations": [ { "op": "update_quiz", "moduleId": "…", "content": { … } } ] }`. Ich füge ihn in LearningModules ein; Fehler melde ich dir zurück.',
       '',
       quizFormat([...new Set(mods.map((m) => m.type))]).replace(/^# /, '## '),
@@ -1918,7 +1938,9 @@ export class AiBridgeService {
       '- `karo` (`lines`, `pattern` karo|linien|leer|frei) als Schreibfeld, `solution` (`blocks`) als ausgeblendete Musterlösung',
       `- Bilder: ${IMAGE_RULE}`,
       '- Quiz ins Blatt einbetten: `{"type":"quiz","module":"<id|$q1>"}`.',
-      `- Nachschlagen: vollständige Referenz \`GET ${baseUrl}/api/ai-bridge/reference/docspec\`; Quiz-Format nur der gebrauchten Typen \`GET ${baseUrl}/api/ai-bridge/reference/quiz?types=multipleChoice,trueFalse\`. Der Server prüft alles und meldet Fehler genau.`,
+      rawToken
+        ? `- Nachschlagen: vollständige Referenz \`GET ${baseUrl}/api/ai-bridge/reference/docspec\`; Quiz-Format nur der gebrauchten Typen \`GET ${baseUrl}/api/ai-bridge/reference/quiz?types=multipleChoice,trueFalse\`. Der Server prüft alles und meldet Fehler genau.`
+        : '- LearningModules prüft alles und meldet Fehler genau – die Meldung gebe ich dir zurück.',
       ...(quizFormats ? ['', quizFormat([...AI_QUIZ_TYPES]).replace(/^# /, '## ')] : []),
     ] : [];
 
@@ -1927,21 +1949,30 @@ export class AiBridgeService {
       '',
       'LearningModules sammelt Material im **Lernnotizbuch** (Book → Bereich (area) → Abschnitt (section) → Lernthema → Module wie Arbeitsblätter) und verweist von dort in **Pläne** (Ordner → Plan → Bereich → Abschnitt).',
       '',
-      '## Zugang',
-      session.persistent
+      ...(rawToken ? [] : [
+        '## So arbeiten wir',
+        '- Du hast keinen direkten Zugriff. Antworte mit genau einem ```json-Block `{"operations": [...]}` – ich füge ihn in LearningModules ein, sehe die Vorschau und melde dir Fehler zurück. Danach nehme ich die Änderungen an oder lehne sie ab.',
+        `- Rechte: ${rights} Nur im freigegebenen Bereich, nie Schülerdaten.`,
+        '- Mit `"ref": "$name"` verweisen spätere Operationen derselben Antwort auf Neues.',
+        '- Den Inhalt vorhandener Dokumente und Quizze kennst du hier nicht: Zum Überarbeiten wähle ich sie einzeln aus und gebe dir ihren Stand.',
+      ]),
+      ...(rawToken ? ['## Zugang'] : []),
+      ...(!rawToken ? [] : [session.persistent
         ? `- Basis-URL: \`${baseUrl}/api/ai-bridge\` · Token: \`${rawToken}\` · **dauerhaft** – ich schalte den Zugang jeweils für eine Weile ein. Meldet der Server „ausgeschaltet“, bitte mich, ihn einzuschalten.`
         : `- Basis-URL: \`${baseUrl}/api/ai-bridge\` · Token: \`${rawToken}\` · gültig bis ${expiresTime} Uhr`,
       `- Rechte: ${rights} Nur im freigegebenen Bereich, nie Schülerdaten.`,
       session.persistent
         ? `- Deine Änderungen sind **vorläufig**: Ich nehme jeden Aufruf an oder lehne ihn ab (dann wird er zurückgenommen). Was Schüler gerade sehen, wird ein Entwurf – beim Lesen mit \`"pending": true\`; ab dort weiterarbeiten. Höchstens ${MAX_OPS_PER_SESSION} offene Operationen.`
-        : `- Höchstens ${MAX_OPS_PER_SESSION} Operationen je Sitzung. Ich kann alles mit einem Klick rückgängig machen.`,
+        : `- Höchstens ${MAX_OPS_PER_SESSION} Operationen je Sitzung. Ich kann alles mit einem Klick rückgängig machen.`]),
+      ...(!rawToken ? [] : [
       '',
       '## Ablauf',
       `1. Mit HTTP-Zugriff (z. B. Claude Code): Header \`Authorization: Bearer ${rawToken}\` bei jeder Anfrage. Baum: \`GET ${baseUrl}/api/ai-bridge/tree\`, Lernthema: \`GET …/topics/<id>\`, Dokument: \`GET …/documents/<id>\`.`,
       `2. Erst prüfen: \`POST ${baseUrl}/api/ai-bridge/batch\` mit \`{"dryRun": true, "operations": [...]}\`, dann ohne \`dryRun\` ausführen. Mit \`"ref": "$name"\` verweisen spätere Operationen desselben Aufrufs auf Neues.`,
       '3. Große Inhalte (Arbeitsblätter mit Bildern) einzeln je Aufruf schicken. Bei einer Fehlermeldung korrigieren und erneut senden.',
       '4. Ohne HTTP-Zugriff: antworte mit genau einem ```json-Block `{"operations": [...]}` – ich füge ihn im KI-Dialog ein.',
-      ...(ops.length ? ['', '## Erlaubte Operationen', ...ops.map((o) => `- ${o}`)] : []),
+      ]),
+      ...(ops.length ? ['', '## Erlaubte Operationen', ...(rawToken ? ops : ops.filter((o) => !/"op":"update_(document|quiz)"/.test(o))).map((o) => `- ${o}`)] : []),
       ...docSpec,
       '',
       '## Freigegebener Bereich (Gliederung mit IDs, ohne Module)',

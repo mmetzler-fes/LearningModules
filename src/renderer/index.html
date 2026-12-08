@@ -895,24 +895,11 @@
       <section class="view" id="view-teacher-ai-prompt">
         <div class="view-header">
           <h2>🤖 KI-Assistent <button type="button" class="help-hint" data-help="ki-prompt" title="Hilfe zu diesem Bereich" aria-label="Hilfe zu diesem Bereich">?</button></h2>
-          <p class="subtitle">Deine eigene KI (Claude, ChatGPT …) erstellt Dokumente und Quizze. Wähle, wie sie arbeitet.</p>
+          <p class="subtitle">Deine eigene KI (Claude, ChatGPT …) erstellt und überarbeitet Dokumente und Quizze. Schülerdaten sieht sie nie.</p>
         </div>
-        <!-- Zwei Wege, einer wird gewählt (ai-prompt-view.js): A live über MCP, B Prompt kopieren und JSON einfügen -->
-        <div id="aiModeChooser" class="ai-mode-chooser">
-          <button type="button" class="ai-mode-card" data-ai-mode="mcp">
-            <span class="ai-mode-icon">🔌</span>
-            <strong>Live-Verbindung (MCP)</strong>
-            <span>Deine KI arbeitet direkt im Notizbuch – dauerhaft verbunden oder mit Zugang auf Zeit. Du schreibst im KI-Chat, was sie tun soll; jede Änderung nimmst du hier an oder verwirfst sie.</span>
-          </button>
-          <button type="button" class="ai-mode-card" data-ai-mode="paste">
-            <span class="ai-mode-icon">📋</span>
-            <strong>Copy &amp; Paste</strong>
-            <span>Ohne Verbindung: Inhalt wählen (Dokument, Quiz …), Prompt kopieren, in einem beliebigen KI-Chat ausführen und die JSON-Antwort hier einfügen. Die Übernahme lässt sich rückgängig machen.</span>
-          </button>
-        </div>
-        <div id="aiPasteBar" class="ai-mode-bar hidden"><strong>📋 Copy &amp; Paste</strong>
-          <button type="button" class="btn btn-secondary btn-sm" id="btnAiModeBack">← Anderen Weg wählen</button></div>
-        <div id="aiPromptPanel" class="ai-prompt-panel hidden"></div>
+        <!-- KI-Assistent: Reiter MCP | Copy & Paste (views/ai-bridge-dialog.js, mountAiAssistant); #aiPromptPanel = „Neu erstellen“ -->
+        <div id="aiAssistant"></div>
+        <div id="aiPromptPanel" class="ai-prompt-panel"></div>
       </section>
 
       <!-- Teacher: Klassen -->

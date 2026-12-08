@@ -7265,14 +7265,34 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 .ds-img-grip-sw { left: -7px; bottom: -7px; cursor: nesw-resize; }
 .ds-img-size { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: rgba(15,23,42,.8); color: #fff; font: 600 12px/1.4 system-ui, sans-serif; padding: 2px 6px; border-radius: 4px; white-space: nowrap; }
 
-/* KI-Assistent: zwei Wege zur Wahl (ai-prompt-view.js) */
-.ai-mode-chooser { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; margin: 8px 0 20px; }
-.ai-mode-card { display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 18px 20px; border: 1px solid var(--border, #cbd5e1); border-radius: 12px; background: var(--bg-primary, #fff); color: inherit; font: inherit; cursor: pointer; transition: border-color .15s, box-shadow .15s; }
-.ai-mode-card:hover, .ai-mode-card:focus-visible { border-color: var(--primary, #2563eb); box-shadow: 0 2px 10px rgba(37, 99, 235, .15); outline: none; }
-.ai-mode-card strong { font-size: 1.1em; }
-.ai-mode-card span:not(.ai-mode-icon) { color: var(--text-secondary, #475569); font-size: 0.92em; line-height: 1.4; }
-.ai-mode-icon { font-size: 1.8em; }
-.ai-mode-bar { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; }
+/* KI-Assistent: eine Seite, Reiter MCP | Copy & Paste (views/ai-bridge-dialog.js) */
+.aia { max-width: 1000px; }
+.aia-tabs { display: flex; gap: 4px; border-bottom: 2px solid var(--border, #cbd5e1); margin: 8px 0 14px; flex-wrap: wrap; }
+.aia-tab { border: 1px solid transparent; border-bottom: 0; background: none; color: var(--text-secondary, #475569); font: inherit; font-weight: 600; padding: 9px 16px; border-radius: 8px 8px 0 0; cursor: pointer; margin-bottom: -2px; }
+.aia-tab:hover { color: var(--text-primary, #0f172a); }
+.aia-tab.active { color: var(--primary, #2563eb); background: var(--bg-primary, #fff); border-color: var(--border, #cbd5e1); border-bottom: 2px solid var(--bg-primary, #fff); }
+.aia-tab-hint { font-weight: 400; font-size: 0.8em; color: var(--text-secondary, #64748b); margin-left: 4px; }
+.aia-badge { font-size: 0.85em; margin-left: 2px; }
+.aia-sub { display: inline-flex; gap: 0; border: 1px solid var(--border, #cbd5e1); border-radius: 999px; padding: 3px; margin: 0 0 12px; background: var(--bg-secondary, #f1f5f9); }
+.aia-subtab { border: 0; background: none; font: inherit; padding: 6px 16px; border-radius: 999px; cursor: pointer; color: var(--text-secondary, #475569); }
+.aia-subtab.active { background: var(--bg-primary, #fff); color: var(--primary, #2563eb); font-weight: 600; box-shadow: 0 1px 3px rgba(15, 23, 42, .15); }
+.aia-card { border: 1px solid var(--border, #cbd5e1); border-radius: 10px; padding: 10px 14px; margin: 10px 0; background: var(--bg-primary, #fff); }
+.aia-card > summary { cursor: pointer; }
+.aia-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0; }
+.aia-row-head { justify-content: space-between; }
+.aia-access { border-left: 4px solid var(--primary, #2563eb); }
+.aia-what { display: flex; gap: 8px; align-items: flex-start; margin: 6px 0; cursor: pointer; }
+.aia-items { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 2px 0 10px 26px; }
+.aia-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 4px 3px 10px; border-radius: 999px; background: var(--bg-secondary, #f1f5f9); border: 1px solid var(--border, #cbd5e1); font-size: 0.9em; }
+.aia-chip-x { border: 0; background: none; cursor: pointer; color: var(--text-secondary, #64748b); padding: 0 4px; }
+.aia-left { justify-content: flex-start; align-items: center; }
+.aia-runs { border: 2px solid #f59e0b; border-radius: 10px; padding: 8px 12px; background: #fffbeb; margin-bottom: 8px; }
+.aia-pick-list { max-height: 50vh; overflow: auto; display: flex; flex-direction: column; gap: 2px; margin: 8px 0; }
+.aia-pick-item small { display: block; }
+.aia .aib-help { max-width: none; margin-top: 8px; font-size: 0.9rem; }
+.aia .aib-help-btn { font-weight: 600; }
+.aia .aib-help-btn[aria-expanded="true"] { background: var(--primary, #2563eb); border-color: var(--primary, #2563eb); color: #fff; }
+.aia-state.pl-in { font-weight: 600; }
 .ai-undo { margin-left: 6px; }
 
 /* Quelle eingebundener Dokumente: wo sie steht (docspec-editor.js, Stufe C) */

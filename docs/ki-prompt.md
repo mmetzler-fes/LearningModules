@@ -1,12 +1,17 @@
 # KI-Assistent
 
-Der Menüpunkt **🤖 KI-Assistent** (auch im Notizbuch unter **📥 Hinzufügen** und im ☰ Menü) beginnt mit der Wahl
-des Wegs:
+Der Menüpunkt **🤖 KI-Assistent** (auch im Notizbuch unter **📥 Hinzufügen** und im ☰ Menü) ist eine Seite mit zwei
+Reitern. Offene KI-Änderungen stehen darüber zum **Annehmen oder Ablehnen**.
 
-- **🔌 Live-Verbindung (MCP):** Deine KI arbeitet direkt im Notizbuch – dauerhaft verbunden oder mit Zugang auf
-  Zeit. Du schreibst im KI-Chat, was sie tun soll; jede Änderung nimmst du an oder verwirfst sie.
-- **📋 Copy & Paste:** ohne Verbindung, wie unten beschrieben. **↶ Rückgängig** nach dem Übernehmen löscht die eben
-  angelegten Module wieder (ein dabei neu angelegtes Lernthema ganz).
+- **🔌 Verbundene KI (MCP):** Deine KI (Claude.ai, ChatGPT, Claude Code) ist einmal als Connector eingetragen und
+  arbeitet live im Notizbuch. Den Zugang schaltest du für **1–4 Std.** oder **dauerhaft** ein und jederzeit aus.
+  „❓ KI verbinden“ zeigt, wie das Eintragen geht; „Was die KI darf“ begrenzt Books, Pläne und Rechte.
+- **📋 Copy & Paste:** ohne Einrichtung, in jedem KI-Chat.
+  - **✨ Neu erstellen:** Prompt aus deinen Angaben (unten), die JSON-Antwort einfügen. **↶ Rückgängig** löscht die
+    eben angelegten Module wieder.
+  - **✏️ Bestehendes ändern:** Dokumente oder Quizze auswählen (oder „Notizbuch ordnen“), Anleitung mit dem jetzigen
+    Stand kopieren, die JSON-Antwort `{"operations": [...]}` einfügen, Vorschau, Übernehmen – dann oben annehmen oder
+    ablehnen. „🤖 Mit KI neu aufbereiten“ im Notizbuch führt direkt hierher.
 
 ## Copy & Paste
 

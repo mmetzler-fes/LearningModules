@@ -642,6 +642,21 @@ describe('AiBridgeService (15-Minuten-KI-Token, Scope & Undo)', () => {
       // Abgelaufene Kurzzeit-Sitzungen lassen sich nicht wieder einschalten
       const short = await service.createSession(user, { notebookNodeIds: ['book-et'], planNodeIds: [] });
       await expect(service.activateSession(user, short.session.id, 30)).rejects.toThrow(/Nur der dauerhafte/);
+      // „dauerhaft“ eingeschaltet
+      const forever = await service.activateSession(user, info.id, 0);
+      expect(forever.session.forever).toBe(true);
+      expect((await service.activateSession(user, info.id, 240)).session.forever).toBe(false);
+    });
+
+    it('Copy & Paste: Anleitung ohne Token und ohne HTTP-Teil, Einfügen durch die Lehrkraft geht', async () => {
+      const res: any = await service.createSession(user, { notebookNodeIds: ['book-et'], planNodeIds: [], paste: true } as any);
+      expect(res.token).toBeUndefined();
+      expect(res.prompt).not.toMatch(/lma_|Bearer|\/api\/ai-bridge\/batch/);
+      expect(res.prompt).toContain('Du hast keinen direkten Zugriff');
+      expect(res.prompt).not.toContain('"op":"update_document"');
+      const out: any = await service.executeBatchByTeacher(user, res.session.id, { operations: [{ op: 'rename_notebook_node', id: 'sec-et-1', title: 'B' } as any] });
+      expect(out.count).toBe(1);
+      expect((await service.listSessions(user)).find((x) => x.id === res.session.id)!.openRuns).toHaveLength(1);
     });
 
     it('was Schüler sehen, wird ein Entwurf: die KI liest ihn, Schüler nicht; Annehmen macht ihn wirksam', async () => {

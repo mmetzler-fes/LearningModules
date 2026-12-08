@@ -36,6 +36,9 @@ import { FederationAdminView } from './views/federation-admin.js';
 import { HtmlAppsAdminView } from './views/html-apps-admin.js';
 import { AdminFeedbackView } from './views/admin-feedback.js';
 import { initFeedback, openFeedback } from './feedback.js';
+import { initClickRescue } from '../lm-editor/src/util/click-rescue.js';
+// iPad: Kommt nach sauberem Antippen eines Knopfs kein click (Safari hing in einer Geste), löst die App ihn aus.
+try { initClickRescue(); } catch (_) { /* ohne */ }
 import { startIconize } from './iconize.js';
 import { openDrawingForImage } from './views/drawings-dialog.js';
 import { nextcloudState, uploadImageToNextcloud, uploadAttachmentToNextcloud, pickNextcloudImage } from './views/nextcloud.js';

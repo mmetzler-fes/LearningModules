@@ -6,7 +6,7 @@ import { baseUrl, renderQr } from '../core/share/link-url';
 import { LearningModule } from '../core/entities/learning-module.entity';
 import { LearningTopic } from '../core/entities/learning-topic.entity';
 import { NextcloudService } from '../nextcloud/nextcloud.service';
-import { docSpec, labCore } from './docspec';
+import { docSpec, includeLib, labCore } from './docspec';
 import { DocNumberingService } from './doc-numbering.service';
 import { formatHeader, settingsAt } from './numbering';
 import { NotebookNode } from '../core/entities/notebook-node.entity';
@@ -519,6 +519,8 @@ export class WorksheetsService {
     // Druckfassung nur auf ausdrücklichen Wunsch (Druckdialog, Skript, OneNote): Das PDF im
     // Stift-Editor und das Nextcloud-Abbild bleiben, wie sie sind – sonst verrutschen Beschriftungen.
     const quizzes: QuizPrintMode = opts.quizzes === 'print' ? 'print' : 'qr';
+    // Eingebundene Dokumente (include): ihre Abschrift steht an ihrer Stelle – in der anderen Ausrichtung als Bereich.
+    spec = includeLib().expandSpecIncludes(spec, spec?.orientation === 'landscape' ? 'landscape' : 'portrait');
     spec = this.splitTallFields(spec, ctx?.template ?? null);
     const files: Record<string, string> = {};
     const warnings: string[] = [];

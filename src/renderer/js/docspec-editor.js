@@ -19,6 +19,7 @@ import { mathmlToLatex, mathmlForEditing, looksLikeMathml } from '../lm-editor/s
 import { ensureBlockIds, stampBlockIds } from '../lm-editor/src/doc/ids.js';
 import { newlineIndent, shiftLines, reindentPaste, insertAfterItem } from './yaml-edit.js';
 import { pickQuiz as pickQuizFrom } from './quiz-picker.js';
+import { pickInclude, openIncludeDialog } from './include-picker.js';
 import { pickPdfBlocks } from './views/attachment-convert.js';
 import { arrangeGroup } from './image-arrange.js';
 import { markPageBreaks } from '../lm-editor/src/doc/page-breaks.js';
@@ -1226,6 +1227,8 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       })),
       { label: '▦ Schreibfeld (Karo, Linien)', onClick: () => putAndEdit(STARTERS.karo) },
       { label: '🧩 Quiz aus dem Lernnotizbuch…', onClick: async () => { const b = await pickQuiz(); if (b) put([b]); } },
+      // Dokument eines anderen Lernthemas an dieser Stelle (nur oben im Dokument) – gepflegt an der Quelle.
+      { label: '🔗 Dokument eines Lernthemas einbinden…', title: 'z. B. Aufgaben in einer Klassenarbeit – bearbeitet wird an der Quelle', onClick: async () => { const b = await pickInclude(topicSource()); if (b) put([b]); } },
       ...(pdfAllowed ? [{ label: '📄 PDF an dieser Stelle', onClick: async () => { const b = await insertPdfBlocks(); if (b) put(b); } }] : []),
       { label: '💡 Lösung', onClick: () => put([STARTERS.solution]) },
       { label: '∑ Formel', onClick: () => putAndEdit(STARTERS.formula) },
@@ -1322,6 +1325,10 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     }
     if (block.type === 'image') {
       pmImageDialog?.(block, { apply, remove: () => apply(null) });
+      return;
+    }
+    if (block.type === 'include') {
+      openIncludeDialog(block, { apply, remove: () => apply(null) });
       return;
     }
     openBlockDialog(block, { apply, remove: () => apply(null) });

@@ -45,6 +45,21 @@ export function docSpec(): DocSpecEngine {
   return engine;
 }
 
+/** Dokument einbinden (Baustein include): Abschrift bauen, für den Druck auflösen – lm-editor/src/doc/include.js. */
+export interface IncludeLib {
+  includeSnapshot(include: unknown, source: unknown): any[];
+  refreshInclude(include: Record<string, any>, source: unknown, opts?: { title?: string; sourceOrientation?: string | null; at?: string }): Record<string, any>;
+  sameSnapshot(a: unknown, b: unknown): boolean;
+  includesOf(spec: unknown): Record<string, any>[];
+  includedTopicIds(spec: unknown): string[];
+  expandIncludes(content: unknown[], docOrientation?: string): any[];
+  expandSpecIncludes<T>(spec: T, docOrientation?: string): T;
+  unlinkInclude(include: unknown): any[];
+}
+export function includeLib(): IncludeLib {
+  return loadBrowserModule<IncludeLib>('../lm-editor/src/doc/include.js');
+}
+
 interface BlockIds {
   stampBlockIds(spec: unknown): number;
 }

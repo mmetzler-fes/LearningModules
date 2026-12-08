@@ -68,7 +68,21 @@ Entschieden: ein Bereich (wie ein Kasten) statt einer Wechsel-Marke.
 - Modul-Editor, Vorschau, Stift-Editor: der Bereich in der Breite der gedrehten Seite (paper.css, `--lm-area-w`),
   Seitenmarken darin, „· Seite 2–3“ an der Beschriftung; Schreibfelder im Bereich bis zur Querbreite.
 
-## Stufe C – Dokument einbinden
+## Stufe C – Dokument einbinden (erste Fassung gebaut 2026-12-08)
+
+**Gebaut:** Baustein `{ type: 'include', id, topicId, title, blocks, sourceOrientation, changed?, at }`
+(lm-editor `src/doc/include.js`). Abweichend vom ersten Entwurf trägt der Baustein eine **Abschrift** der Quelle
+statt sie beim Anzeigen zu holen – so zeigen Schüleransicht, Stift-Editor, Druck, OneNote, .zlm und Heft das
+eingebundene Dokument ohne eigene Anpassung. `IncludeSyncService` (src/worksheets) gleicht nach jeder Änderung
+(docChanges) alle Dokumente der Lehrkraft mit `include` ab. Quelle = Dokument eines eigenen Lernthemas.
+- Modul-Editor: ➕ „🔗 Dokument eines Lernthemas einbinden…“ (src/renderer/js/include-picker.js), Doppelklick:
+  übernehmen / Verbindung lösen / entfernen. Nur oben im Dokument (Gruppe `area`).
+- Einfrieren: Klassenarbeit, deren Lernthema in einem aktiven Link steht → nur `changed: true`
+  („Quelle geändert“), übernommen wird von Hand im Dialog.
+- Druck und Seitenrechnung lösen `include` auf (`expandIncludes`); andere Ausrichtung der Quelle → Bereich (Stufe B).
+- Offen: Anzeige im Blatt in der anderen Ausrichtung (nur Druck und Seitenrechnung drehen), Prüfung „keine Abgaben“
+  vor dem Übernehmen, Hinweis an der Quelle („eingebunden in …“).
+
 
 - Baustein `include` mit `topicId`; zeigt das Dokument des Lernthemas nur lesend, bearbeitet wird an der
   Quelle. Bringt seine Ausrichtung als Abschnitt mit (Stufe B).

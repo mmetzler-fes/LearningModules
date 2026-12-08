@@ -17,6 +17,7 @@ import { FeaturesModule } from '../features/features.module';
 import { NextcloudModule } from '../nextcloud/nextcloud.module';
 import { WorksheetsController } from './worksheets.controller';
 import { OrientationSyncService } from './orientation-sync.service';
+import { IncludeSyncService } from './include-sync.service';
 import { WorksheetsService } from './worksheets.service';
 import { WorksheetRendererClient } from './renderer.client';
 import { PdfAiClient } from './pdf-ai.client';
@@ -38,7 +39,7 @@ import { GoodnotesService } from './goodnotes.service';
     DrawingsModule,
   ],
   controllers: [WorksheetsController, DocMigrationController],
-  providers: [WorksheetsService, PdfImportJobs, WorksheetRendererClient, PdfAiClient, DocNumberingService, CourseService, DocMirrorService, TemplatesService, DocMigrationService, QuizScaleService, GoodnotesService, OrientationSyncService],
+  providers: [WorksheetsService, PdfImportJobs, WorksheetRendererClient, PdfAiClient, DocNumberingService, CourseService, DocMirrorService, TemplatesService, DocMigrationService, QuizScaleService, GoodnotesService, OrientationSyncService, IncludeSyncService],
   exports: [WorksheetsService, GoodnotesService, DocNumberingService, CourseService, DocMirrorService, TemplatesService],
 })
 export class WorksheetsModule {}

@@ -30,9 +30,31 @@ function parseBatchJson(raw) {
  * Bereichsauswahl: Die KI darf nur diese Dokumente überarbeiten. `quizzes`: Es sind Quizze
  * (überarbeiten statt neu aufbereiten – ohne Original als Anhang).
  */
-export async function openAiBridgeDialog(app, { onDone = null, regenerate = null, quizzes = false } = {}) {
+let opening = false;
+
+export async function openAiBridgeDialog(app, opts = {}) {
+  // Nur ein Dialog: Weitere Klicks während des Ladens oder bei offenem Dialog bewirken nichts (Feedback 2026-12-08:
+  // mehrere Klicks öffneten die Dialoge nacheinander).
+  if (opening || document.querySelector('.aib-card')) return;
+  opening = true;
+  // Sofort sichtbar, dass etwas passiert – die Daten kommen gleich.
+  const wait = document.createElement('div');
+  wait.className = 'confirm-overlay pl-dialog';
+  wait.innerHTML = '<div class="import-modules-card si-card"><p>⏳ KI-Assistent wird geöffnet …</p></div>';
+  document.body.appendChild(wait);
+  try {
+    await openDialog(app, opts);
+  } finally {
+    wait.remove();
+    opening = false;
+  }
+}
+
+async function openDialog(app, { onDone = null, regenerate = null, quizzes = false } = {}) {
+  // Books: aus dem schon geladenen Notizbuch, wenn vorhanden – /api/notebooks liefert den ganzen Baum und dauert.
+  const cached = app.notebooksView?._data;
   const [nb, plans, sessionsRes, connsRes] = await Promise.all([
-    app.api.getNotebooks(),
+    Array.isArray(cached?.nodes) ? { nodes: cached.nodes } : app.api.getNotebooks(),
     app.api.getPlans(),
     app.api.getAiBridgeSessions().catch(() => ({ sessions: [] })),
     app.api.getAiBridgeConnections().catch(() => ({ connections: [] })),

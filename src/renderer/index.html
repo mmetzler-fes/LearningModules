@@ -429,7 +429,6 @@
         <div class="nb-toolbar">
           <button class="btn btn-primary btn-sm" id="btnNotebookNew" aria-haspopup="menu" aria-expanded="false" title="Neues Book, neuer Bereich, Abschnitt, Lernthema oder Dokument – kommt dorthin, wo gerade ausgewählt ist">➕ Neu ▾</button>
           <button class="btn btn-secondary btn-sm" id="btnNotebookAdd" aria-haspopup="menu" aria-expanded="false" title="Datei öffnen, Importieren, Struktur importieren, OneNote übernehmen">📥 Hinzufügen ▾</button>
-          <input type="search" id="notebookSearch" class="search-input nb-search" placeholder="🔍 Suchen in Titeln und Tags…" title="Suchen in Titeln und Tags von Lernthemen und Modulen" />
           <span class="nb-tool-group">
             <button class="btn btn-secondary btn-sm nb-icon-btn" id="btnNotebookExpand" title="Alle Books, Bereiche und Abschnitte aufklappen" aria-label="Alles aufklappen">⊞</button>
             <button class="btn btn-secondary btn-sm nb-icon-btn" id="btnNotebookCollapse" title="Alles zuklappen" aria-label="Alles zuklappen">⊟</button>
@@ -440,6 +439,8 @@
             <button class="btn btn-secondary btn-sm nb-icon-btn nb-cloud-btn hidden" id="btnNbCloud" aria-haspopup="menu" aria-expanded="false" aria-label="Nextcloud">☁️</button>
             <button class="btn btn-secondary btn-sm nb-icon-btn hidden" id="btnDocTemplates" title="LibreOffice-Vorlagen für den Druck von Dokumenten" aria-label="Vorlagen">🖨</button>
           </span>
+          <!-- Suche rechts von den Knöpfen: kurzer Mausweg von ➕ Neu / 📥 Hinzufügen zu ⊞ ⊟ ☑ (Feedback 2026-12-03) -->
+          <input type="search" id="notebookSearch" class="search-input nb-search" placeholder="🔍 Suchen in Titeln und Tags…" title="Suchen in Titeln und Tags von Lernthemen und Modulen" />
         </div>
         <!-- Mehrfachauswahl: Aktionen für alle gewählten Einträge (notebooks.js) -->
         <div id="nbSelBar" class="nb-sel-bar hidden" role="toolbar" aria-label="Auswahl"></div>

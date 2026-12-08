@@ -5,6 +5,7 @@
 // unter „💬 Feedback“, ordnet sie nach Wichtigkeit und löscht sie (views/admin-feedback.js).
 
 import { escapeHtml } from './utils.js';
+import { initInputTrace, traceForFeedback } from './input-trace.js';
 
 // Gezeichnete Symbole statt Emojis (Feedback: auf dem iPad ruhiger, gleich groß).
 const svg = (d) => `<svg class="lm-fb-ico" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
@@ -50,6 +51,7 @@ function context() {
     ink: document.querySelector('.ink-overlay')?.getAttribute('aria-label') || null,
     // Stift-Editor: Werkzeug, Stift, letzte Touch-/Klick-Ereignisse (✋ = Standard verhindert), Auslastung – zur Fehlersuche
     inkDiag: (() => { try { return document.querySelector('.ink-overlay')?._diag?.() || null; } catch (_) { return null; } })(),
+    trace: (() => { try { return traceForFeedback(); } catch (_) { return null; } })(),
     role: appRef?.state?.currentUser?.role || null,
     screen: `${window.innerWidth}×${window.innerHeight} @${window.devicePixelRatio || 1}`,
     touch: window.matchMedia('(pointer: coarse)').matches,
@@ -241,5 +243,6 @@ export async function openFeedback(blob = null) {
 /** Einmal beim Start: Stift-Editor und Tab-Leiste bieten 💬 an. */
 export function initFeedback(app) {
   appRef = app;
+  initInputTrace();
   window.lmOpenFeedback = (blob) => { void openFeedback(blob || null); };
 }

@@ -84,8 +84,9 @@ export class FeedbackService implements OnModuleInit {
     // Gekürzt, aber immer gültiges JSON: zu groß → erst die Ereignisliste des Stift-Editors, dann alles weg.
     const fit = (o: unknown) => JSON.stringify(o, (_k, v) => (typeof v === 'string' ? v.slice(0, 500) : v)) || '{}';
     let json = fit(ctx);
-    if (json.length > 8000 && ctx.inkDiag && typeof ctx.inkDiag === 'object') json = fit({ ...ctx, inkDiag: { ...ctx.inkDiag, events: undefined } });
-    const context = JSON.parse(json.length > 8000 ? '{}' : json);
+    if (json.length > 16000 && ctx.inkDiag && typeof ctx.inkDiag === 'object') json = fit({ ...ctx, inkDiag: { ...ctx.inkDiag, events: undefined } });
+    if (json.length > 16000 && ctx.trace) json = fit({ ...ctx, inkDiag: undefined, trace: undefined });
+    const context = JSON.parse(json.length > 16000 ? '{}' : json);
     const row = await this.repo.save(this.repo.create({
       id: crypto.randomUUID(), text, image, context, userId: u?.id || null, reporter, priority: 0, status: 'open', adminNote: null,
     }));

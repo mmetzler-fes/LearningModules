@@ -26,6 +26,34 @@ export class AiPromptView {
     this.box = document.getElementById('aiPromptPanel');
     this.target = { nodeId: null, topicId: null, label: '' };
     this.run = { topicId: null, title: '', count: 0, docs: [] };
+    // Zwei Wege (Feedback 2026-12-07): erst wählen, dann nur der gewählte. „mcp“ öffnet den Dialog der Live-Verbindung.
+    this._mode = null;
+    document.querySelectorAll('[data-ai-mode]').forEach((b) => b.addEventListener('click', () => this.chooseMode(b.dataset.aiMode)));
+    document.getElementById('btnAiModeBack')?.addEventListener('click', () => this.chooseMode(null));
+  }
+
+  /** Weg wählen: 'paste' zeigt den Prompt-Ablauf, 'mcp' den Dialog der Live-Verbindung, null die Auswahl. */
+  chooseMode(mode) {
+    if (mode === 'mcp') {
+      this._mode = null;
+      this._showMode();
+      void import('./ai-bridge-dialog.js').then((m) => m.openAiBridgeDialog(this.app, { onDone: () => this.app.notebooksView?.refresh?.() }));
+      return;
+    }
+    this._mode = mode === 'paste' ? 'paste' : null;
+    this._showMode();
+    if (this._mode === 'paste') {
+      if (this.box && !this.form) this._render();
+      this._syncSteps();
+      this._renderRun();
+    }
+  }
+
+  _showMode() {
+    const paste = this._mode === 'paste';
+    document.getElementById('aiModeChooser')?.classList.toggle('hidden', paste);
+    document.getElementById('aiPasteBar')?.classList.toggle('hidden', !paste);
+    this.box?.classList.toggle('hidden', !paste);
   }
 
   _docsOn() {
@@ -33,6 +61,9 @@ export class AiPromptView {
   }
 
   refresh() {
+    // Beim Öffnen zuerst die Auswahl der Wege – außer aus dem Notizbuch mit Ziel (openFor): gleich Copy & Paste.
+    if (!this._keepMode) this._mode = null;
+    this._showMode();
     // Nur einmal zeichnen – sonst wären Eingaben und erzeugter Prompt weg.
     if (this.box && !this.form) this._render();
     if (this.form) this._updateNextcloud();
@@ -64,7 +95,9 @@ export class AiPromptView {
     this.run = { topicId, title: topicTitle, count: 0, docs: [] };
     if (material) presetPromptMaterial(material);
     this._keepMaterial = !!material;
-    try { await this.app.navigateToView('teacher-ai-prompt'); } finally { this._keepMaterial = false; }
+    this._mode = 'paste';
+    this._keepMode = true;
+    try { await this.app.navigateToView('teacher-ai-prompt'); } finally { this._keepMaterial = false; this._keepMode = false; }
     if (material) {
       await this._material?.render();
       this.box.querySelector('.ai-material').open = true;
@@ -97,6 +130,15 @@ export class AiPromptView {
     }
     this.run.count += data.importedCount || 0;
     this.run.docs.push(...docs.map((d) => ({ title: d.title, path: '', text: docSpecToText(d.spec) })));
+    this._renderRun();
+  }
+
+  /** Übernahme rückgängig gemacht (ai-answer.js): Zähler zurück; war das Lernthema neu, beginnt der Lauf neu. */
+  onUndone(data) {
+    this.run.count = Math.max(0, this.run.count - (data.importedCount || 0));
+    if ((data.createdTopicIds || []).includes(this.run.topicId)) {
+      this.run = { topicId: this.target.topicId, title: this.target.topicId ? this.run.title : '', count: 0, docs: [] };
+    }
     this._renderRun();
   }
 
@@ -398,6 +440,7 @@ export class AiPromptView {
       docsOn: this._docsOn(),
       getTopicId: () => this.run.topicId,
       onImported: (data, docs) => this.onImported(data, docs),
+      onUndone: (data) => this.onUndone(data),
     });
     this.sharedForm.addEventListener('submit', (e) => e.preventDefault());
     this.sharedForm.addEventListener('input', () => this._save());

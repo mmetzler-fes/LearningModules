@@ -1,6 +1,16 @@
-# KI-Lernmodul erstellen
+# KI-Assistent
 
-Der Menüpunkt **🤖 KI-Prompt** legt ein Lernthema unter **Unsortiert** an. Am Book, Bereich oder Abschnitt
+Der Menüpunkt **🤖 KI-Assistent** (auch im Notizbuch unter **📥 Hinzufügen** und im ☰ Menü) beginnt mit der Wahl
+des Wegs:
+
+- **🔌 Live-Verbindung (MCP):** Deine KI arbeitet direkt im Notizbuch – dauerhaft verbunden oder mit Zugang auf
+  Zeit. Du schreibst im KI-Chat, was sie tun soll; jede Änderung nimmst du an oder verwirfst sie.
+- **📋 Copy & Paste:** ohne Verbindung, wie unten beschrieben. **↶ Rückgängig** nach dem Übernehmen löscht die eben
+  angelegten Module wieder (ein dabei neu angelegtes Lernthema ganz).
+
+## Copy & Paste
+
+Copy & Paste legt ein Lernthema unter **Unsortiert** an. Am Book, Bereich oder Abschnitt
 entsteht es über **⋯ → 🤖 KI-Lernmodul hinzufügen** an dieser Stelle, am Lernthema kommen die Module hinein.
 
 1. **Gemeinsame Angaben** einmal eintragen: Thema, Beschreibung, Klassenstufe, Sprache, auf Wunsch Material.

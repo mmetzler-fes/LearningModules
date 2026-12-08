@@ -913,7 +913,7 @@ export class PlanningView {
         return;
       }
       if (a === 'ai-bridge') {
-        void import('./ai-bridge-dialog.js').then((m) => m.openAiBridgeDialog(this.app, { onDone: () => this.refresh() }));
+        void this.app.navigateToView('teacher-ai-prompt'); // KI-Assistent: erst den Weg wählen (MCP oder Copy & Paste)
         return;
       }
       if (a === 'preview') {

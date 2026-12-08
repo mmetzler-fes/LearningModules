@@ -159,7 +159,7 @@ export async function openAiBridgeDialog(app, { onDone = null, regenerate = null
 
     <section class="aib-section aib-legacy-section">
     <details class="aib-legacy"${regenerate ? ' open' : ''}>
-      <summary><strong>📋 ${regenerate ? 'Mit kopierter Anleitung' : 'Copy &amp; Paste: Anleitung in den KI-Chat kopieren'}</strong>
+      <summary><strong>${regenerate ? '📋 Mit kopierter Anleitung' : '⏱ Zugang auf Zeit: Anleitung mit Token in den KI-Chat kopieren'}</strong>
         ${regenerate ? '' : '<span class="hint">– ohne Einrichtung, eigenes Token nur für eine Weile; unabhängig vom dauerhaften Zugang</span>'}</summary>
       ${regenerate && quizzes
         ? `<p class="hint">So geht es: <strong>1.</strong> Anleitung erzeugen (wird kopiert) – darin stehen der jetzige Stand und das Format.

@@ -205,6 +205,9 @@ export class ImportService {
       topicIds,
       topicTitle: savedTopic.title,
       importedCount: newModules.filter((m: any) => !m.parentId).length,
+      // Für „Rückgängig“ (KI-Assistent, Copy & Paste): was dieser Import neu angelegt hat.
+      moduleIds: newModules.filter((m: any) => !m.parentId).map((m: any) => m.id),
+      createdTopicIds: (topicIds || [savedTopic.id]).filter((id: string) => id !== targetTopicId),
       ...(notes.length ? { notes } : {}),
     };
   }

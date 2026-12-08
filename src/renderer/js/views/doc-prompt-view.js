@@ -97,6 +97,7 @@ export class DocPromptView {
       docsOn: true,
       getTopicId: () => this.host.run.topicId,
       onImported: (data, docs) => this.host.onImported(data, docs),
+      onUndone: (data) => this.host.onUndone?.(data),
     });
     form.addEventListener('input', () => this._save());
     form.addEventListener('change', () => this._save());

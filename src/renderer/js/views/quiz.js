@@ -692,11 +692,17 @@ export class QuizView {
   _collectEmbedded() {
     const qs = this.app.state.quizState;
     const view = qs?.views?.[qs.currentIndex];
-    if (!view || !qs.embedded?.size) return [];
+    if (!view || (!qs.embedded?.size && !view.querySelector('.ds-lab.lab-sql'))) return [];
     const found = [];
     view.querySelectorAll('form.ds-quiz-slot').forEach((slot) => {
-      const mod = qs.embedded.get(slot.dataset.module);
+      const mod = qs.embedded?.get(slot.dataset.module);
       if (mod) found.push({ answer: slot._firstCheck || collectAnswer(mod, slot), slot });
+    });
+    // SQL-Labore mit Musterlösung zählen wie Quizze der Aufgabe (lm-editor sql-ui.js answer()).
+    view.querySelectorAll('.ds-lab.lab-sql').forEach((el) => {
+      let a = null;
+      try { a = el._lab?.answer?.() || null; } catch (_) { a = null; }
+      if (a) found.push({ answer: a, slot: el });
     });
     if (found.length) (qs.embeddedAnswers || (qs.embeddedAnswers = {}))[qs.currentIndex] = found.map((f) => f.answer);
     // Für die Live-Ansicht: alle Quizze im Dokument bearbeitet, keins oder ein Teil?

@@ -8,15 +8,24 @@ export function contentOf(m: { content?: any }): any {
 /** Spec ohne Lösungsblöcke, wo immer sie stehen (Aufgaben, Kästen, Tabellenzellen). */
 export function withoutSolutionBlocks(v: any): any {
   if (Array.isArray(v)) return v.filter((x) => !(x && typeof x === 'object' && x.type === 'solution')).map(withoutSolutionBlocks);
-  if (v && typeof v === 'object') return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withoutSolutionBlocks(x)]));
+  if (v && typeof v === 'object') {
+    // SQL-Labor: die Musterlösung (preset.solution) ist eine Lösung; der Fingerabdruck zum Prüfen (preset.check) bleibt.
+    if (isLabWithSolution(v)) {
+      const { solution: _s, ...preset } = v.preset;
+      return { ...v, preset };
+    }
+    return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, withoutSolutionBlocks(x)]));
+  }
   return v;
 }
+
+const isLabWithSolution = (v: any) => v?.type === 'lab' && !!v.preset && typeof v.preset === 'object' && typeof v.preset.solution === 'string' && v.preset.solution.trim() !== '';
 
 /** Enthält dieses Dokument überhaupt Lösungen? */
 export function hasSolutionBlocks(m: { type?: string; content?: any }): boolean {
   if (m?.type !== 'document') return false;
   const visit = (v: any): boolean => (Array.isArray(v) ? v.some(visit)
-    : !!v && typeof v === 'object' && (v.type === 'solution' || Object.values(v).some(visit)));
+    : !!v && typeof v === 'object' && (v.type === 'solution' || isLabWithSolution(v) || Object.values(v).some(visit)));
   return visit(contentOf(m).spec);
 }
 

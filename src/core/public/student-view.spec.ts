@@ -60,3 +60,21 @@ describe('Lösungen für Schüler', () => {
     expect(out.content).toEqual({ a: 1, uploadConfigured: true });
   });
 });
+
+describe('SQL-Labor: Musterlösung ist eine Lösung', () => {
+  const lab = { type: 'lab', lab: 'sql', id: 'l1', preset: { db: 'kino_1', solution: 'SELECT * FROM kinofilme', check: { v: 1, cols: 10, rows: 9 } } };
+  const doc = { id: 'd1', type: 'document', content: { spec: { content: [{ type: 'task', blocks: [lab] }] } } };
+
+  it('für Schüler ohne preset.solution, der Fingerabdruck (check) bleibt', () => {
+    const seen = forStudents(doc).content.spec.content[0].blocks[0];
+    expect(seen.preset.solution).toBeUndefined();
+    expect(seen.preset.check).toEqual({ v: 1, cols: 10, rows: 9 });
+    expect(seen.preset.db).toBe('kino_1');
+  });
+
+  it('mit 💡 (freigegeben) bleibt sie; zählt als Lösung (💡 erscheint)', () => {
+    expect(studentModule(() => true)(doc).content.spec.content[0].blocks[0].preset.solution).toBe('SELECT * FROM kinofilme');
+    expect(hasSolutionBlocks(doc)).toBe(true);
+    expect(hasSolutionBlocks({ type: 'document', content: { spec: { content: [{ ...lab, preset: { db: 'kino_1' } }] } } })).toBe(false);
+  });
+});

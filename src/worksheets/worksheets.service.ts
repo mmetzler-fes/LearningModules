@@ -750,7 +750,12 @@ export class WorksheetsService {
         else if (block.type === 'table') out.push(await tableCells(block));
         else if (block.type === 'image' && block.src !== undefined) out.push(await imageBlock(block));
         else if (block.type === 'group') out.push(await groupBlock(block));
-        else if (block.type === 'lab') out.push(labBlock(block));
+        else if (block.type === 'lab') {
+          // SQL-Labor: die Musterlösung als Lösungskasten dahinter (erscheint nur im Lösungsdruck).
+          const solution = block.lab === 'sql' && typeof block.preset?.solution === 'string' ? block.preset.solution.trim() : '';
+          out.push(labBlock(solution ? { ...block, preset: { ...block.preset, solution: undefined } } : block));
+          if (solution) out.push(...await walk([{ type: 'solution', blocks: [{ type: 'code', code: solution }] }]));
+        }
         else if (block.type === 'code' && block.file !== undefined && block.code === undefined) {
           warnings.push(`Code aus „${block.file}“ gibt es nur im Kurs-Projekt – im Druck steht ein Hinweis.`);
           out.push({ type: 'note', text: `[Code aus ${block.file}]` });

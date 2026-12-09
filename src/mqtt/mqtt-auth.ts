@@ -70,8 +70,8 @@ export function secretMatches(secret: string, hash: string): boolean {
 /** Gerätezugänge gelten bis zum Ende des Schuljahres (31. Juli), mindestens aber 30 Tage. */
 export function deviceExpiry(now = new Date()): Date {
   const y = now.getMonth() >= 6 ? now.getFullYear() + 1 : now.getFullYear(); // ab Juli: bis Juli nächsten Jahres
-  let end = new Date(y, 6, 31, 23, 59, 59);
-  if (end.getTime() - now.getTime() < 30 * 86400000) end = new Date(y + 1, 6, 31, 23, 59, 59);
+  let end = new Date(y, 6, 31, 12, 0, 0); // mittags: in jeder Zeitzone noch der 31. Juli
+  if (end.getTime() - now.getTime() < 30 * 86400000) end = new Date(y + 1, 6, 31, 12, 0, 0);
   return end;
 }
 

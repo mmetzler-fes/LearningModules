@@ -20,7 +20,8 @@ import { DOC_FOLDER, DesiredDoc, MirrorArt, MirrorRecord, MirrorReport, mirrorDo
 import { TemplatesService, templateKindOf } from './templates.service';
 
 /** Erhöhen, wenn sich am Druck etwas ändert, das alle Dateien neu braucht. */
-const RENDER_EPOCH = 1;
+// 2: Arbeitsblatt-.odt ohne ausgeblendete Lösungen (Word zeigte sie) – alle Abbilder neu schreiben.
+const RENDER_EPOCH = 2;
 /** Nach einer Änderung so lange sammeln, bevor abgeglichen wird. */
 const DEBOUNCE_MS = 60_000;
 const HOUR_MS = 60 * 60 * 1000;

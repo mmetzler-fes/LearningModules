@@ -200,3 +200,42 @@ window.lmPlantLibrary = {
   updateFolder(id, patch) { return this.call('PATCH', `/folders/${encodeURIComponent(id)}`, patch); },
   removeFolder(id) { return this.call('DELETE', `/folders/${encodeURIComponent(id)}`); },
 };
+
+/**
+ * MQTT-Broker des Servers (docs/mqtt.md) für das SPS-Labor (lm-editor/src/labs/hardware.js):
+ * Schüler im Klassennotizbuch (/schueler/) mit ihrem Ausweis, sonst die angemeldete Lehrkraft.
+ */
+const studentPage = () => location.pathname.startsWith('/schueler');
+async function mqttStudent() {
+  if (!studentPage()) return null;
+  const { classbookSession } = await import('./views/classbook-student.js');
+  const s = classbookSession();
+  if (!s?.ticket) throw new Error('Bitte erst im Klassennotizbuch anmelden.');
+  return s;
+}
+async function mqttCall(teacherPath, studentPath, method = 'POST', body = {}) {
+  const s = await mqttStudent();
+  let res;
+  if (s) {
+    res = await fetch(`/api/public/classbook/${encodeURIComponent(s.token)}/mqtt${studentPath}`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...body, ticket: s.ticket }),
+    });
+  } else {
+    const token = authToken();
+    if (!token) throw new Error('Nur angemeldet.');
+    res = await fetch(`/api/mqtt${teacherPath}`, {
+      method, headers: { Authorization: `Bearer ${token}`, ...(method === 'POST' ? { 'Content-Type': 'application/json' } : {}) },
+      ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
+    });
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
+  return data;
+}
+window.lmMqtt = {
+  available: () => studentPage() || !!authToken(),
+  session: () => mqttCall('/session', '/session'),
+  listDevices: () => mqttCall('/devices', '/devices/list', 'GET'),
+  createDevice: (name) => mqttCall('/devices', '/devices', 'POST', { name }),
+  removeDevice: (id) => mqttCall(`/devices/${encodeURIComponent(id)}`, `/devices/${encodeURIComponent(id)}/delete`, 'DELETE'),
+};

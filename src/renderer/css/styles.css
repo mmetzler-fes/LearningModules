@@ -2030,6 +2030,10 @@ body {
   border: 1px solid var(--detail-wrong-border);
 }
 
+/* Teilpunkte (Lehrkraft oder Aufgabenpunkte): gelb */
+.result-detail-item.partial { background: #fffbeb; border: 1px solid #fde68a; }
+[data-theme="dark"] .result-detail-item.partial { background: #78350f; border-color: #92400e; }
+
 .result-detail-icon {
   font-size: 1.1rem;
   flex-shrink: 0;

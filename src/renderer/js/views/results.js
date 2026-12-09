@@ -1,5 +1,12 @@
 import { escapeHtml, escapeAttr } from '../utils.js';
 
+/** Farbe einer Antwort: nach den Punkten (auch die der Lehrkraft), sonst richtig/falsch. */
+function detailMark(d) {
+  const max = Number(d.pts?.max), got = Number(d.pts?.earned);
+  if (d.pts && max > 0 && Number.isFinite(got)) return got >= max ? 'correct' : got > 0 ? 'partial' : 'wrong';
+  return d.isCorrect ? 'correct' : 'wrong';
+}
+
 /** Kurzbeschriftung der Abfragemodi in der Ergebnisliste. */
 const MODE_LABELS = {
   app: '🧩 von der App gemeldet',
@@ -369,7 +376,7 @@ export class ResultsView {
           <summary>Details anzeigen</summary>
           <div class="result-detail-list">
             ${r.details.map((d, di) => `
-              <div class="result-detail-item ${d.informational || d.appReported ? '' : d.pending && !d.graded ? 'open' : d.isCorrect ? 'correct' : 'wrong'}" data-di="${di}">
+              <div class="result-detail-item ${d.informational || d.appReported ? '' : d.pending && !d.graded ? 'open' : detailMark(d)}" data-di="${di}">
                 <span class="result-detail-icon">${d.appReported ? '🧩' : d.informational ? 'ℹ️' : d.pending && !d.graded ? '⏳' : d.graded ? '✍' : d.isCorrect ? '✅' : '❌'}</span>
                 <div>
                   <strong>${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleName || d.moduleTitle || d.title || '')}</strong>${d.pts && !d.informational ? `<span class="result-detail-pts">${d.pending && !d.graded ? `offen / ${fmtPts(d.pts.max)}` : `${fmtPts(d.pts.earned)} / ${fmtPts(d.pts.max)}`} P</span>` : ''}
@@ -377,7 +384,7 @@ export class ResultsView {
                     : d.moduleType === 'drawingAnswer' ? (d.drawing && /^data:image\/svg\+xml;base64,/.test(String(d.drawing.src || '')) ? `<div class="ans-drawing"><img src="${escapeHtml(d.drawing.src)}" alt="Zeichnung" style="max-width:100%"></div>` : '<br><em>nichts gezeichnet</em>')
                     : d.userAnswer !== undefined ? `<br>Antwort: ${d.moduleType === 'sqlLab' ? `<code>${escapeHtml(String(d.userAnswer))}</code>` : escapeHtml(String(d.userAnswer))}` : ''}
                   ${d.comment ? `<br><span class="result-detail-comment">💬 ${escapeHtml(String(d.comment))}</span>` : ''}
-                  ${d.score ? `<br>Auswertung: ${escapeHtml(String(d.score))}` : ''}
+                  ${d.score && !(d.graded && d.pending) ? `<br>Auswertung: ${escapeHtml(String(d.score))}` : ''}
                   ${d.correctAnswer !== undefined && d.correctAnswer !== '' ? `<br>Korrekt: ${escapeHtml(String(d.correctAnswer))}` : ''}
                 </div>
               </div>`).join('')}

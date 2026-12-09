@@ -35,7 +35,9 @@ export function rescoreExam(r: Pick<Result, 'score' | 'maxScore' | 'payload'>, d
     const pts = byId.get(g);
     const teacher = d?.moduleId ? grading[String(d.moduleId)] : undefined;
     // Von der Lehrkraft bewertet: Punkte (gerundet wie die Aufgabe) und ggf. Kommentar an der Antwort.
-    return { ...d, ...(pts ? { pts } : {}), ...(teacher ? { graded: true, gradedPts: teacher.earned, ...(teacher.comment ? { comment: teacher.comment } : {}) } : {}) };
+    // richtig/falsch folgt den Punkten der Lehrkraft (Antwortfelder kommen als „falsch“ an).
+    const mark = g?.graded ? { isCorrect: !!g.isCorrect } : {};
+    return { ...d, ...mark, ...(pts ? { pts } : {}), ...(teacher ? { graded: true, gradedPts: teacher.earned, ...(teacher.comment ? { comment: teacher.comment } : {}) } : {}) };
   });
   const changed = !!total && (score !== r.score || total !== r.maxScore);
   // Ohne Lehrkraft-Punkte zählen offene Antworten (pending) mit 0 – mit ihnen ist die Abgabe „noch nicht fertig bewertet“.

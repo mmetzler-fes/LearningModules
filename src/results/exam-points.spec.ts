@@ -46,4 +46,9 @@ describe('Klassenarbeit: Punkte der Lehrkraft (Antwortfeld, SQL nachbessern)', (
     expect(next).toMatchObject({ score: 5.5, maxScore: 8 });
     expect(next.details[0]).toMatchObject({ graded: true, gradedPts: 3.5, comment: 'FK fehlt', pts: { earned: 3.5, max: 4 } });
   });
+  it('volle Punkte der Lehrkraft: Antwort gilt als richtig', () => {
+    const next = rescoreExam({ score: 0, maxScore: 8, payload: { details, grading: { 'lab:b1': { earned: 4 }, 'lab:s1': { earned: 0 } } } }, [doc]);
+    expect(next.details[0]).toMatchObject({ isCorrect: true, graded: true });
+    expect(next.details[1]).toMatchObject({ isCorrect: false });
+  });
 });

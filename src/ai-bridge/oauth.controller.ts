@@ -140,7 +140,8 @@ export class OAuthController {
       <li><strong>Jederzeit trennbar:</strong> Im KI-Assistenten mit einem Klick sofort trennbar.</li>
     </ul>
 
-    <form method="POST" action="/oauth/authorize">
+    <!-- novalidate: Ein (z. B. vom Browser vorausgefülltes) ungültiges E-Mail-Feld blockierte sonst das Absenden, auch ausgeblendet. -->
+    <form method="POST" action="/oauth/authorize" novalidate>
       <input type="hidden" name="client_id" value="${escapeAttr(clientId)}">
       <input type="hidden" name="redirect_uri" value="${escapeAttr(redirectUri)}">
       <input type="hidden" name="state" value="${escapeAttr(state)}">
@@ -182,6 +183,7 @@ export class OAuthController {
       if (t) {
         document.getElementById('authToken').value = t;
         document.getElementById('loginFields').style.display = 'none';
+        document.querySelectorAll('#loginFields input').forEach((i) => { i.disabled = true; });
         document.getElementById('msHint').style.display = 'none';
         document.getElementById('loggedInNotice').style.display = 'block';
       }

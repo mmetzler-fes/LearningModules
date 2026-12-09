@@ -97,7 +97,7 @@ export function mountAiAssistant(app, root, newPanel) {
           <div class="aib-token-box"></div>
           <ol class="aib-steps">
             <li>Falls schon eingetragen, alten Eintrag entfernen:
-              <div class="aib-token-bar"><code class="aib-cli-remove">claude mcp remove learningmodules -s user</code>
+              <div class="aib-token-bar"><code class="aib-cli-remove">claude mcp remove learningmodules</code>
                 <button type="button" class="btn btn-secondary btn-sm" data-copy=".aib-cli-remove">📋</button></div></li>
             <li>Mit Token eintragen:
               <div class="aib-token-bar"><code class="aib-cli-add"></code>

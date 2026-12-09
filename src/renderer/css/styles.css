@@ -7307,6 +7307,8 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 .cr-x-open { color: #6b7280; font-style: italic; }
 .result-detail-item.open { border-left: 3px solid #9ca3af; }
 .result-grade { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border, #ddd); }
+.result-sql-compare { margin-top: 6px; }
+.result-detail-item > div:has(.result-sql-compare) { flex: 1; min-width: 0; }
 .result-grade .result-grade-comment { flex: 1 1 14em; min-width: 10em; }
 .result-detail-comment { color: #1d4ed8; }
 .ans-shown { margin-top: 4px; padding: 4px 8px; border-left: 3px solid #93c5fd; background: #f8fafc; white-space: pre-wrap; }

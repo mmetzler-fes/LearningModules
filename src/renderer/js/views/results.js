@@ -393,6 +393,34 @@ export class ResultsView {
         });
       }).catch(() => {});
     }
+    // SQL-Abfragen: Abgabe neben der Musterlösung, Unterschiede markiert (lm-editor sql-ui.js sqlCompareView).
+    card.querySelectorAll('.result-detail-item[data-di]').forEach((item) => {
+      const d = r.details[Number(item.dataset.di)];
+      if (d?.moduleType !== 'sqlLab' || !String(d.moduleId || '').startsWith('lab:') || !d.inDoc) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'result-sql-compare';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary btn-sm';
+      btn.textContent = '🔍 Mit Musterlösung vergleichen';
+      wrap.appendChild(btn);
+      item.querySelector('div')?.appendChild(wrap);
+      btn.addEventListener('click', async () => {
+        if (wrap.querySelector('.sql-compare')) { wrap.querySelector('.sql-compare').remove(); btn.textContent = '🔍 Mit Musterlösung vergleichen'; return; }
+        btn.disabled = true;
+        try {
+          const res = await this.app.api.getResultLab(r.id, String(d.moduleId).slice(4));
+          if (!res?.preset) throw new Error(res?.message || 'Musterlösung nicht gefunden.');
+          const { sqlCompareView } = await import('../../lm-editor/src/labs/sql-ui.js');
+          const query = d.sql?.query ?? (d.userAnswer === '(leer)' ? '' : String(d.userAnswer || ''));
+          const writes = Array.isArray(d.sql?.writes) ? d.sql.writes : [];
+          wrap.appendChild(await sqlCompareView({ preset: res.preset, query, writes }));
+          btn.textContent = 'Vergleich schließen';
+        } catch (e) {
+          this.app.showToast(e.message || 'Vergleich nicht möglich.', 'error');
+        } finally { btn.disabled = false; }
+      });
+    });
     // Klassenarbeit: Punkte der Lehrkraft je Antwort (Antwortfelder, Zeichnungen; SQL-Labor zum Nachbessern).
     if (r.mode === 'exam') this._gradingControls(card, r, onDeleted);
 

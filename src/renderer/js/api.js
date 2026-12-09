@@ -1360,6 +1360,10 @@ export class BrowserApi {
   gradeResult(resultId, body) {
     return this._fetch(`/api/results/${encodeURIComponent(resultId)}/grade`, { method: 'POST', body: JSON.stringify(body) });
   }
+  /** Vorgabe des SQL-Labors einer Abgabe mit Musterlösung: { preset } */
+  getResultLab(resultId, blockId) {
+    return this._fetch(`/api/results/${encodeURIComponent(resultId)}/lab/${encodeURIComponent(blockId)}`);
+  }
   deleteQuizResult(resultId) {
     return this._fetch(`/api/results/${resultId}`, { method: 'DELETE' });
   }

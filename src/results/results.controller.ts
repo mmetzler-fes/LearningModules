@@ -37,6 +37,12 @@ export class ResultsController {
     return this.resultsService.grade(id, req.user, body);
   }
 
+  /** SQL-Labor einer Abgabe: Vorgabe mit Musterlösung, damit die Lehrkraft Abgabe und Lösung vergleichen kann. */
+  @Get(':id/lab/:blockId')
+  async labPreset(@Param('id') id: string, @Param('blockId') blockId: string, @Request() req: any) {
+    return this.resultsService.labPreset(id, req.user, blockId);
+  }
+
   /** Delete a single result */
   @Delete(':id')
   async deleteOne(@Param('id') id: string, @Request() req: any) {

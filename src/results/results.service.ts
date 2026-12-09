@@ -168,6 +168,35 @@ export class ResultsService {
     return resultView(result);
   }
 
+  /**
+   * Vorgabe des SQL-Labors `blockId` im Dokument der Abgabe (nur die Lehrkraft der Abgabe):
+   * { preset: { db, script, solution, check, allowWrite } } – für „Mit Musterlösung vergleichen“.
+   */
+  async labPreset(id: string, user: any, blockId: string) {
+    const result = await this.resultRepo.findOne({ where: { id } });
+    if (!result) throw new NotFoundException('Ergebnis nicht gefunden.');
+    if (user?.role !== 'admin' && result.teacherId !== user?.userId) throw new ForbiddenException('Nicht dein Ergebnis.');
+    const details: any[] = Array.isArray(result.payload?.details) ? result.payload.details : [];
+    const d = details.find((x) => x && String(x.moduleId) === `lab:${blockId}`);
+    if (!d?.inDoc) throw new NotFoundException('Diese Antwort gibt es in der Abgabe nicht.');
+    const doc = await this.moduleRepo.findOne({ where: { id: String(d.inDoc) } });
+    let content: any = doc?.content || {};
+    if (typeof content === 'string') { try { content = JSON.parse(content); } catch { content = {}; } }
+    let found: any = null;
+    const walk = (blocks: any) => {
+      for (const b of Array.isArray(blocks) ? blocks : []) {
+        if (found || !b || typeof b !== 'object') continue;
+        if (b.type === 'lab' && b.id === blockId) { found = b; return; }
+        walk(b.blocks);
+        if (b.type === 'table') for (const row of [b.header, ...(b.rows || [])]) if (Array.isArray(row)) row.forEach((c: any) => walk(c?.blocks));
+      }
+    };
+    walk(content?.spec?.content);
+    if (!found || found.lab !== 'sql') throw new NotFoundException('Das SQL-Labor steht nicht mehr im Dokument.');
+    const p = found.preset || {};
+    return { preset: { db: p.db, script: p.script, solution: p.solution || '', check: p.check || null, allowWrite: !!p.allowWrite } };
+  }
+
   async deleteOne(id: string, user: any) {
     const result = await this.resultRepo.findOne({ where: { id } });
     if (!result) return { success: false };

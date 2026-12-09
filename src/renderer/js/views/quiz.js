@@ -692,14 +692,15 @@ export class QuizView {
   _collectEmbedded() {
     const qs = this.app.state.quizState;
     const view = qs?.views?.[qs.currentIndex];
-    if (!view || (!qs.embedded?.size && !view.querySelector('.ds-lab.lab-sql'))) return [];
+    if (!view || (!qs.embedded?.size && !view.querySelector('.ds-lab.lab-sql, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung'))) return [];
     const found = [];
     view.querySelectorAll('form.ds-quiz-slot').forEach((slot) => {
       const mod = qs.embedded?.get(slot.dataset.module);
       if (mod) found.push({ answer: slot._firstCheck || collectAnswer(mod, slot), slot });
     });
-    // SQL-Labore mit Musterlösung zählen wie Quizze der Aufgabe (lm-editor sql-ui.js answer()).
-    view.querySelectorAll('.ds-lab.lab-sql').forEach((el) => {
+    // SQL-Labore mit Musterlösung zählen wie Quizze der Aufgabe (lm-editor sql-ui.js answer()); Antwortfelder
+    // und Zeichnungen (answer-ui.js, drawing-ui.js) gehen offen mit – die Punkte vergibt die Lehrkraft.
+    view.querySelectorAll('.ds-lab.lab-sql, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung').forEach((el) => {
       let a = null;
       try { a = el._lab?.answer?.() || null; } catch (_) { a = null; }
       if (a) found.push({ answer: a, slot: el });
@@ -763,6 +764,9 @@ export class QuizView {
     const ptsOf = new Map(run ? graded.map((a, i) => [a, run.each[i]]) : []);
     details.forEach((d, i) => { const p = ptsOf.get(answers[i]); if (p) details[i] = { ...d, pts: p }; });
     const percentage = total > 0 ? Math.round((score / total) * 100) : 0;
+    // Klassenarbeit mit Antwortfeldern/Zeichnungen: deren Punkte vergibt die Lehrkraft später – bis dahin offen.
+    const openPts = Math.round(details.filter((d) => d.pending && d.pts).reduce((s2, d) => s2 + Number(d.pts.max || 0), 0) * 100) / 100;
+    const hasOpen = details.some((d) => d.pending);
 
     // Speichern darf das Ende nicht aufhalten: Ohne Netz (WLAN aus) warf der
     // Aufruf, und das Quiz blieb mit "Abschließen" stehen. Jetzt kommt die
@@ -848,7 +852,13 @@ export class QuizView {
         <div class="quiz-result-icon">${icon(companion ? 'companion' : nothingGraded ? 'book' : percentage >= 80 ? 'contest' : percentage >= 50 ? 'thumb' : 'book')}</div>
         <h2>${t('quiz.complete')}</h2>
         ${companion && !nothingGraded ? `<p class="companion-summary">${icon('star')} Du hast <strong>${score}</strong> von ${total} Lernpunkten gesammelt${companion.jokersUsed ? ` und ${companion.jokersUsed} Joker gespielt` : ''}.</p>` : ''}
-        ${nothingGraded
+        ${isExam && hasOpen && !nothingGraded
+          ? `<div class="quiz-result-score medium">
+          <span class="quiz-result-number">${score.toLocaleString('de-DE')} / ${(Math.round((total - openPts) * 100) / 100).toLocaleString('de-DE')}</span>
+          <span class="quiz-result-pct">vorläufig</span>
+        </div>
+        <p class="hint">Automatisch bewertet. Weitere ${openPts.toLocaleString('de-DE')} Punkte (Textantworten, Zeichnungen) bewertet die Lehrkraft.</p>`
+          : nothingGraded
           ? '<p style="margin:12px 0;">Durchgesehen – dieses Thema enthält nur Informationen, es gibt nichts zu bewerten.</p>'
           : `<div class="quiz-result-score ${pctClass}">
           <span class="quiz-result-number">${score.toLocaleString('de-DE')} / ${total}</span>
@@ -866,7 +876,18 @@ export class QuizView {
           <button class="btn btn-primary btn-sm" id="btnQuizResend">${icon('retry')} Erneut senden</button>
         </div>`}
         <div class="quiz-result-details">
-          ${isExam
+          ${isExam && hasOpen
+            // Klassenarbeit mit offenen Antworten: Rückmeldung zu dem, was schon bewertet ist (SQL-Labor), der Rest offen.
+            ? details.filter((d) => d.moduleType === 'sqlLab' || d.pending).map((d, i) => `
+              <div class="result-detail-item ${d.pending ? '' : d.isCorrect ? 'correct' : 'wrong'}">
+                <span class="result-detail-icon">${d.pending ? icon('timer', 'lm-ico-muted') : d.isCorrect ? icon('check', 'lm-ico-ok') : icon('cross', 'lm-ico-bad')}</span>
+                <div>
+                  <strong>${i + 1}. ${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleTitle || 'Antwort')}</strong>${d.pts ? ` <span class="result-detail-pts">${d.pending ? `– / ${String(d.pts.max).replace('.', ',')}` : `${String(d.pts.earned).replace('.', ',')} / ${String(d.pts.max).replace('.', ',')}`} P</span>` : ''}
+                  ${d.moduleType === 'drawingAnswer' ? '' : d.userAnswer ? `<br>${t('common.your.answer')}: <code>${escapeHtml(String(d.userAnswer))}</code>` : ''}
+                  <br>${d.pending ? 'Wird von der Lehrkraft bewertet.' : escapeHtml(String(d.score || ''))}
+                </div>
+              </div>`).join('')
+            : isExam
             ? '<p style="color:var(--text-secondary);">Klassenarbeit: Die Detail-Rückmeldung ist ausgeblendet.</p>'
             : answers.map((a, i) => `
               <div class="result-detail-item ${a.informational ? '' : a.isCorrect ? 'correct' : 'wrong'}">

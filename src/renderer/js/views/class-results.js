@@ -451,6 +451,8 @@ export class ClassResultsView {
     const fmt = (n) => String(Math.round(Number(n) * 100) / 100).replace('.', ',');
     const cell = (d) => {
       if (!d) return '<td class="cr-x-cell">–</td>';
+      // Antwortfeld/Zeichnung noch nicht bewertet: offen (die Punkte vergibt die Lehrkraft unter dem Schüler).
+      if (d.pending && !d.graded) return `<td class="cr-x-cell cr-x-open" title="noch nicht bewertet – Schüler anklicken">offen${d.pts ? ` /${fmt(d.pts.max)}` : ''}</td>`;
       const cls = d.isCorrect ? 'cr-x-ok' : d.pts && Number(d.pts.earned) > 0 ? 'cr-x-part' : 'cr-x-no';
       return `<td class="cr-x-cell ${cls}">${d.pts ? `${fmt(d.pts.earned)}/${fmt(d.pts.max)}` : d.isCorrect ? '✓' : '✗'}</td>`;
     };

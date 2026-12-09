@@ -7302,3 +7302,14 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 
 /* Quelle eingebundener Dokumente: wo sie steht (docspec-editor.js, Stufe C) */
 .ds-editor-included:not([hidden]) { margin: 4px 0 6px; padding: 4px 10px; border-left: 3px solid #94a3b8; background: rgba(148, 163, 184, .12); border-radius: 4px; font-size: 0.88em; }
+
+/* Klassenarbeit: Antworten, die die Lehrkraft bewertet (lm-editor answer-ui.js, drawing-ui.js) */
+.cr-x-open { color: #6b7280; font-style: italic; }
+.result-detail-item.open { border-left: 3px solid #9ca3af; }
+.result-grade { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--border, #ddd); }
+.result-grade .result-grade-comment { flex: 1 1 14em; min-width: 10em; }
+.result-detail-comment { color: #1d4ed8; }
+.ans-shown { margin-top: 4px; padding: 4px 8px; border-left: 3px solid #93c5fd; background: #f8fafc; white-space: pre-wrap; }
+.ans-shown.ans-code, .ans-shown .ans-code { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 0.9em; margin: 0; }
+.ans-shown u.ans-fk, .ans-solution-panel u.ans-fk { text-decoration-style: dashed; }
+.ans-drawing { margin-top: 4px; border: 1px solid #e5e7eb; background: #fff; display: inline-block; max-width: 100%; }

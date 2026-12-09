@@ -1256,6 +1256,12 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       { label: '💻 IT-Labore', submenu: [
         { label: '🗄 SQL-Labor (Datenbank abfragen)', onClick: () => putAndEdit({ type: 'lab', lab: 'sql' }) },
       ] },
+      { label: '✍ Antwortfelder (bewertet die Lehrkraft)', submenu: [
+        { label: '✍ Textantwort', onClick: () => putAndEdit({ type: 'lab', lab: 'antwort', preset: { format: 'text', lines: 4 } }) },
+        { label: '🔑 Relationenmodell (PK/FK markieren)', onClick: () => putAndEdit({ type: 'lab', lab: 'antwort', preset: { format: 'relation', lines: 5 } }) },
+        { label: '⌨ Code-Antwort', onClick: () => putAndEdit({ type: 'lab', lab: 'antwort', preset: { format: 'code', lines: 6 } }) },
+        { label: '📐 Zeichnung (draw.io)', onClick: () => putAndEdit({ type: 'lab', lab: 'zeichnung' }) },
+      ] },
       { label: '▤ Tabelle…', onClick: async () => { const block = await askTable(); if (block) put([block]); } },
       { label: '▢ Kasten', onClick: () => put([STARTERS.box]) },
       { label: '▥ Spalten (nebeneinander)', onClick: () => put([{ type: 'columns', blocks: [{ type: 'column', blocks: [{ type: 'text', text: 'links …' }] }, { type: 'column', blocks: [{ type: 'text', text: 'rechts …' }] }] }]) },

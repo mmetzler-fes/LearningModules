@@ -368,12 +368,15 @@ export class ResultsView {
         <details class="result-details">
           <summary>Details anzeigen</summary>
           <div class="result-detail-list">
-            ${r.details.map((d) => `
-              <div class="result-detail-item ${d.informational || d.appReported ? '' : d.isCorrect ? 'correct' : 'wrong'}">
-                <span class="result-detail-icon">${d.appReported ? '🧩' : d.informational ? 'ℹ️' : d.isCorrect ? '✅' : '❌'}</span>
+            ${r.details.map((d, di) => `
+              <div class="result-detail-item ${d.informational || d.appReported ? '' : d.pending && !d.graded ? 'open' : d.isCorrect ? 'correct' : 'wrong'}" data-di="${di}">
+                <span class="result-detail-icon">${d.appReported ? '🧩' : d.informational ? 'ℹ️' : d.pending && !d.graded ? '⏳' : d.graded ? '✍' : d.isCorrect ? '✅' : '❌'}</span>
                 <div>
-                  <strong>${escapeHtml(d.moduleName || d.moduleTitle || d.title || '')}</strong>${d.pts && !d.informational ? `<span class="result-detail-pts">${fmtPts(d.pts.earned)} / ${fmtPts(d.pts.max)} P</span>` : ''}
-                  ${d.userAnswer !== undefined ? `<br>Antwort: ${escapeHtml(String(d.userAnswer))}` : ''}
+                  <strong>${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleName || d.moduleTitle || d.title || '')}</strong>${d.pts && !d.informational ? `<span class="result-detail-pts">${d.pending && !d.graded ? `offen / ${fmtPts(d.pts.max)}` : `${fmtPts(d.pts.earned)} / ${fmtPts(d.pts.max)}`} P</span>` : ''}
+                  ${d.moduleType === 'textAnswer' ? `<div class="ans-shown${d.answerFormat === 'code' ? ' ans-code' : ''}" data-answer="${di}"></div>`
+                    : d.moduleType === 'drawingAnswer' ? (d.drawing && /^data:image\/svg\+xml;base64,/.test(String(d.drawing.src || '')) ? `<div class="ans-drawing"><img src="${escapeHtml(d.drawing.src)}" alt="Zeichnung" style="max-width:100%"></div>` : '<br><em>nichts gezeichnet</em>')
+                    : d.userAnswer !== undefined ? `<br>Antwort: ${d.moduleType === 'sqlLab' ? `<code>${escapeHtml(String(d.userAnswer))}</code>` : escapeHtml(String(d.userAnswer))}` : ''}
+                  ${d.comment ? `<br><span class="result-detail-comment">💬 ${escapeHtml(String(d.comment))}</span>` : ''}
                   ${d.score ? `<br>Auswertung: ${escapeHtml(String(d.score))}` : ''}
                   ${d.correctAnswer !== undefined && d.correctAnswer !== '' ? `<br>Korrekt: ${escapeHtml(String(d.correctAnswer))}` : ''}
                 </div>
@@ -381,11 +384,62 @@ export class ResultsView {
           </div>
         </details>` : ''}`;
 
+    // Textantworten mit PK/FK-Markierung (lm-editor lab-core.js answerHtml, sicher escaped).
+    if (r.details?.some((d) => d.moduleType === 'textAnswer')) {
+      import('../../lm-editor/src/labs/lab-core.js').then(({ answerHtml }) => {
+        card.querySelectorAll('[data-answer]').forEach((el) => {
+          const d = r.details[Number(el.dataset.answer)];
+          el.innerHTML = answerHtml(d.userAnswer === '(leer)' ? '' : d.userAnswer, d.answerFormat) || '<em>leer</em>';
+        });
+      }).catch(() => {});
+    }
+    // Klassenarbeit: Punkte der Lehrkraft je Antwort (Antwortfelder, Zeichnungen; SQL-Labor zum Nachbessern).
+    if (r.mode === 'exam') this._gradingControls(card, r, onDeleted);
+
     card.querySelector('.btn-delete-result').addEventListener('click', async () => {
       await this.app.api.deleteQuizResult(r.id);
       this.app.showToast(t('results.deleted'), 'info');
       onDeleted();
     });
     return card;
+  }
+
+  /** Punkte und Kommentar je Antwort einer Klassenarbeit – gespeichert am Ergebnis, die Summe rechnet der Server. */
+  _gradingControls(card, r, onChanged) {
+    card.querySelectorAll('.result-detail-item[data-di]').forEach((item) => {
+      const d = r.details[Number(item.dataset.di)];
+      if (!d || d.informational || !d.pts || !d.moduleId) return;
+      const manual = d.moduleType === 'textAnswer' || d.moduleType === 'drawingAnswer' || d.moduleType === 'sqlLab';
+      if (!manual) return;
+      const max = Number(d.pts.max) || 0;
+      const box = document.createElement('div');
+      box.className = 'result-grade';
+      const value = d.graded ? d.gradedPts ?? d.pts.earned : d.pending ? '' : d.pts.earned;
+      box.innerHTML = `<label>Punkte <input type="number" class="search-input result-grade-pts" min="0" max="${max}" step="0.5" value="${value}" style="width:5.5em"> / ${fmtPts(max)}</label>
+        <input type="text" class="search-input result-grade-comment" maxlength="2000" placeholder="Kommentar (optional)" value="${escapeHtml(d.comment || '')}">
+        <button type="button" class="btn btn-primary btn-sm result-grade-save">Speichern</button>
+        ${d.graded && d.moduleType === 'sqlLab' ? '<button type="button" class="btn btn-secondary btn-sm result-grade-auto" title="Wieder die automatische Bewertung">automatisch</button>' : ''}
+        <span class="hint result-grade-msg"></span>`;
+      item.querySelector('div')?.appendChild(box);
+      const send = async (earned) => {
+        const msg = box.querySelector('.result-grade-msg');
+        msg.textContent = 'Speichert …';
+        const res = await this.app.api.gradeResult(r.id, { moduleId: d.moduleId, earned, comment: box.querySelector('.result-grade-comment').value });
+        if (!res || res.statusCode >= 400 || !res.id) { msg.textContent = res?.message || 'Nicht gespeichert.'; return; }
+        Object.assign(r, res);
+        const fresh = this._renderResultCard(r, onChanged);
+        fresh.querySelector('details.result-details')?.setAttribute('open', '');
+        card.replaceWith(fresh);
+        this.app.showToast(`Gespeichert – Summe ${fmtPts(res.score)} / ${fmtPts(res.totalQuestions)} P.`, 'success');
+      };
+      box.querySelector('.result-grade-save').addEventListener('click', () => {
+        const raw = box.querySelector('.result-grade-pts').value.trim().replace(',', '.');
+        if (raw === '') { send(null); return; }
+        const n = Number(raw);
+        if (!Number.isFinite(n) || n < 0 || n > max) { box.querySelector('.result-grade-msg').textContent = `0 bis ${fmtPts(max)} Punkte.`; return; }
+        send(n);
+      });
+      box.querySelector('.result-grade-auto')?.addEventListener('click', () => { box.querySelector('.result-grade-comment').value = ''; send(null); });
+    });
   }
 }

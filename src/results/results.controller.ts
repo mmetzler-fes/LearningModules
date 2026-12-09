@@ -31,6 +31,12 @@ export class ResultsController {
     return this.resultsService.forClass(classId, req.user);
   }
 
+  /** Punkte der Lehrkraft für eine Antwort (Klassenarbeit): { moduleId, earned (null = offen), comment } */
+  @Post(':id/grade')
+  async grade(@Param('id') id: string, @Body() body: any, @Request() req: any) {
+    return this.resultsService.grade(id, req.user, body);
+  }
+
   /** Delete a single result */
   @Delete(':id')
   async deleteOne(@Param('id') id: string, @Request() req: any) {

@@ -30,3 +30,20 @@ describe('Klassenarbeit: Wörter ziehen anteilig, halbe Punkte abgerundet (rück
     expect(rescoreExam({ score: 0, maxScore: 5, payload: { details } }, [doc])).toMatchObject({ score: 2, maxScore: 5, changed: true });
   });
 });
+
+describe('Klassenarbeit: Punkte der Lehrkraft (Antwortfeld, SQL nachbessern)', () => {
+  const doc = { id: 'ka3', type: 'document', content: { spec: { content: [
+    { type: 'task', title: 'Relationen', points: 4, blocks: [{ type: 'lab', lab: 'antwort', id: 'b1' }] },
+    { type: 'task', title: 'SQL', points: 4, blocks: [{ type: 'lab', lab: 'sql', id: 's1', preset: { solution: 'SELECT 1', check: { rows: 1 } } }] },
+  ] } } };
+  const details = [
+    { moduleId: 'lab:b1', inDoc: 'ka3', pending: true, points: 0, moduleType: 'textAnswer' },
+    { moduleId: 'lab:s1', inDoc: 'ka3', isCorrect: false, points: 0, moduleType: 'sqlLab' },
+  ];
+  it('offen zählt 0; Lehrkraft-Punkte absolut, auch Teilpunkte beim SQL', () => {
+    expect(rescoreExam({ score: 0, maxScore: 8, payload: { details } }, [doc])).toMatchObject({ score: 0, maxScore: 8 });
+    const next = rescoreExam({ score: 0, maxScore: 8, payload: { details, grading: { 'lab:b1': { earned: 3.5, comment: 'FK fehlt' }, 'lab:s1': { earned: 2 } } } }, [doc]);
+    expect(next).toMatchObject({ score: 5.5, maxScore: 8 });
+    expect(next.details[0]).toMatchObject({ graded: true, gradedPts: 3.5, comment: 'FK fehlt', pts: { earned: 3.5, max: 4 } });
+  });
+});

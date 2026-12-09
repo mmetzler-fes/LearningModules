@@ -1356,6 +1356,10 @@ export class BrowserApi {
   saveQuizResult(resultData) {
     return this._fetch('/api/results', { method: 'POST', body: JSON.stringify(resultData) });
   }
+  /** Punkte der Lehrkraft für eine Antwort (Klassenarbeit): { moduleId, earned (null = offen), comment } */
+  gradeResult(resultId, body) {
+    return this._fetch(`/api/results/${encodeURIComponent(resultId)}/grade`, { method: 'POST', body: JSON.stringify(body) });
+  }
   deleteQuizResult(resultId) {
     return this._fetch(`/api/results/${resultId}`, { method: 'DELETE' });
   }

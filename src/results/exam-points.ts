@@ -14,11 +14,31 @@ const scoreRun: ScoreRun = (answers, docs) => loadBrowserModule<{ scoreRun: Scor
  */
 export function rescoreExam(r: Pick<Result, 'score' | 'maxScore' | 'payload'>, docs: any[]) {
   const details: any[] = Array.isArray(r.payload?.details) ? r.payload.details : [];
-  const graded = details.filter((a) => a && !a.informational && !a.ungraded);
+  const grading: Record<string, { earned: number; comment?: string }> = r.payload?.grading && typeof r.payload.grading === 'object' ? r.payload.grading : {};
+  let graded = details.filter((a) => a && !a.informational && !a.ungraded);
+  // Punkte der Lehrkraft (je Antwort, absolut): erst den Anteil jeder Antwort bestimmen, dann als Bruchteil einsetzen.
+  if (Object.keys(grading).length) {
+    const first = scoreRun(graded, docs).each;
+    graded = graded.map((a, i) => {
+      const g = a?.moduleId ? grading[String(a.moduleId)] : undefined;
+      const max = Number(first[i]?.max) || 0;
+      if (!g || typeof g.earned !== 'number' || !max) return a;
+      return { ...a, points: Math.min(1, Math.max(0, g.earned / max)), isCorrect: g.earned >= max, graded: true };
+    });
+  }
   const { score, total, each } = scoreRun(graded, docs);
-  const ptsOf = new Map(graded.map((a, i) => [a, each[i]]));
-  const withPts = details.map((d) => (ptsOf.has(d) ? { ...d, pts: ptsOf.get(d) } : d));
+  const byId = new Map(graded.map((a, i) => [a, each[i]]));
+  const gradedOf = new Map(details.filter((a) => a && !a.informational && !a.ungraded).map((d, i) => [d, graded[i]]));
+  const withPts = details.map((d) => {
+    const g = gradedOf.get(d);
+    if (!g) return d;
+    const pts = byId.get(g);
+    const teacher = d?.moduleId ? grading[String(d.moduleId)] : undefined;
+    // Von der Lehrkraft bewertet: Punkte (gerundet wie die Aufgabe) und ggf. Kommentar an der Antwort.
+    return { ...d, ...(pts ? { pts } : {}), ...(teacher ? { graded: true, gradedPts: teacher.earned, ...(teacher.comment ? { comment: teacher.comment } : {}) } : {}) };
+  });
   const changed = !!total && (score !== r.score || total !== r.maxScore);
+  // Ohne Lehrkraft-Punkte zählen offene Antworten (pending) mit 0 – mit ihnen ist die Abgabe „noch nicht fertig bewertet“.
   return { score, maxScore: total, percentage: total ? Math.round((score / total) * 100) : 0, details: withPts, changed };
 }
 

@@ -1,8 +1,10 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { isTestStudent } from '../classes/test-student';
 import { Result } from '../core/entities/result.entity';
+import { LearningModule } from '../core/entities/learning-module.entity';
+import { rescoreExam } from './exam-points';
 import { ClassesService } from '../classes/classes.service';
 import { isExpired } from '../classes/retention';
 
@@ -42,6 +44,7 @@ export class ResultsService {
   constructor(
     @InjectRepository(Result) private readonly resultRepo: Repository<Result>,
     private readonly classesService: ClassesService,
+    @InjectRepository(LearningModule) private readonly moduleRepo: Repository<LearningModule>,
   ) {}
 
   /**
@@ -129,6 +132,40 @@ export class ResultsService {
     const current = await this.classesService.currentSchoolYear();
     const expired = fresh.filter((r: any) => isExpired(r.schoolYear, current)).length;
     return { success: true, imported: fresh.length, skipped: rows.length - fresh.length, expired };
+  }
+
+  /**
+   * Punkte der Lehrkraft für eine Antwort einer Abgabe (Klassenarbeit): `earned` absolut (null = wieder automatisch
+   * bzw. offen), optional ein Kommentar. Die Summe wird mit den Aufgabenpunkten neu gerechnet.
+   */
+  async grade(id: string, user: any, body: { moduleId?: string; earned?: number | null; comment?: string }) {
+    const result = await this.resultRepo.findOne({ where: { id } });
+    if (!result) throw new NotFoundException('Ergebnis nicht gefunden.');
+    if (user.role === 'teacher' && result.teacherId !== user.userId) throw new ForbiddenException('Nicht dein Ergebnis.');
+    const moduleId = String(body?.moduleId || '');
+    const details: any[] = Array.isArray(result.payload?.details) ? result.payload.details : [];
+    if (!moduleId || !details.some((d) => d && String(d.moduleId) === moduleId)) throw new BadRequestException('Diese Antwort gibt es in der Abgabe nicht.');
+    const grading = { ...(result.payload?.grading || {}) };
+    const earned = body.earned === null || body.earned === undefined || (body.earned as any) === '' ? null : Number(body.earned);
+    if (earned !== null && (!Number.isFinite(earned) || earned < 0 || earned > 1000)) throw new BadRequestException('Punkte: eine Zahl ab 0.');
+    const comment = typeof body.comment === 'string' ? body.comment.trim().slice(0, 2000) : '';
+    if (earned === null && !comment) delete grading[moduleId];
+    else grading[moduleId] = { earned: earned ?? 0, ...(earned === null ? { open: true } : {}), ...(comment ? { comment } : {}), at: new Date().toISOString() };
+    const docIds = [...new Set(details.map((a) => a?.inDoc).filter(Boolean))];
+    const docs = docIds.length ? await this.moduleRepo.find({ where: { id: In(docIds) } }) : [];
+    // Nur Kommentar (ohne Punkte): zählt nicht als Bewertung.
+    const forScore = Object.fromEntries(Object.entries(grading).filter(([, g]: any) => !g.open));
+    const next = rescoreExam({ score: result.score, maxScore: result.maxScore, payload: { ...result.payload, grading: forScore } } as any, docs);
+    const details2 = next.details.map((d: any) => {
+      const g: any = d?.moduleId ? grading[String(d.moduleId)] : null;
+      const { comment: _c, ...rest } = d || {};
+      return g?.comment ? { ...rest, comment: g.comment } : rest;
+    });
+    result.score = next.score;
+    result.maxScore = next.maxScore;
+    result.payload = { ...(result.payload || {}), grading, details: details2, percentage: next.percentage };
+    await this.resultRepo.save(result);
+    return resultView(result);
   }
 
   async deleteOne(id: string, user: any) {

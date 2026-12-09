@@ -750,11 +750,20 @@ export class WorksheetsService {
         else if (block.type === 'table') out.push(await tableCells(block));
         else if (block.type === 'image' && block.src !== undefined) out.push(await imageBlock(block));
         else if (block.type === 'group') out.push(await groupBlock(block));
+        else if (block.type === 'lab' && block.lab === 'zeichnung') {
+          // Zeichnung (draw.io): als Bild drucken (Vorlage bzw. leerer Rahmen); Musterlösung als Lösungskasten.
+          const pic = block.preset?.template;
+          const cm = (p: any) => `${Math.min(16.5, Math.round(((Number(p?.w) || 600) / 96) * 2.54 * 10) / 10)}cm`;
+          if (pic?.src) out.push(await imageBlock({ type: 'image', src: pic.src, width: cm(pic) }));
+          else out.push(labBlock(block));
+          const sol = block.preset?.solution;
+          if (sol?.src) out.push(...await walk([{ type: 'solution', blocks: [{ type: 'image', src: sol.src, width: cm(sol) }] }]));
+        }
         else if (block.type === 'lab') {
-          // SQL-Labor: die Musterlösung als Lösungskasten dahinter (erscheint nur im Lösungsdruck).
-          const solution = block.lab === 'sql' && typeof block.preset?.solution === 'string' ? block.preset.solution.trim() : '';
+          // SQL-Labor: die Musterlösung als Lösungskasten dahinter (erscheint nur im Lösungsdruck); Antwortfeld ebenso.
+          const solution = (block.lab === 'sql' || block.lab === 'antwort') && typeof block.preset?.solution === 'string' ? block.preset.solution.trim() : '';
           out.push(labBlock(solution ? { ...block, preset: { ...block.preset, solution: undefined } } : block));
-          if (solution) out.push(...await walk([{ type: 'solution', blocks: [{ type: 'code', code: solution }] }]));
+          if (solution) out.push(...await walk([{ type: 'solution', blocks: [block.lab === 'antwort' && block.preset?.format !== 'code' ? { type: 'text', text: solution.replace(/\+~(.+?)~\+/g, '$1').replace(/\n/g, '\\\n') } : { type: 'code', code: solution }] }]));
         }
         else if (block.type === 'code' && block.file !== undefined && block.code === undefined) {
           warnings.push(`Code aus „${block.file}“ gibt es nur im Kurs-Projekt – im Druck steht ein Hinweis.`);

@@ -2731,6 +2731,11 @@ def ink_anchor(ink: dict[str, Any], ctx: dict[str, Any], shift: float = 0.0) -> 
 
 def render_block(block: Any, styles: dict[str, str], ctx: dict[str, Any]) -> list[Element]:
     """Ein Baustein – mit Beschriftung aus dem Stift-Editor (`ink`) darüber gelegt."""
+    # Arbeitsblatt: Lösungen fehlen ganz – auch nicht ausgeblendet. Word, Pages & Co. kennen
+    # „ausgeblendet“ (text:display="none") nicht und zeigten sie den Schülern. Lösungen stehen
+    # nur im Lösungsblatt (mode "loesung").
+    if isinstance(block, dict) and block.get("type") == "solution" and ctx.get("mode") != "loesung":
+        return []
     if (ctx.get("solution") and ctx.get("mode") != "loesung" and isinstance(block, dict)
             and block.get("type", "text") not in SOLUTION_HIDEABLE):
         return []

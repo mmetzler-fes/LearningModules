@@ -93,9 +93,10 @@ class RenderTest(unittest.TestCase):
                             "--loesung", "-o", "out"], cwd=root, env=env, check=True, capture_output=True)
             ab = zipfile.ZipFile(root / "out" / "blatt.odt").read("content.xml").decode()
             lo = zipfile.ZipFile(root / "out" / "blatt_Lösung.odt").read("content.xml").decode()
-        for word in ["LSGKOPF", "LSGZELLE", "LSGSPAN1", "LSGHEADING", "LSGBOX", "LSGSPALTE", "LSGFREI"]:
+        # Auch Text nicht – auch nicht ausgeblendet (Word zeigt ausgeblendeten Text an).
+        for word in ["LSGTEXT", "LSGKOPF", "LSGZELLE", "LSGSPAN1", "LSGHEADING", "LSGBOX", "LSGSPALTE", "LSGFREI"]:
             self.assertNotIn(word, ab, word)
-        self.assertIn("LSGTEXT", ab)  # Text bleibt ausgeblendet im Dokument
+        self.assertIn("LSGTEXT", lo)
         self.assertNotIn("LÖSUNG<", ab)
         self.assertIn(">LÖSUNG<", lo)
         for word in ["LSGKOPF", "LSGZELLE", "LSGSPAN1", "LSGHEADING", "LSGFREI"]:

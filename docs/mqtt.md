@@ -7,7 +7,7 @@ Das geht im Browser am PC und am iPad – die Verbindung läuft über https.
 ```
 ESP32 ──USB──► Node-RED (PC) ──wss://…/mqtt──► LM-Broker ◄── SPS-Labor (PC/iPad)
 ```
-
+Websockets Support
 ## Anmeldung
 
 - **Im Browser** gilt die Anmeldung in LearningModules: Lehrkräfte wie gewohnt, Schüler über ihr Klassennotizbuch.
@@ -30,7 +30,7 @@ Jeder Benutzer hat einen eigenen Bereich, nur er kann dort schreiben und lesen:
 Die Lehrkraft darf zusätzlich die Bereiche der Schüler ihrer Klassen lesen (zur Fehlersuche).
 
 Das SPS-Labor nutzt `<Bereich>/sps/<Adresse>` – die Adresse aus der Zuordnungstabelle ohne `%`:
-
+Websockets Support
 - `…/sps/I0.0` mit `1` oder `0`: Eingang (kommt von der Hardware)
 - `…/sps/Q0.0` mit `1` oder `0`: Ausgang (schickt das Labor, nur bei Änderung; bei ⏹ Stopp und Trennen alles `0`)
 

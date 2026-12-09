@@ -834,13 +834,11 @@ export class ClassResultsView {
     const s = this._cb?.solutions?.get(m.id);
     if (!s) return '';
     const on = !!s.studentVisible;
-    // Freigegeben werden die roten Lösungskästen des Dokuments und – falls vorhanden – deine Beschriftung (Lehrerlösung).
-    const what = [s.hasBlocks !== false ? 'die Lösungskästen' : '', s.hasInk !== false ? 'deine Lehrerlösung' : ''].filter(Boolean).join(' und ') || 'die Lösung';
     return `<li class="cb-embedded cb-board ${on ? '' : 'cb-item-off'}">
-          <button type="button" class="cb-unit" data-solution-ink="${escapeAttr(m.id)}" title="${s.hasInk === false ? 'Lehrerlösung anlegen: deine Beschriftung am Dokument – gilt für alle Klassen' : 'Deine Beschriftung am Dokument – gilt für alle Klassen; hier ansehen und bearbeiten'}">🔑 ${s.hasInk === false ? 'Lösung' : 'Lehrerlösung'}</button>
-          <span class="nb-meta">${s.hasInk === false ? 'Lösungskästen' : 'alle Klassen'}</span>
+          <button type="button" class="cb-unit" data-solution-ink="${escapeAttr(m.id)}" title="Deine Beschriftung am Dokument – gilt für alle Klassen; hier ansehen und bearbeiten">🔑 Lehrerlösung</button>
+          <span class="nb-meta">alle Klassen</span>
           <button type="button" class="nb-status ${on ? 'on' : ''}" data-solution-toggle="${escapeAttr(m.id)}"
-            title="${on ? `Die Schüler dieser Klasse sehen ${what} (nur ansehen) – klicken zum Ausschalten` : `Ausgeschaltet – klicken, damit die Schüler dieser Klasse ${what} ansehen können`}">${on ? '●' : '○'}</button>
+            title="${on ? 'Die Schüler dieser Klasse sehen die Lehrerlösung (nur ansehen) – klicken zum Ausschalten' : 'Ausgeschaltet – klicken, damit die Schüler dieser Klasse die Lehrerlösung ansehen können'}">${on ? '●' : '○'}</button>
           <button type="button" class="nb-menu-btn" data-solution-menu="${escapeAttr(m.id)}" title="Aktionen" aria-label="Aktionen">⋯</button></li>`;
   }
 

@@ -2427,16 +2427,20 @@ export class ClassResultsView {
     this._data = res; // frisch: Abgaben seit dem Öffnen der Klasse
     const test = { results: res.results.filter((r) => r.linkId === linkId) };
     const { rows } = this._rows();
+    // 🧪 Probeabgaben der Lehrkraft (Ausprobieren): eigene Tabelle, zählt nicht, lässt sich aber zum Üben bewerten.
+    const trial = { results: (res.preview || []).filter((r) => r.linkId === linkId) };
+    const trialRows = [...new Set(trial.results.map((r) => r.studentId))].map((key) => ({ key, label: '🧪 Testschüler' }));
     const sheets = (Array.isArray(works) ? works : []).filter((w) => w.linkId === linkId);
     const when = (x) => new Date(x).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
     body.innerHTML = `${test.results.length ? this._examMatrix(test, rows) : '<p class="hint">Noch keine Abgabe. Wer gerade schreibt, steht ganz unten.</p>'}
+      ${trial.results.length ? `<div class="cr-exam-trial"><p class="hint">🧪 Ausprobiert – zählt nicht, zum Üben der Bewertung (Zeile anklicken):</p>${this._examMatrix(trial, trialRows)}</div>` : ''}
       ${sheets.length ? `<details class="cr-level cr-l2"><summary><span class="result-group-title">✍️ Blätter</span><span class="result-group-meta">${sheets.length}</span></summary>
         <ul class="cr-works-list">${sheets.sort((a, b) => a.studentName.localeCompare(b.studentName, 'de')).map((w) => `
           <li data-id="${escapeAttr(w.id)}"><span class="cr-work-title">${escapeHtml(w.studentName)} – ${escapeHtml(w.moduleTitle || 'Dokument')}</span>
             <span class="hint">${escapeHtml(when(w.updatedAt))}</span>
             ${workBadges(w)}
             <button type="button" class="btn btn-secondary btn-sm btn-work-open">👁 Ansehen</button></li>`).join('')}</ul></details>` : ''}`;
-    this._bindExamMatrix(body, test);
+    this._bindExamMatrix(body, { results: [...test.results, ...trial.results] });
     bindWorkCompare(body, this.app, () => this._fillExamResults(d));
     body.querySelectorAll('.btn-work-open').forEach((btn) => btn.addEventListener('click', async () => {
       btn.disabled = true;

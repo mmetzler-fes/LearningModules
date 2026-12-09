@@ -7203,6 +7203,7 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 
 /* Klassenarbeit in der Ergebnisübersicht: Schüler × Aufgaben (class-results.js _examMatrix). */
 .cr-x-wrap { overflow-x: auto; max-width: 100%; }
+.cr-exam-trial { margin-top: 0.8em; padding-top: 0.4em; border-top: 1px dashed #cbd5e1; }
 .cr-x-table { border-collapse: collapse; }
 .cr-x-table th[scope="row"], .cr-x-table thead th:first-child { position: sticky; left: 0; background: var(--bg-primary); z-index: 1; text-align: left; white-space: nowrap; }
 .cr-x-head { font-weight: 600; font-size: 0.8em; max-width: 9em; white-space: normal; vertical-align: bottom; }

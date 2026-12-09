@@ -67,7 +67,26 @@ describe('✍️ Tafelbild je Klasse', () => {
     expect((await svc.solutionForStudent('kb', 'x', 'd1')).data).toEqual({ strokes: ['lösung'] });
     await svc.setSolution(T, 'c1', 'd1', false);
     await expect(svc.solutionForStudent('kb', 'x', 'd1')).rejects.toThrow(/nicht freigegeben/);
-    await expect(svc.setSolution(T, 'c1', 'd3', true)).rejects.toThrow(/keine Lehrerlösung/);
+    await expect(svc.setSolution(T, 'c1', 'd3', true)).rejects.toThrow(/keine Lösung/);
+  });
+
+  it('🔑 Lösung auch ohne Lehrerlösung: Dokument der Klasse mit Lösungskästen, Schüler sehen die Kästen', async () => {
+    const { svc } = setup();
+    const SOL = { id: 'd4', topicId: 'shop', type: 'document', title: 'Mit Lösung', content: { spec: { content: [{ type: 'task', blocks: [{ type: 'karo' }, { type: 'solution', blocks: [{ type: 'text', text: '0x90' }] }] }] } } };
+    (svc as any).moduleRepo.rows.push(SOL);
+    expect(await svc.solutions(T, 'c1')).toEqual(expect.arrayContaining([
+      { moduleId: 'd4', studentVisible: false, hasInk: false, hasBlocks: true },
+      { moduleId: 'd1', studentVisible: false, hasInk: true, hasBlocks: false },
+    ]));
+    await svc.setSolution(T, 'c1', 'd4', true);
+    expect((await svc.solutionsForStudent('kb', 'x')).map((s) => s.moduleId)).toEqual(['d4']);
+    const seen = await svc.solutionForStudent('kb', 'x', 'd4');
+    expect(seen.data).toBeNull();
+    expect(JSON.stringify(seen.content.spec)).toContain('0x90');
+    // Ein Tafelbild zeigt weiterhin keine Lösungskästen.
+    await svc.put(T, 'c1', 'd4', { data: { strokes: [1] } });
+    await svc.put(T, 'c1', 'd4', { studentVisible: true });
+    expect(JSON.stringify((await svc.getForStudent('kb', 'x', 'd4')).content.spec)).not.toContain('0x90');
   });
 
   it('Lehrerlösung → Tafelbild und Tafelbild → Lehrerlösung', async () => {

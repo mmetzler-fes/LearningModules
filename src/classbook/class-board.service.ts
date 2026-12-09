@@ -9,7 +9,7 @@ import { LearningTopic } from '../core/entities/learning-topic.entity';
 import { TopicLink } from '../core/entities/topic-link.entity';
 import { ClassesService } from '../classes/classes.service';
 import { ClassbookService } from './classbook.service';
-import { embeddedQuizIds, forStudents } from '../core/public/student-view';
+import { embeddedQuizIds, forStudents, hasSolutionBlocks, studentModule } from '../core/public/student-view';
 import { baseUrl, renderQr } from '../core/share/link-url';
 import * as crypto from 'crypto';
 
@@ -111,7 +111,28 @@ export class ClassBoardService implements OnApplicationBootstrap {
     await this.classes.ownedClass(classId, user);
     const inks = await this.inkRepo.find({ where: { ownerId: user.userId, data: Not(IsNull()) }, select: ['id'] });
     const on = new Set((await this.solutionRepo.find({ where: { classId }, select: ['id', 'moduleId'] })).map((r) => r.moduleId));
-    return inks.map((i) => ({ moduleId: i.id, studentVisible: on.has(i.id) }));
+    // 🔑 Lösung gibt es zu jeder Lehrerlösung und zu jedem Dokument der Klasse mit Lösungskästen.
+    const withInk = new Set(inks.map((i) => i.id));
+    const withBlocks = new Set(await this.classDocsWithSolutions(classId));
+    return [...new Set([...withInk, ...withBlocks])].map((id) => ({ moduleId: id, studentVisible: on.has(id), hasInk: withInk.has(id), hasBlocks: withBlocks.has(id) }));
+  }
+
+  /** Dokumente der Klasse (über ihre Freigaben) mit roten Lösungskästen. */
+  private async classDocsWithSolutions(classId: string): Promise<string[]> {
+    const links = await this.linkRepo.find({ where: { classId }, select: ['id', 'selection'] });
+    const topicIds = [...new Set(links.flatMap((l) => (l.selection || []).map((e) => e.topicId)).filter(Boolean))];
+    if (!topicIds.length) return [];
+    const mods = await this.moduleRepo.find({ where: { topicId: In(topicIds), type: 'document' }, select: ['id', 'type', 'content'] });
+    return mods.filter((m) => hasSolutionBlocks(m)).map((m) => m.id);
+  }
+
+  /** Was eine freigegebene Lösung zeigt: Lösungskästen des Dokuments und/oder die Lehrerlösung. */
+  private async releasedSolution(moduleId: string, ownerId?: string | null) {
+    const ink = await this.inkRepo.findOne({ where: { id: moduleId } });
+    const data = ink?.data && (ownerId === undefined || ink.ownerId === ownerId) ? ink.data : null;
+    const mod = await this.moduleRepo.findOne({ where: { id: moduleId }, select: ['id', 'type', 'content'] });
+    if (!data && !(mod && hasSolutionBlocks(mod))) return null;
+    return this.withDocument(moduleId, data, ink?.updatedAt || new Date(), true);
   }
 
   /** ●/○ der Lehrerlösung für diese Klasse. */
@@ -121,7 +142,8 @@ export class ClassBoardService implements OnApplicationBootstrap {
     const id = boardId(classId, mod.id);
     if (studentVisible) {
       const ink = await this.inkRepo.findOne({ where: { id: mod.id } });
-      if (!ink?.data || ink.ownerId !== user.userId) throw new BadRequestException('Zu diesem Dokument gibt es keine Lehrerlösung.');
+      const full = await this.moduleRepo.findOne({ where: { id: mod.id }, select: ['id', 'type', 'content'] });
+      if ((!ink?.data || ink.ownerId !== user.userId) && !(full && hasSolutionBlocks(full))) throw new BadRequestException('Zu diesem Dokument gibt es keine Lösung.');
       if (!(await this.solutionRepo.findOne({ where: { id } }))) await this.solutionRepo.save(this.solutionRepo.create({ id, classId, moduleId: mod.id }));
     } else {
       await this.solutionRepo.delete({ id });
@@ -156,20 +178,25 @@ export class ClassBoardService implements OnApplicationBootstrap {
     const { klasse } = await this.classbook.studentSession(token, ticket);
     const rows = await this.solutionRepo.find({ where: { classId: klasse.id } });
     if (!rows.length) return [];
-    const inks = await this.inkRepo.find({ where: { id: In(rows.map((r) => r.moduleId)), ownerId: klasse.ownerId || '', data: Not(IsNull()) }, select: ['id', 'updatedAt'] });
-    return inks.map((i) => ({ moduleId: i.id, updatedAt: i.updatedAt }));
+    const ids = rows.map((r) => r.moduleId);
+    const inks = await this.inkRepo.find({ where: { id: In(ids), ownerId: klasse.ownerId || '', data: Not(IsNull()) }, select: ['id', 'updatedAt'] });
+    const mods = await this.moduleRepo.find({ where: { id: In(ids) }, select: ['id', 'type', 'content', 'updatedAt'] });
+    const out = new Map<string, Date>(inks.map((i) => [i.id, i.updatedAt]));
+    for (const m of mods) if (!out.has(m.id) && hasSolutionBlocks(m)) out.set(m.id, (m as any).updatedAt);
+    return [...out].map(([moduleId, updatedAt]) => ({ moduleId, updatedAt }));
   }
 
   /** Schüler: eine freigegebene Lehrerlösung mit dem Dokument – nur zum Ansehen. */
   async solutionForStudent(token: string, ticket: unknown, moduleId: string) {
     const { klasse } = await this.classbook.studentSession(token, ticket);
     const released = await this.solutionRepo.findOne({ where: { id: boardId(klasse.id, String(moduleId || '')) } });
-    const ink = released ? await this.inkRepo.findOne({ where: { id: released.moduleId } }) : null;
-    if (!ink?.data || ink.ownerId !== klasse.ownerId) throw new NotFoundException('Diese Lösung ist gerade nicht freigegeben.');
-    return this.withDocument(ink.id, ink.data, ink.updatedAt);
+    const view = released ? await this.releasedSolution(released.moduleId, klasse.ownerId) : null;
+    if (!view) throw new NotFoundException('Diese Lösung ist gerade nicht freigegeben.');
+    return view;
   }
 
-  private async withDocument(moduleId: string, data: any, updatedAt: Date) {
+  /** `solutions`: mit den roten Lösungskästen (freigegebene Lösung), sonst wie für Schüler. */
+  private async withDocument(moduleId: string, data: any, updatedAt: Date, solutions = false) {
     const mod = await this.moduleRepo.findOne({ where: { id: moduleId } });
     if (!mod || mod.type !== 'document') throw new NotFoundException('Das Dokument gibt es nicht mehr.');
     const ids = embeddedQuizIds(mod);
@@ -177,7 +204,8 @@ export class ClassBoardService implements OnApplicationBootstrap {
     return {
       moduleId: mod.id,
       title: mod.title || 'Dokument',
-      content: forStudents(mod).content,
+      content: (solutions ? studentModule(() => true)(mod) : forStudents(mod)).content,
+      solutions,
       embedded: embedded.map((m) => forStudents({ id: m.id, title: m.title, type: m.type, content: m.content })),
       data: data ?? null,
       updatedAt,
@@ -238,8 +266,9 @@ export class ClassBoardService implements OnApplicationBootstrap {
       return { kind: 'board', ...(await this.withDocument(b.moduleId, b.data, b.updatedAt)) };
     }
     const s = await this.solutionRepo.findOne({ where: { shareToken: t } });
-    const ink = s ? await this.inkRepo.findOne({ where: { id: s.moduleId } }) : null;
-    if (!s || !ink?.data) throw gone();
-    return { kind: 'solution', ...(await this.withDocument(ink.id, ink.data, ink.updatedAt)) };
+    // Die Freigabe (●) hat die Lehrkraft gesetzt, der die Lehrerlösung gehört – wie bisher ohne weitere Prüfung.
+    const view = s ? await this.releasedSolution(s.moduleId) : null;
+    if (!view) throw gone();
+    return { kind: 'solution', ...view };
   }
 }

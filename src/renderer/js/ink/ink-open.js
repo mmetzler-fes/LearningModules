@@ -101,7 +101,7 @@ let liveDefault = false;
 export function setStudentLiveInk(on) { liveDefault = !!on; }
 export const studentLiveInk = () => liveDefault;
 
-export async function openDocumentInk({ mode, mod, up = null, embedModule = null, store = null, title = null, sourceEl = null, editable = false, onSaved = null, topicModules = null, examMode = false, examRun = false, shuffleKey = null, live = liveDefault && mode === 'student' && !!sourceEl }) {
+export async function openDocumentInk({ mode, mod, up = null, embedModule = null, store = null, title = null, sourceEl = null, editable = false, onSaved = null, topicModules = null, examMode = false, examRun = false, shuffleKey = null, live = liveDefault && mode === 'student' && !!sourceEl, variant = null }) {
   const isDoc = (mod?.type || 'document') === 'document';
   if (live) {
     const { closeInkEditor } = await import('../../lm-editor/src/ink/ink-editor.js');
@@ -383,7 +383,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   // Im Modul-Editor „Lösung“ gewählt (Umschalter sichtbar)? Dann öffnet auch der Stift-Editor mit der Lösung.
   const solBox = document.getElementById('moduleShowSolutions');
   const solToggle = document.getElementById('moduleSolutionsToggle');
-  const startVariant = mode === 'teacher' && solBox?.checked && solToggle && solToggle.offsetParent !== null ? 'loesung' : 'blatt';
+  const startVariant = variant || (mode === 'teacher' && solBox?.checked && solToggle && solToggle.offsetParent !== null ? 'loesung' : 'blatt');
   // Wer schreibt hier? In der Leiste: Lehrkraft, Testschüler (Lehrkraft am Schülerlink) oder anonym (Feedback 2026-12-03).
   const role = (() => {
     if (mode === 'teacher') return 'Lehrkraft';
@@ -665,6 +665,8 @@ async function quizPrintPref() {
 export async function openBoardView(board, label = '✍️ Tafelbild') {
   return openDocumentInk({
     mode: 'student',
+    // Freigegebene Lösung: gleich mit den roten Lösungskästen.
+    variant: board.solutions ? 'loesung' : null,
     mod: { id: board.moduleId, title: board.title, type: 'document', content: board.content },
     embedModule: (id) => (board.embedded || []).find((m) => m.id === id) || null,
     title: `${label} – ${board.title} (nur zum Ansehen)`,

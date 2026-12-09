@@ -1,6 +1,7 @@
 import { escapeHtml } from '../utils.js';
 import { collectAnswer, GRADABLE_TYPES, ONE_SHOT_TYPES } from '../../lm-editor/src/modules/answer-eval.js';
 import { appOfView } from '../html-app-steps.js';
+import { markAnswers, clearMarks } from './companion-marks.js';
 
 // ==================== LERNBEGLEITUNG ====================
 
@@ -11,6 +12,20 @@ export const COMPANION_MAX = COMPANION_POINTS[0];
 /** Ab dem zweiten Fehlversuch kann der Joker auftauchen – mit jedem Fehler wahrscheinlicher. */
 function jokerChance(wrong) {
   return wrong < 2 ? 0 : Math.min(0.8, 0.3 * (wrong - 1));
+}
+
+/** Ab diesem Fehlversuch kommt die erste Denkpause (s. penaltySeconds). */
+export const FIRST_PAUSE = 3;
+
+/**
+ * Wie viele Versuche bleiben noch, bis die Lösung von selbst erscheint?
+ * `null`: nie (Einstellung 0). Nach der ersten Denkpause zählt es herunter:
+ * mit 2 erst der vorletzte, dann der letzte Versuch – danach die Lösung.
+ */
+export function triesLeft(wrong, settings) {
+  const after = settings?.revealAfter === undefined || settings?.revealAfter === null ? 2 : Number(settings.revealAfter);
+  if (!Number.isFinite(after) || after <= 0) return null;
+  return Math.max(0, FIRST_PAUSE + after - wrong);
 }
 
 /** Zeitstrafe nach dem n-ten Fehlversuch: ab dem dritten, jedes Mal länger bis zur Obergrenze. */
@@ -240,6 +255,7 @@ export class CompanionRun {
     if (task.attempts === 0) this.view._taskTimer?.answered(qs.currentIndex);
     const answer = collectAnswer(mod, root);
     task.attempts++;
+    clearMarks(root);
     appOfView(this._currentView())?.check();
 
     if (answer.isCorrect) {
@@ -255,9 +271,24 @@ export class CompanionRun {
 
     task.wrong++;
     qs.answers[qs.currentIndex] = this._record(answer, task);
+
+    // Genug versucht: Die Eule zeigt die Lösung (ohne Punkte), damit niemand festhängt.
+    const left = triesLeft(task.wrong, this.settings);
+    if (left === 0) {
+      this._reveal(task, answer);
+      return;
+    }
+
     const category = task.wrong >= 3 ? 'wrong3' : answer.points > 0 ? 'partial' : `wrong${task.wrong}`;
     let text = this._pick(category);
     let mood = task.wrong >= 3 ? 'stern' : 'think';
+    // Was schon stimmt (grün) und was nicht (rot) – die richtige Antwort bleibt verborgen.
+    if (markAnswers(mod, root)) text += '<br><span class="companion-mark-note">Grün stimmt schon, Rot noch nicht.</span>';
+    if (left !== null && left <= 2) {
+      text += `<br><strong class="companion-tries-note">${left === 1 ? 'Jetzt kommt dein letzter Versuch – danach zeige ich dir die Lösung.' : 'Jetzt kommt dein vorletzter Versuch.'}</strong>`;
+    } else if (left !== null && task.wrong >= FIRST_PAUSE) {
+      text += `<br><span class="companion-tries-note">Noch ${left} Versuche, dann zeige ich dir die Lösung.</span>`;
+    }
 
     // Joker: zufällig, erst nach mehreren Fehlversuchen, höchstens einmal je Aufgabe.
     if (!task.jokerOffered && this.jokersLeft > 0 && Math.random() < jokerChance(task.wrong)) {
@@ -280,19 +311,35 @@ export class CompanionRun {
     this._updateStatus();
   }
 
+  /** Nach dem letzten Versuch: Lösung zeigen, keine Punkte, weiter geht es mit der nächsten Aufgabe. */
+  _reveal(task, answer) {
+    const qs = this._qs();
+    task.revealed = true;
+    task.done = true;
+    task.lockedUntil = 0;
+    this._stopTimer();
+    this._endPenaltyUi();
+    clearMarks(this.view._quizModuleContainer);
+    qs.answers[qs.currentIndex] = this._record(answer, task);
+    this.view._revealSolution({ ...answer, isCorrect: false });
+    this._say('Das war dein letzter Versuch. Hier ist die Lösung – schau sie dir genau an, dann geht es weiter.', 'think');
+    this.onTaskShown();
+  }
+
   /** Antwort mit den Angaben der Lernbegleitung für die Ergebnisliste. */
   _record(answer, task) {
     let note;
     if (task.joker) note = `Joker gespielt nach ${task.attempts} Versuch(en) – 0 Lernpunkte`;
+    else if (task.revealed) note = `Lösung gezeigt nach ${task.attempts} Versuchen – 0 Lernpunkte`;
     else if (task.done) note = `${task.points} Lernpunkte im ${task.attempts}. Versuch`;
     else if (task.skipped) note = `übersprungen nach ${task.attempts} Versuch(en) – 0 Lernpunkte`;
     else note = `${task.attempts} Versuch(e), noch nicht gelöst`;
     return {
       ...answer,
-      isCorrect: !!(answer.isCorrect && task.done && !task.joker),
+      isCorrect: !!(answer.isCorrect && task.done && !task.joker && !task.revealed),
       lernpunkte: task.done && !task.joker ? task.points : 0,
       score: answer.score ? `${note} · ${answer.score}` : note,
-      companion: { attempts: task.attempts, joker: task.joker, skipped: !!task.skipped },
+      companion: { attempts: task.attempts, joker: task.joker, skipped: !!task.skipped, ...(task.revealed ? { revealed: true } : {}) },
     };
   }
 

@@ -16,6 +16,8 @@ export interface LinkCompanionSettings {
   jokerMax?: number | null;
   penaltyStart?: number | null;
   penaltyMax?: number | null;
+  /** Versuche nach der ersten Denkpause bis zur Lösung (0 = nie). */
+  revealAfter?: number | null;
 }
 
 /** Quiz-Arena: Punkte und Zeit je Aufgabe. */

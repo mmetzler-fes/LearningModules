@@ -12,6 +12,7 @@ import {
 
 const MAX_SECONDS = 600;
 const MAX_JOKERS = 10;
+const MAX_REVEAL_AFTER = 10;
 
 /** Ganze Zahl im Bereich, sonst null (= Vorgabe übernehmen). */
 function optionalInt(value: any, min: number, max: number): number | null {
@@ -80,6 +81,7 @@ export class CompanionService {
       jokerMax: optionalInt(body?.jokerMax, 0, MAX_JOKERS),
       penaltyStart,
       penaltyMax,
+      revealAfter: optionalInt(body?.revealAfter, 0, MAX_REVEAL_AFTER),
       soundUrl: this.cleanSoundUrl(body?.soundUrl),
     };
   }
@@ -92,6 +94,7 @@ export class CompanionService {
       jokerMax: c.jokerMax ?? null,
       penaltyStart: c.penaltyStart ?? null,
       penaltyMax: c.penaltyMax ?? null,
+      revealAfter: c.revealAfter ?? null,
     };
     return Object.values(out).some((v) => v !== null) ? out : null;
   }

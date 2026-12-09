@@ -580,6 +580,7 @@ export class LinksView {
     document.getElementById('linkJokerMax').value = val(cs.jokerMax);
     document.getElementById('linkPenaltyStart').value = val(cs.penaltyStart);
     document.getElementById('linkPenaltyMax').value = val(cs.penaltyMax);
+    document.getElementById('linkRevealAfter').value = val(cs.revealAfter);
 
     const ct = link?.contestSettings || {};
     document.getElementById('linkContestMaxPoints').value = val(ct.maxPoints);
@@ -595,6 +596,7 @@ export class LinksView {
         document.getElementById('linkJokerMax').placeholder = String(eff.jokerMax);
         document.getElementById('linkPenaltyStart').placeholder = String(eff.penaltyStart);
         document.getElementById('linkPenaltyMax').placeholder = String(eff.penaltyMax);
+        document.getElementById('linkRevealAfter').placeholder = String(eff.revealAfter ?? 2);
       }
     } catch (_) { /* Platzhalter bleiben leer */ }
   }
@@ -669,6 +671,7 @@ export class LinksView {
         jokerMax: num('linkJokerMax'),
         penaltyStart: num('linkPenaltyStart'),
         penaltyMax: num('linkPenaltyMax'),
+        revealAfter: num('linkRevealAfter'),
       },
       contestSettings: {
         maxPoints: num('linkContestMaxPoints') ?? 1000,

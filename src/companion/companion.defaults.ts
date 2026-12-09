@@ -78,12 +78,18 @@ export interface CompanionSettings {
   penaltyStart: number;
   /** Längste Zeitstrafe in Sekunden. */
   penaltyMax: number;
+  /**
+   * Versuche nach der ersten Denkpause, bis die Lösung von selbst erscheint (ohne Punkte):
+   * 2 = vorletzter, letzter Versuch, dann Lösung. 0 = nie (wie früher, nur der Joker zeigt sie).
+   */
+  revealAfter: number;
 }
 
 export const DEFAULT_SETTINGS: CompanionSettings = {
   jokerMax: 2,
   penaltyStart: 30,
   penaltyMax: 120,
+  revealAfter: 2,
 };
 
 /** Was Schule oder Lehrkraft speichern; alles optional. */
@@ -92,6 +98,7 @@ export interface CompanionConfig {
   jokerMax?: number | null;
   penaltyStart?: number | null;
   penaltyMax?: number | null;
+  revealAfter?: number | null;
   /** Nextcloud-Freigabe (oder https-Link) mit dem Tusch für die Siegerehrung. */
   soundUrl?: string | null;
 }

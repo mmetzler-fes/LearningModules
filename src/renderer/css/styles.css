@@ -4788,6 +4788,11 @@ body.html-app-large .quiz-actions { margin-top: 8px; padding-top: 8px; flex-shri
 .companion-plus { font-weight: 700; color: var(--success); white-space: nowrap; }
 .companion-joker-note { font-weight: 600; }
 .companion-penalty-note { color: var(--warning); font-weight: 600; }
+.companion-mark-note { font-size: 0.9em; }
+.companion-tries-note { display: inline-block; margin-top: 2px; }
+/* Lernbegleitung: was schon stimmt (grün), was nicht (rot) – ohne die Lösung zu zeigen. */
+input.cmp-right, label.cmp-right, span.cmp-right { outline: 2px solid var(--success, #22c55e); outline-offset: 1px; background: #dcfce7 !important; }
+input.cmp-wrong, label.cmp-wrong, span.cmp-wrong { outline: 2px solid var(--danger, #ef4444); outline-offset: 1px; background: #fef2f2 !important; }
 .companion-status {
   display: flex;
   flex-wrap: wrap;

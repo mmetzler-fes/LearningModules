@@ -91,9 +91,15 @@ export class CompanionSettingsView {
           <input type="number" min="0" max="600" data-field="${scope}:penaltyMax" value="${val(cfg.penaltyMax)}"
             placeholder="${inherited.penaltyMax}" />
         </label>
+        <label>Lösung nach … weiteren Versuchen
+          <input type="number" min="0" max="10" data-field="${scope}:revealAfter" value="${val(cfg.revealAfter)}"
+            placeholder="${inherited.revealAfter ?? 2}" />
+        </label>
       </div>
       <p class="hint">Die Zeitstrafe beginnt nach dem dritten Fehlversuch und wächst mit jedem weiteren
-        (z. B. 30 → 60 → 90 → 120 s). 0 schaltet sie ab.</p>
+        (z. B. 30 → 60 → 90 → 120 s). 0 schaltet sie ab.
+        Nach der ersten Denkpause hat man noch so viele Versuche (Vorgabe 2: vorletzter, letzter), dann zeigt
+        die Eule die Lösung – ohne Punkte, damit niemand festhängt. 0 = nie, nur der Joker zeigt sie.</p>
       <div class="form-group">
         <label>Tusch für die Siegerehrung in der Quiz-Arena</label>
         <div class="quicklink-url-row">
@@ -165,6 +171,7 @@ export class CompanionSettingsView {
       jokerMax: num('jokerMax'),
       penaltyStart: num('penaltyStart'),
       penaltyMax: num('penaltyMax'),
+      revealAfter: num('revealAfter'),
       soundUrl: this.box.querySelector(`[data-field="${scope}:soundUrl"]`)?.value.trim() || '',
       comments,
     };

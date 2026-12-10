@@ -37,15 +37,29 @@ Websockets Support
 Grenzen: nur QoS 0, keine gehaltenen (retained) Nachrichten, höchstens 1 KB je Nachricht,
 100 Nachrichten je Sekunde und 20 Verbindungen je Benutzer.
 
-## Einrichten im Unterricht
+## ESP32 direkt per USB (ohne Node-RED)
 
-1. Im SPS-Labor **🔌 Hardware** → **📋 ESP32-Sketch kopieren**. Der Sketch passt zur Zuordnungstabelle;
-   Pins anpassen und mit der Arduino-IDE auf den ESP32 spielen. Eingänge mit `INPUT_PULLUP`
+Am PC mit Chrome oder Edge geht es ohne MQTT und ohne Installation (Web Serial):
+
+1. ESP32 per USB anschließen, im SPS-Labor **🔌 Hardware** → **ESP32 einrichten** → **⚡ Firmware aufspielen**
+   (einmal, etwa 30 s; hängt es, BOOT-Taste gedrückt halten). Firmware LM-ESP32 für den klassischen ESP32.
+2. **🔌 USB verbinden**, Pins prüfen, **💾 Im ESP32 speichern** – die Belegung bleibt im ESP32, auch beim
+   Aufspielen einer neuen Firmware-Version.
+3. **▶ Start**.
+
+Die Firmware ist derselbe Sketch wie unter „Sketch selbst aufspielen“ (lm-editor `firmware/lm-esp32/`,
+gebaut mit `node tools/build-firmware.mjs` und arduino-cli nach `src/vendor/lm-esp32/`). Den USB-Anschluss
+kann immer nur ein Programm benutzen – Seriellen Monitor der Arduino-IDE bzw. Node-RED vorher schließen.
+
+## Einrichten im Unterricht (Node-RED und MQTT)
+
+1. Firmware wie oben aufspielen – oder im SPS-Labor **🔌 Hardware** → **📋 ESP32-Sketch kopieren** (Pins nach
+   der Zuordnungstabelle) und mit der Arduino-IDE aufspielen. Eingänge mit `INPUT_PULLUP`
    (Taster gegen GND). Ausgänge nie direkt mit Motoren belasten – Treiber oder Relaismodul dazwischen.
 2. In Node-RED die Palette **node-red-node-serialport** installieren (Menü → Palette verwalten).
 3. Im SPS-Labor **🔑 Zugang für Node-RED erzeugen**, USB-Port eintragen (Windows z. B. `COM3`,
    Linux `/dev/ttyUSB0`), **📋 Node-RED-Flow kopieren** und in Node-RED importieren (Menü → Importieren), dann „Deploy“.
-4. Im SPS-Labor **Verbinden** und **▶ Start**.
+4. Im SPS-Labor **📡 MQTT verbinden** und **▶ Start**.
 
 Der ESP32 schickt über USB Zeilen wie `I0.0=1` und schaltet Ausgänge bei `Q0.0=1`. Node-RED leitet in beide
 Richtungen weiter. Während des Unterrichts läuft der Flow, danach einfach stoppen.

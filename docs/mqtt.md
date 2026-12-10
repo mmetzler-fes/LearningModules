@@ -36,6 +36,8 @@ Die Lehrkraft darf zusätzlich die Bereiche der Schüler ihrer Klassen lesen (zu
 Das SPS-Labor nutzt `<Bereich>/sps/<Adresse>` – die Adresse aus der Zuordnungstabelle ohne `%`:
 - `…/sps/I0.0` mit `1` oder `0`: Eingang (kommt von der Hardware)
 - `…/sps/Q0.0` mit `1` oder `0`: Ausgang (schickt das Labor, nur bei Änderung; bei ⏹ Stopp und Trennen alles `0`)
+- `…/sps/IW4` mit einer Zahl 0 … 27648: Analogeingang, z. B. Poti an GPIO 34 (ab Firmware 9)
+- `…/sps/QW4` mit einer Zahl 0 … 27648: PWM-Ausgang, z. B. Onboard-LED/Licht des LC-Displays an GPIO 2 (ab Firmware 9)
 - `…/sps/IW64` mit einer Zahl: Temperatur in °C vom LM75 am Board (ab Firmware 8, Eingang mit Adresse `%IW64`)
 - `…/sps/LCD0`, `…/sps/LCD1` mit Text: Zeile 1 bzw. 2 des LC-Displays (ab Firmware 7; vom ersten 📟 LCD der
   Anlage, nur bei Änderung; bei ⏹ Stopp leer)
@@ -62,6 +64,12 @@ die Firmware sucht es beim Start, nur wenn 21/22 nicht als Ein-/Ausgang belegt s
 vorgegeben). In der Anlage ein **📟 LCD** setzen, Zeilen mit Platzhaltern wie `Besucher: {iAnzahl:4}` oder
 `{xStoer?Störung:Betrieb}`; über USB gehen sie als Zeilen `LCD0=…`/`LCD1=…` hinaus (ä ö ü ß ° µ gehen).
 `@i2cscan` über USB listet die Geräte am I²C-Bus.
+
+Analog und PWM (ab Firmware 9): In der Pin-Belegung gibt es neben `i`/`o` die Arten `a` (Analogeingang, Adresse
+`IW…`, nur ADC1-Pins 32–36, 39 – ADC2 geht nicht zusammen mit WLAN) und `p` (PWM-Ausgang, Adresse `QW…`, 1 kHz,
+10 Bit). Werte 0 … 27648 wie bei der S7 (= 0 … 100 %). Vorgabe beider Boards: Poti `IW4` an GPIO 34, PWM `QW4` an
+GPIO 2 (Onboard-LED; am Schulboard über den Jumper „pwm/2“ auch das Licht des LC-Displays). In der Anlage simulieren
+**🎚 Poti** (im Lauf ziehen) und die **💡 Lampe „dimmbar“** dasselbe; im LCD zeigt `{iwPoti:3%}` den Wert in Prozent.
 
 Temperatursensor LM75 (ab Firmware 8, am Schulboard an 0x48): Die Firmware liest ihn jede Sekunde und meldet die
 Temperatur in °C (0,1 genau) als Analogeingang `IW64` – über USB als Zeile `IW64=23.5`, über MQTT als `…/sps/IW64`.

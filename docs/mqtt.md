@@ -47,7 +47,7 @@ Am PC mit Chrome oder Edge geht es ohne MQTT und ohne Installation (Web Serial):
    Aufspielen einer neuen Firmware-Version.
 3. **▶ Start**.
 
-Die Firmware ist derselbe Sketch wie unter „Sketch selbst aufspielen“ (lm-editor `firmware/lm-esp32/`,
+Die Firmware ist derselbe Sketch wie unter „Alternativ: Sketch für die Arduino-IDE“ (lm-editor `firmware/lm-esp32/`,
 gebaut mit `node tools/build-firmware.mjs` und arduino-cli nach `src/vendor/lm-esp32/`). Den USB-Anschluss
 kann immer nur ein Programm benutzen – Seriellen Monitor der Arduino-IDE bzw. Node-RED vorher schließen.
 

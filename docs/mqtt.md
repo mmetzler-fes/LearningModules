@@ -33,6 +33,8 @@ Die Lehrkraft darf zusätzlich die Bereiche der Schüler ihrer Klassen lesen (zu
 Das SPS-Labor nutzt `<Bereich>/sps/<Adresse>` – die Adresse aus der Zuordnungstabelle ohne `%`:
 - `…/sps/I0.0` mit `1` oder `0`: Eingang (kommt von der Hardware)
 - `…/sps/Q0.0` mit `1` oder `0`: Ausgang (schickt das Labor, nur bei Änderung; bei ⏹ Stopp und Trennen alles `0`)
+- `…/sps/LCD0`, `…/sps/LCD1` mit Text: Zeile 1 bzw. 2 des LC-Displays (ab Firmware 7; vom ersten 📟 LCD der
+  Anlage, nur bei Änderung; bei ⏹ Stopp leer)
 
 Grenzen: nur QoS 0, keine gehaltenen (retained) Nachrichten, höchstens 1 KB je Nachricht,
 100 Nachrichten je Sekunde und 20 Verbindungen je Benutzer.
@@ -50,6 +52,12 @@ Am PC mit Chrome oder Edge geht es ohne MQTT und ohne Installation (Web Serial):
 2. **🔌 USB verbinden**, Pins prüfen, **💾 Im ESP32 speichern** – die Belegung bleibt im ESP32, auch beim
    Aufspielen einer neuen Firmware-Version.
 3. **▶ Start**.
+
+LC-Display (ab Firmware 7): 16 × 2 Zeichen, HD44780 mit PCF8574 an I²C (SDA 21, SCL 22, Adresse 0x27 oder 0x3F –
+die Firmware sucht es beim Start, nur wenn 21/22 nicht als Ein-/Ausgang belegt sind; beim PICO-Schulboard so
+vorgegeben). In der Anlage ein **📟 LCD** setzen, Zeilen mit Platzhaltern wie `Besucher: {iAnzahl:4}` oder
+`{xStoer?Störung:Betrieb}`; über USB gehen sie als Zeilen `LCD0=…`/`LCD1=…` hinaus (ä ö ü ß ° µ gehen).
+`@i2cscan` über USB listet die Geräte am I²C-Bus.
 
 Die Firmware ist derselbe Sketch wie unter „Alternativ: Sketch für die Arduino-IDE“ (lm-editor `firmware/lm-esp32/`,
 gebaut mit `node tools/build-firmware.mjs` und arduino-cli nach `src/vendor/lm-esp32/`). Den USB-Anschluss

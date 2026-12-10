@@ -36,6 +36,7 @@ Die Lehrkraft darf zusätzlich die Bereiche der Schüler ihrer Klassen lesen (zu
 Das SPS-Labor nutzt `<Bereich>/sps/<Adresse>` – die Adresse aus der Zuordnungstabelle ohne `%`:
 - `…/sps/I0.0` mit `1` oder `0`: Eingang (kommt von der Hardware)
 - `…/sps/Q0.0` mit `1` oder `0`: Ausgang (schickt das Labor, nur bei Änderung; bei ⏹ Stopp und Trennen alles `0`)
+- `…/sps/IW64` mit einer Zahl: Temperatur in °C vom LM75 am Board (ab Firmware 8, Eingang mit Adresse `%IW64`)
 - `…/sps/LCD0`, `…/sps/LCD1` mit Text: Zeile 1 bzw. 2 des LC-Displays (ab Firmware 7; vom ersten 📟 LCD der
   Anlage, nur bei Änderung; bei ⏹ Stopp leer)
 
@@ -61,6 +62,11 @@ die Firmware sucht es beim Start, nur wenn 21/22 nicht als Ein-/Ausgang belegt s
 vorgegeben). In der Anlage ein **📟 LCD** setzen, Zeilen mit Platzhaltern wie `Besucher: {iAnzahl:4}` oder
 `{xStoer?Störung:Betrieb}`; über USB gehen sie als Zeilen `LCD0=…`/`LCD1=…` hinaus (ä ö ü ß ° µ gehen).
 `@i2cscan` über USB listet die Geräte am I²C-Bus.
+
+Temperatursensor LM75 (ab Firmware 8, am Schulboard an 0x48): Die Firmware liest ihn jede Sekunde und meldet die
+Temperatur in °C (0,1 genau) als Analogeingang `IW64` – über USB als Zeile `IW64=23.5`, über MQTT als `…/sps/IW64`.
+In der Zuordnungstabelle einen Eingang mit Adresse `%IW64` anlegen (im SPS-Labor Pro z. B. `rTemp`, REAL); dann
+`Temp: {rTemp:4.1} °C` im 📟 LCD oder `rTemp > 25` als Bedingung.
 
 Die Firmware ist derselbe Sketch wie unter „Alternativ: Sketch für die Arduino-IDE“ (lm-editor `firmware/lm-esp32/`,
 gebaut mit `node tools/build-firmware.mjs` und arduino-cli nach `src/vendor/lm-esp32/`). Den USB-Anschluss

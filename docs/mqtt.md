@@ -55,26 +55,31 @@ Die Firmware ist derselbe Sketch wie unter „Alternativ: Sketch für die Arduin
 gebaut mit `node tools/build-firmware.mjs` und arduino-cli nach `src/vendor/lm-esp32/`). Den USB-Anschluss
 kann immer nur ein Programm benutzen – Seriellen Monitor der Arduino-IDE bzw. Node-RED vorher schließen.
 
-## ESP32 über WLAN (Firmware 5, ohne PC)
+## ESP32 über WLAN (ab Firmware 5, ohne PC)
 
 Der ESP32 verbindet sich selbst mit dem Broker – über `wss://<Server>/mqtt`, also Port 443 mit TLS wie eine
 Webseite. Damit kommt er auch durch Firewalls, die nur Webseiten durchlassen. Das Zertifikat des Servers wird
 geprüft (Zertifikatsliste der Firmware, z. B. Let's Encrypt).
 
 1. Firmware 5 aufspielen und **🔌 USB verbinden** (wie oben).
-2. **🔌 Hardware** → **ESP32 über WLAN (ohne Kabel)**: WLAN-Name und Passwort eintragen, **📶 Im ESP32 speichern**.
+2. **🔌 Hardware** → **ESP32 über WLAN (ohne Kabel)**: **🔍 WLANs suchen** und eins anklicken (oder den Namen
+   eintippen), Passwort eintragen, **📶 WLAN speichern**. Bis zu 5 WLANs (Firmware 6), z. B. Schule und
+   Handy-Hotspot: das Board nimmt das stärkste, das gerade da ist, und sucht nach 15 s ohne Verbindung neu.
    Dabei wird ein Gerätezugang erzeugt (mit den Rechten dessen, der ihn erzeugt) und mit Server und Bereich
    im ESP32 gespeichert. Der Stand (WLAN, LearningModules) steht darüber.
 3. USB-Kabel ab, Strom z. B. von einer Powerbank. Im SPS-Labor (auch am iPad) **📡 MQTT verbinden** und **▶ Start**.
 
 Das Board meldet alle Eingänge bei Änderung und alle 5 s; bricht die Verbindung ab, schaltet es alle Ausgänge
-aus. „🔑 Neuer Zugang“ ersetzt einen gelöschten oder abgelaufenen Zugang, „WLAN aus“ löscht WLAN und Zugang im Board.
-Über USB: `@wifi Name<Tab>Passwort`, `@mqtt wss://…/mqtt<Tab>Bereich<Tab>Token`, `@net` (Stand), `@netoff`.
+aus. „🔑 Neuer Zugang“ ersetzt einen gelöschten oder abgelaufenen Zugang, ✕ vergisst ein WLAN, „Alles löschen“ alle
+WLANs und den Zugang. Der Stand nennt den Grund, wenn es nicht klappt (Passwort falsch, nur WPA3, kein bekanntes WLAN
+in der Nähe, Server nicht erreichbar …).
+Über USB: `@wifi Name<Tab>Passwort`, `@wifidel Name`, `@wifis`, `@scan`, `@mqtt wss://…/mqtt<Tab>Bereich<Tab>Token`,
+`@net` (Stand), `@netoff`.
 
 Grenzen: nur 2,4-GHz-WLAN mit Passwort (WPA2-Personal); kein WLAN mit Anmeldeseite (Captive Portal), kein
 WPA2-Enterprise (Benutzername + Passwort), kein Proxy-Zwang. Dafür: Handy-Hotspot oder eigenes Geräte-WLAN.
 WLAN-Passwort und Token liegen unverschlüsselt im Flash des Boards – Boards nicht mit fremden Zugängen herausgeben
-(„WLAN aus“ bzw. Zugang unter Gerätezugänge löschen).
+(„Alles löschen“ bzw. Zugang unter Gerätezugänge löschen).
 
 ## Einrichten im Unterricht (Node-RED und MQTT)
 

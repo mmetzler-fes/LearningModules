@@ -6,8 +6,9 @@ Das geht im Browser am PC und am iPad – die Verbindung läuft über https.
 
 ```
 ESP32 ──USB──► Node-RED (PC) ──wss://…/mqtt──► LM-Broker ◄── SPS-Labor (PC/iPad)
+ESP32 ──WLAN── wss://…/mqtt (Port 443, TLS) ──► LM-Broker      (ab Firmware 5, ohne PC)
 ```
-Websockets Support
+
 ## Anmeldung
 
 - **Im Browser** gilt die Anmeldung in LearningModules: Lehrkräfte wie gewohnt, Schüler über ihr Klassennotizbuch.
@@ -30,7 +31,6 @@ Jeder Benutzer hat einen eigenen Bereich, nur er kann dort schreiben und lesen:
 Die Lehrkraft darf zusätzlich die Bereiche der Schüler ihrer Klassen lesen (zur Fehlersuche).
 
 Das SPS-Labor nutzt `<Bereich>/sps/<Adresse>` – die Adresse aus der Zuordnungstabelle ohne `%`:
-Websockets Support
 - `…/sps/I0.0` mit `1` oder `0`: Eingang (kommt von der Hardware)
 - `…/sps/Q0.0` mit `1` oder `0`: Ausgang (schickt das Labor, nur bei Änderung; bei ⏹ Stopp und Trennen alles `0`)
 
@@ -54,6 +54,27 @@ Am PC mit Chrome oder Edge geht es ohne MQTT und ohne Installation (Web Serial):
 Die Firmware ist derselbe Sketch wie unter „Alternativ: Sketch für die Arduino-IDE“ (lm-editor `firmware/lm-esp32/`,
 gebaut mit `node tools/build-firmware.mjs` und arduino-cli nach `src/vendor/lm-esp32/`). Den USB-Anschluss
 kann immer nur ein Programm benutzen – Seriellen Monitor der Arduino-IDE bzw. Node-RED vorher schließen.
+
+## ESP32 über WLAN (Firmware 5, ohne PC)
+
+Der ESP32 verbindet sich selbst mit dem Broker – über `wss://<Server>/mqtt`, also Port 443 mit TLS wie eine
+Webseite. Damit kommt er auch durch Firewalls, die nur Webseiten durchlassen. Das Zertifikat des Servers wird
+geprüft (Zertifikatsliste der Firmware, z. B. Let's Encrypt).
+
+1. Firmware 5 aufspielen und **🔌 USB verbinden** (wie oben).
+2. **🔌 Hardware** → **ESP32 über WLAN (ohne Kabel)**: WLAN-Name und Passwort eintragen, **📶 Im ESP32 speichern**.
+   Dabei wird ein Gerätezugang erzeugt (mit den Rechten dessen, der ihn erzeugt) und mit Server und Bereich
+   im ESP32 gespeichert. Der Stand (WLAN, LearningModules) steht darüber.
+3. USB-Kabel ab, Strom z. B. von einer Powerbank. Im SPS-Labor (auch am iPad) **📡 MQTT verbinden** und **▶ Start**.
+
+Das Board meldet alle Eingänge bei Änderung und alle 5 s; bricht die Verbindung ab, schaltet es alle Ausgänge
+aus. „🔑 Neuer Zugang“ ersetzt einen gelöschten oder abgelaufenen Zugang, „WLAN aus“ löscht WLAN und Zugang im Board.
+Über USB: `@wifi Name<Tab>Passwort`, `@mqtt wss://…/mqtt<Tab>Bereich<Tab>Token`, `@net` (Stand), `@netoff`.
+
+Grenzen: nur 2,4-GHz-WLAN mit Passwort (WPA2-Personal); kein WLAN mit Anmeldeseite (Captive Portal), kein
+WPA2-Enterprise (Benutzername + Passwort), kein Proxy-Zwang. Dafür: Handy-Hotspot oder eigenes Geräte-WLAN.
+WLAN-Passwort und Token liegen unverschlüsselt im Flash des Boards – Boards nicht mit fremden Zugängen herausgeben
+(„WLAN aus“ bzw. Zugang unter Gerätezugänge löschen).
 
 ## Einrichten im Unterricht (Node-RED und MQTT)
 

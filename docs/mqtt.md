@@ -1,5 +1,8 @@
 # SPS-Labor mit echter Hardware (MQTT)
 
+🔌 Hardware gibt es gleich im **SPS-Labor** und im **SPS-Labor Pro** (gemeinsame Anbindung `mountLabHardware` in
+lm-editor `src/labs/hardware.js`): Zuordnungstabelle mit Adressen (%I0.0, %Q0.0), Anlage und 📟 LCD wie dort.
+
 Der LearningModules-Server hat einen eigenen MQTT-Broker. Das SPS-Labor im Arbeitsblatt kann sich damit
 verbinden: Eingänge kommen von echter Hardware (z. B. ESP32 mit Tastern), Ausgänge schalten LEDs oder Relais.
 Das geht im Browser am PC und am iPad – die Verbindung läuft über https.

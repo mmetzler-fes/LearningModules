@@ -7320,3 +7320,7 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 .ans-shown.ans-code, .ans-shown .ans-code { font-family: "DejaVu Sans Mono", Menlo, Consolas, monospace; font-size: 0.9em; margin: 0; }
 .ans-shown u.ans-fk, .ans-solution-panel u.ans-fk { text-decoration-style: dashed; }
 .ans-drawing { margin-top: 4px; border: 1px solid #e5e7eb; background: #fff; display: inline-block; max-width: 100%; }
+/* Ergebnisse: Musterlösung neben der Antwort (Antwortfeld, Zeichnung) */
+.answer-compare { margin-top: 6px; padding: 8px 10px; border-left: 3px solid #16a34a; background: var(--bg-primary); border-radius: 4px; }
+.answer-compare-label { font-weight: 600; color: #15803d; margin-bottom: 4px; }
+.answer-compare .docspec { margin: 0; padding: 0; }

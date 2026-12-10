@@ -428,6 +428,32 @@ export class ResultsView {
         } finally { btn.disabled = false; }
       });
     });
+    // Antwortfelder und Zeichnungen: Musterlösung des Labors und Lösungskästen derselben Aufgabe im Dokument (Korrekturhilfe).
+    card.querySelectorAll('.result-detail-item[data-di]').forEach((item) => {
+      const d = r.details[Number(item.dataset.di)];
+      if ((d?.moduleType !== 'textAnswer' && d?.moduleType !== 'drawingAnswer') || !String(d.moduleId || '').startsWith('lab:') || !d.inDoc) return;
+      const wrap = document.createElement('div');
+      wrap.className = 'result-sql-compare result-answer-compare';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary btn-sm';
+      btn.textContent = '🔍 Mit Musterlösung vergleichen';
+      wrap.appendChild(btn);
+      item.querySelector('div')?.appendChild(wrap);
+      btn.addEventListener('click', async () => {
+        const open = wrap.querySelector('.answer-compare');
+        if (open) { open.remove(); btn.textContent = '🔍 Mit Musterlösung vergleichen'; return; }
+        btn.disabled = true;
+        try {
+          const res = await this.app.api.getResultLab(r.id, String(d.moduleId).slice(4));
+          if (!res?.answer) throw new Error(res?.message || 'Musterlösung nicht gefunden.');
+          wrap.appendChild(await this._answerSolutionView(res.answer));
+          btn.textContent = 'Musterlösung schließen';
+        } catch (e) {
+          this.app.showToast(e.message || 'Musterlösung nicht verfügbar.', 'error');
+        } finally { btn.disabled = false; }
+      });
+    });
     // Klassenarbeit: Punkte der Lehrkraft je Antwort (Antwortfelder, Zeichnungen; SQL-Labor zum Nachbessern).
     if (r.mode === 'exam') this._gradingControls(card, r, onDeleted);
 
@@ -437,6 +463,27 @@ export class ResultsView {
       onDeleted();
     });
     return card;
+  }
+
+  /** Musterlösung eines Antwortfelds bzw. einer Zeichnung: eigene Lösung des Labors + Lösungskästen der Aufgabe. */
+  async _answerSolutionView({ lab, format, solution, blocks }) {
+    const box = document.createElement('div');
+    box.className = 'answer-compare';
+    const parts = [];
+    if (lab === 'antwort' && typeof solution === 'string' && solution.trim()) {
+      const { answerHtml } = await import('../../lm-editor/src/labs/lab-core.js');
+      parts.push(`<div class="ans-shown${format === 'code' ? ' ans-code' : ''}">${answerHtml(solution, format)}</div>`);
+    } else if (lab === 'zeichnung' && solution && /^(data:image\/svg\+xml;base64,|https:\/\/|\/api\/)/.test(String(solution.src || ''))) {
+      parts.push(`<div class="ans-drawing"><img src="${escapeHtml(solution.src)}" alt="Musterlösung" style="max-width:100%"></div>`);
+    }
+    if (Array.isArray(blocks) && blocks.length) {
+      const { renderDocSpecHtml } = await import('../../lm-editor/src/doc/docspec.js');
+      parts.push(renderDocSpecHtml({ content: blocks }, { showSolutions: true }));
+    }
+    box.innerHTML = parts.length
+      ? `<div class="answer-compare-label">Musterlösung</div>${parts.join('')}`
+      : '<em>Zu dieser Aufgabe steht keine Musterlösung im Dokument (weder im Antwortfeld noch als Lösungskasten).</em>';
+    return box;
   }
 
   /** Punkte und Kommentar je Antwort einer Klassenarbeit – gespeichert am Ergebnis, die Summe rechnet der Server. */

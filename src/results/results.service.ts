@@ -169,8 +169,10 @@ export class ResultsService {
   }
 
   /**
-   * Vorgabe des SQL-Labors `blockId` im Dokument der Abgabe (nur die Lehrkraft der Abgabe):
-   * { preset: { db, script, solution, check, allowWrite } } – für „Mit Musterlösung vergleichen“.
+   * Musterlösung zu einer Antwort der Abgabe (nur die Lehrkraft der Abgabe) – für „Mit Musterlösung vergleichen“:
+   * SQL-Labor: { preset: { db, script, solution, check, allowWrite } };
+   * Antwortfeld/Zeichnung: { answer: { lab, format, solution, blocks } } – `solution` aus dem Labor selbst,
+   * `blocks` die Lösungskästen derselben Aufgabe im Dokument (von der Aufgabe bzw. Teilaufgabe bis zur nächsten).
    */
   async labPreset(id: string, user: any, blockId: string) {
     const result = await this.resultRepo.findOne({ where: { id } });
@@ -183,18 +185,33 @@ export class ResultsService {
     let content: any = doc?.content || {};
     if (typeof content === 'string') { try { content = JSON.parse(content); } catch { content = {}; } }
     let found: any = null;
+    let list: any[] = [];
+    let at = -1;
     const walk = (blocks: any) => {
-      for (const b of Array.isArray(blocks) ? blocks : []) {
-        if (found || !b || typeof b !== 'object') continue;
-        if (b.type === 'lab' && b.id === blockId) { found = b; return; }
+      const arr = Array.isArray(blocks) ? blocks : [];
+      arr.forEach((b: any, i: number) => {
+        if (found || !b || typeof b !== 'object') return;
+        if (b.type === 'lab' && b.id === blockId) { found = b; list = arr; at = i; return; }
         walk(b.blocks);
         if (b.type === 'table') for (const row of [b.header, ...(b.rows || [])]) if (Array.isArray(row)) row.forEach((c: any) => walk(c?.blocks));
-      }
+      });
     };
     walk(content?.spec?.content);
-    if (!found || found.lab !== 'sql') throw new NotFoundException('Das SQL-Labor steht nicht mehr im Dokument.');
+    if (!found) throw new NotFoundException('Das Labor steht nicht mehr im Dokument.');
     const p = found.preset || {};
-    return { preset: { db: p.db, script: p.script, solution: p.solution || '', check: p.check || null, allowWrite: !!p.allowWrite } };
+    if (found.lab === 'sql') {
+      return { preset: { db: p.db, script: p.script, solution: p.solution || '', check: p.check || null, allowWrite: !!p.allowWrite } };
+    }
+    if (found.lab !== 'antwort' && found.lab !== 'zeichnung') throw new NotFoundException('Zu diesem Labor gibt es keinen Vergleich.');
+    // Lösungskästen derselben Aufgabe: rückwärts bis zur Aufgabe/Teilaufgabe, vorwärts bis zur nächsten.
+    const BOUND = ['task', 'subtask', 'section', 'heading'];
+    const isBound = (b: any) => b && typeof b === 'object' && BOUND.includes(b.type);
+    let from = at;
+    while (from > 0 && !isBound(list[from - 1])) from--;
+    let to = at + 1;
+    while (to < list.length && !isBound(list[to])) to++;
+    const blocks = list.slice(from, to).filter((b: any) => b && typeof b === 'object' && b.type === 'solution');
+    return { answer: { lab: found.lab, format: p.format || 'text', solution: p.solution ?? null, blocks } };
   }
 
   async deleteOne(id: string, user: any) {

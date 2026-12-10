@@ -45,7 +45,7 @@ Am PC mit Chrome oder Edge geht es ohne MQTT und ohne Installation (Web Serial):
    (einmal, etwa 30 s; hängt es, BOOT-Taste gedrückt halten). Firmware LM-ESP32 für den klassischen ESP32
    und den ESP32-PICO-D4 (erkennt den Chip selbst). Vorgabe klassisch: I0.0–I0.7 = GPIO 4, 13, 14, 27, 26, 25,
    33, 32; Q0.0–Q0.7 = 16, 17, 18, 19, 21, 22, 23, 5. PICO-D4 (Flash an 16/17, dafür 9/10 frei):
-   I0.0–I0.7 = 25, 26, 27, 18, 19, 21, 22, 23; Q0.0–Q0.7 = 9, 10, 14, 4, 33, 15, 13, 32. E/A der
+   I0.0–I0.7 = 25, 26, 27, 18, 19, 21, 22, 23; Q0.0–Q0.7 = 9, 10, 14, 4, 33, 15, 13, 32 (LEDs leuchten bei LOW). E/A der
    Zuordnungstabelle gelten als I/Q.
 2. **🔌 USB verbinden**, Pins prüfen, **💾 Im ESP32 speichern** – die Belegung bleibt im ESP32, auch beim
    Aufspielen einer neuen Firmware-Version.

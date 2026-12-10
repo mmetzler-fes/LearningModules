@@ -379,9 +379,10 @@ export class ResultsView {
               <div class="result-detail-item ${d.informational || d.appReported ? '' : d.pending && !d.graded ? 'open' : detailMark(d)}" data-di="${di}">
                 <span class="result-detail-icon">${d.appReported ? '🧩' : d.informational ? 'ℹ️' : d.pending && !d.graded ? '⏳' : d.graded ? '✍' : d.isCorrect ? '✅' : '❌'}</span>
                 <div>
-                  <strong>${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleName || d.moduleTitle || d.title || '')}</strong>${d.pts && !d.informational ? `<span class="result-detail-pts">${d.pending && !d.graded ? `offen / ${fmtPts(d.pts.max)}` : `${fmtPts(d.pts.earned)} / ${fmtPts(d.pts.max)}`} P</span>` : ''}
+                  <strong>${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleType === 'codeLab' ? (d.moduleTitle || 'Programm') : d.moduleName || d.moduleTitle || d.title || '')}</strong>${d.pts && !d.informational ? `<span class="result-detail-pts">${d.pending && !d.graded ? `offen / ${fmtPts(d.pts.max)}` : `${fmtPts(d.pts.earned)} / ${fmtPts(d.pts.max)}`} P</span>` : ''}
                   ${d.moduleType === 'textAnswer' ? `<div class="ans-shown${d.answerFormat === 'code' ? ' ans-code' : ''}" data-answer="${di}"></div>`
                     : d.moduleType === 'drawingAnswer' ? (d.drawing && /^data:image\/svg\+xml;base64,/.test(String(d.drawing.src || '')) ? `<div class="ans-drawing"><img src="${escapeHtml(d.drawing.src)}" alt="Zeichnung" style="max-width:100%"></div>` : '<br><em>nichts gezeichnet</em>')
+                    : d.moduleType === 'codeLab' ? `<pre class="ans-shown ans-code">${escapeHtml(String(d.userAnswer ?? ''))}</pre>${Array.isArray(d.codeItems) && d.codeItems.length ? `<ul class="result-code-tests">${d.codeItems.map((x) => `<li class="${x.ok ? 'ok' : 'bad'}">${x.ok ? '✓' : '✗'} ${escapeHtml(String(x.label || ''))}${!x.ok && x.msg ? ` – <em>${escapeHtml(String(x.msg))}</em>` : ''}</li>`).join('')}</ul>` : ''}`
                     : d.userAnswer !== undefined ? `<br>Antwort: ${d.moduleType === 'sqlLab' ? `<code>${escapeHtml(String(d.userAnswer))}</code>` : escapeHtml(String(d.userAnswer))}` : ''}
                   ${d.comment ? `<br><span class="result-detail-comment">💬 ${escapeHtml(String(d.comment))}</span>` : ''}
                   ${d.score && !(d.graded && d.pending) ? `<br>Auswertung: ${escapeHtml(String(d.score))}` : ''}
@@ -431,7 +432,7 @@ export class ResultsView {
     // Antwortfelder und Zeichnungen: Musterlösung des Labors und Lösungskästen derselben Aufgabe im Dokument (Korrekturhilfe).
     card.querySelectorAll('.result-detail-item[data-di]').forEach((item) => {
       const d = r.details[Number(item.dataset.di)];
-      if ((d?.moduleType !== 'textAnswer' && d?.moduleType !== 'drawingAnswer') || !String(d.moduleId || '').startsWith('lab:') || !d.inDoc) return;
+      if ((d?.moduleType !== 'textAnswer' && d?.moduleType !== 'drawingAnswer' && d?.moduleType !== 'codeLab') || !String(d.moduleId || '').startsWith('lab:') || !d.inDoc) return;
       const wrap = document.createElement('div');
       wrap.className = 'result-sql-compare result-answer-compare';
       const btn = document.createElement('button');
@@ -470,7 +471,9 @@ export class ResultsView {
     const box = document.createElement('div');
     box.className = 'answer-compare';
     const parts = [];
-    if (lab === 'antwort' && typeof solution === 'string' && solution.trim()) {
+    if (lab === 'code' && typeof solution === 'string' && solution.trim()) {
+      parts.push(`<pre class="ans-shown ans-code">${escapeHtml(solution)}</pre>`);
+    } else if (lab === 'antwort' && typeof solution === 'string' && solution.trim()) {
       const { answerHtml } = await import('../../lm-editor/src/labs/lab-core.js');
       parts.push(`<div class="ans-shown${format === 'code' ? ' ans-code' : ''}">${answerHtml(solution, format)}</div>`);
     } else if (lab === 'zeichnung' && solution && /^(data:image\/svg\+xml;base64,|https:\/\/|\/api\/)/.test(String(solution.src || ''))) {
@@ -491,7 +494,7 @@ export class ResultsView {
     card.querySelectorAll('.result-detail-item[data-di]').forEach((item) => {
       const d = r.details[Number(item.dataset.di)];
       if (!d || d.informational || !d.pts || !d.moduleId) return;
-      const manual = d.moduleType === 'textAnswer' || d.moduleType === 'drawingAnswer' || d.moduleType === 'sqlLab';
+      const manual = d.moduleType === 'textAnswer' || d.moduleType === 'drawingAnswer' || d.moduleType === 'sqlLab' || d.moduleType === 'codeLab';
       if (!manual) return;
       const max = Number(d.pts.max) || 0;
       const box = document.createElement('div');
@@ -500,7 +503,7 @@ export class ResultsView {
       box.innerHTML = `<label>Punkte <input type="number" class="search-input result-grade-pts" min="0" max="${max}" step="0.5" value="${value}" style="width:5.5em"> / ${fmtPts(max)}</label>
         <input type="text" class="search-input result-grade-comment" maxlength="2000" placeholder="Kommentar (optional)" value="${escapeHtml(d.comment || '')}">
         <button type="button" class="btn btn-primary btn-sm result-grade-save">Speichern</button>
-        ${d.graded && d.moduleType === 'sqlLab' ? '<button type="button" class="btn btn-secondary btn-sm result-grade-auto" title="Wieder die automatische Bewertung">automatisch</button>' : ''}
+        ${d.graded && (d.moduleType === 'sqlLab' || (d.moduleType === 'codeLab' && !d.pending)) ? '<button type="button" class="btn btn-secondary btn-sm result-grade-auto" title="Wieder die automatische Bewertung">automatisch</button>' : ''}
         <span class="hint result-grade-msg"></span>`;
       item.querySelector('div')?.appendChild(box);
       const send = async (earned) => {

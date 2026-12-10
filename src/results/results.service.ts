@@ -202,7 +202,7 @@ export class ResultsService {
     if (found.lab === 'sql') {
       return { preset: { db: p.db, script: p.script, solution: p.solution || '', check: p.check || null, allowWrite: !!p.allowWrite } };
     }
-    if (found.lab !== 'antwort' && found.lab !== 'zeichnung') throw new NotFoundException('Zu diesem Labor gibt es keinen Vergleich.');
+    if (found.lab !== 'antwort' && found.lab !== 'zeichnung' && found.lab !== 'code') throw new NotFoundException('Zu diesem Labor gibt es keinen Vergleich.');
     // Lösungskästen derselben Aufgabe: rückwärts bis zur Aufgabe/Teilaufgabe, vorwärts bis zur nächsten.
     const BOUND = ['task', 'subtask', 'section', 'heading'];
     const isBound = (b: any) => b && typeof b === 'object' && BOUND.includes(b.type);

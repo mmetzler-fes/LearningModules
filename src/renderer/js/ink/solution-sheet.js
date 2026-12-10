@@ -44,7 +44,7 @@ export function solutionSpec(spec, labStates = {}) {
     (Array.isArray(list) ? list : []).forEach((b, i) => {
       if (!b || typeof b !== 'object') { out.push(b); return; }
       if (b.type === 'solution') { out.push(...walk(b.blocks)); return; }
-      if (b.type === 'lab' && b.lab === 'sql' && typeof b.preset?.solution === 'string' && b.preset.solution.trim()) {
+      if (b.type === 'lab' && (b.lab === 'sql' || b.lab === 'code') && typeof b.preset?.solution === 'string' && b.preset.solution.trim()) {
         // SQL-Labor: die Musterlösung steht offen darunter (die Vorgabe selbst behält sie nicht).
         const { solution, ...preset } = b.preset;
         out.push({ ...clone(b), preset: clone(preset) }, { type: 'code', caption: 'Musterlösung', code: solution.trim() });

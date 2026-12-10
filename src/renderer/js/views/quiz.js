@@ -692,7 +692,7 @@ export class QuizView {
   _collectEmbedded() {
     const qs = this.app.state.quizState;
     const view = qs?.views?.[qs.currentIndex];
-    if (!view || (!qs.embedded?.size && !view.querySelector('.ds-lab.lab-sql, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung'))) return [];
+    if (!view || (!qs.embedded?.size && !view.querySelector('.ds-lab.lab-sql, .ds-lab.lab-code, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung'))) return [];
     const found = [];
     view.querySelectorAll('form.ds-quiz-slot').forEach((slot) => {
       const mod = qs.embedded?.get(slot.dataset.module);
@@ -700,7 +700,7 @@ export class QuizView {
     });
     // SQL-Labore mit Musterlösung zählen wie Quizze der Aufgabe (lm-editor sql-ui.js answer()); Antwortfelder
     // und Zeichnungen (answer-ui.js, drawing-ui.js) gehen offen mit – die Punkte vergibt die Lehrkraft.
-    view.querySelectorAll('.ds-lab.lab-sql, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung').forEach((el) => {
+    view.querySelectorAll('.ds-lab.lab-sql, .ds-lab.lab-code, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung').forEach((el) => {
       let a = null;
       try { a = el._lab?.answer?.() || null; } catch (_) { a = null; }
       if (a) found.push({ answer: a, slot: el });
@@ -878,11 +878,11 @@ export class QuizView {
         <div class="quiz-result-details">
           ${isExam && hasOpen
             // Klassenarbeit mit offenen Antworten: Rückmeldung zu dem, was schon bewertet ist (SQL-Labor), der Rest offen.
-            ? details.filter((d) => d.moduleType === 'sqlLab' || d.pending).map((d, i) => `
+            ? details.filter((d) => d.moduleType === 'sqlLab' || d.moduleType === 'codeLab' || d.pending).map((d, i) => `
               <div class="result-detail-item ${d.pending ? '' : d.isCorrect ? 'correct' : 'wrong'}">
                 <span class="result-detail-icon">${d.pending ? icon('timer', 'lm-ico-muted') : d.isCorrect ? icon('check', 'lm-ico-ok') : icon('cross', 'lm-ico-bad')}</span>
                 <div>
-                  <strong>${i + 1}. ${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleTitle || 'Antwort')}</strong>${d.pts ? ` <span class="result-detail-pts">${d.pending ? `– / ${String(d.pts.max).replace('.', ',')}` : `${String(d.pts.earned).replace('.', ',')} / ${String(d.pts.max).replace('.', ',')}`} P</span>` : ''}
+                  <strong>${i + 1}. ${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleType === 'codeLab' ? 'Programm' : d.moduleTitle || 'Antwort')}</strong>${d.pts ? ` <span class="result-detail-pts">${d.pending ? `– / ${String(d.pts.max).replace('.', ',')}` : `${String(d.pts.earned).replace('.', ',')} / ${String(d.pts.max).replace('.', ',')}`} P</span>` : ''}
                   ${d.moduleType === 'drawingAnswer' ? '' : d.userAnswer ? `<br>${t('common.your.answer')}: <code>${escapeHtml(String(d.userAnswer))}</code>` : ''}
                   <br>${d.pending ? 'Wird von der Lehrkraft bewertet.' : escapeHtml(String(d.score || ''))}
                 </div>

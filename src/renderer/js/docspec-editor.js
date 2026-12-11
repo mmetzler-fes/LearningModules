@@ -1257,6 +1257,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         { label: '🗄 SQL-Labor (Datenbank abfragen)', onClick: () => putAndEdit({ type: 'lab', lab: 'sql' }) },
         { label: '🐍 Code-Labor Python (mit Tests)', onClick: () => putAndEdit({ type: 'lab', lab: 'code', preset: { lang: 'python', code: '' } }) },
         { label: 'JS Code-Labor JavaScript (mit Tests)', onClick: () => putAndEdit({ type: 'lab', lab: 'code', preset: { lang: 'javascript', code: '' } }) },
+        { label: '📟 ESP32-Labor (Arduino-C++, Carrier-Board)', onClick: () => putAndEdit({ type: 'lab', lab: 'esp32' }) },
       ] },
       { label: '✍ Antwortfelder (bewertet die Lehrkraft)', submenu: [
         { label: '✍ Textantwort', onClick: () => putAndEdit({ type: 'lab', lab: 'antwort', preset: { format: 'text', lines: 4 } }) },

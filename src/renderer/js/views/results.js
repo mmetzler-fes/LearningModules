@@ -455,6 +455,40 @@ export class ResultsView {
         } finally { btn.disabled = false; }
       });
     });
+    // ESP32-Labor: die Abgabe im Labor öffnen – Programm laufen lassen, Taster drücken, Prüfungen wiederholen.
+    card.querySelectorAll('.result-detail-item[data-di]').forEach((item) => {
+      const d = r.details[Number(item.dataset.di)];
+      if (d?.codeLang !== 'esp32' || !String(d.moduleId || '').startsWith('lab:') || !d.inDoc) return;
+      const wrap = item.querySelector('.result-answer-compare') || item.querySelector('div');
+      if (!wrap) return;
+      if (d.serverChecked) {
+        const tag = document.createElement('span');
+        tag.className = 'lab-hint';
+        tag.textContent = ' · auf dem Server geprüft';
+        tag.title = 'Die Prüfungen liefen bei der Abgabe auf dem Server – Punkte aus dem Browser zählen nicht.';
+        item.querySelector('strong')?.after(tag);
+      }
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-secondary btn-sm';
+      btn.textContent = '▶ Im Labor öffnen';
+      btn.title = 'Das abgegebene Programm auf der Platine ausprobieren (ändert die Abgabe nicht)';
+      wrap.appendChild(btn);
+      btn.addEventListener('click', async () => {
+        btn.disabled = true;
+        try {
+          const res = await this.app.api.getResultLab(r.id, String(d.moduleId).slice(4)).catch(() => null);
+          const esp = res?.esp || {};
+          const { openLabViewer } = await import('../../lm-editor/src/labs/labs.js');
+          const code = d.userAnswer === '(leer)' ? '' : String(d.userAnswer || '');
+          await openLabViewer(
+            { type: 'lab', id: String(d.moduleId).slice(4), lab: 'esp32', preset: { code, board: { ...(esp.board || {}), ...(d.board || {}) }, inputs: esp.inputs || {}, tests: esp.tests || [], examples: false } },
+            { title: `ESP32-Programm von ${r.studentName || 'Schüler'}` });
+        } catch (e) {
+          this.app.showToast(e.message || 'Labor lässt sich nicht öffnen.', 'error');
+        } finally { btn.disabled = false; }
+      });
+    });
     // Klassenarbeit: Punkte der Lehrkraft je Antwort (Antwortfelder, Zeichnungen; SQL-Labor zum Nachbessern).
     if (r.mode === 'exam') this._gradingControls(card, r, onDeleted);
 
@@ -471,7 +505,7 @@ export class ResultsView {
     const box = document.createElement('div');
     box.className = 'answer-compare';
     const parts = [];
-    if (lab === 'code' && typeof solution === 'string' && solution.trim()) {
+    if ((lab === 'code' || lab === 'esp32') && typeof solution === 'string' && solution.trim()) {
       parts.push(`<pre class="ans-shown ans-code">${escapeHtml(solution)}</pre>`);
     } else if (lab === 'antwort' && typeof solution === 'string' && solution.trim()) {
       const { answerHtml } = await import('../../lm-editor/src/labs/lab-core.js');

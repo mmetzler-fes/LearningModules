@@ -692,15 +692,15 @@ export class QuizView {
   _collectEmbedded() {
     const qs = this.app.state.quizState;
     const view = qs?.views?.[qs.currentIndex];
-    if (!view || (!qs.embedded?.size && !view.querySelector('.ds-lab.lab-sql, .ds-lab.lab-code, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung'))) return [];
+    if (!view || (!qs.embedded?.size && !view.querySelector('.ds-lab.lab-sql, .ds-lab.lab-code, .ds-lab.lab-esp32, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung'))) return [];
     const found = [];
     view.querySelectorAll('form.ds-quiz-slot').forEach((slot) => {
       const mod = qs.embedded?.get(slot.dataset.module);
       if (mod) found.push({ answer: slot._firstCheck || collectAnswer(mod, slot), slot });
     });
-    // SQL-Labore mit Musterlösung zählen wie Quizze der Aufgabe (lm-editor sql-ui.js answer()); Antwortfelder
+    // SQL-Labore mit Musterlösung, Code- und ESP32-Labore zählen wie Quizze der Aufgabe (answer() im Labor); Antwortfelder
     // und Zeichnungen (answer-ui.js, drawing-ui.js) gehen offen mit – die Punkte vergibt die Lehrkraft.
-    view.querySelectorAll('.ds-lab.lab-sql, .ds-lab.lab-code, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung').forEach((el) => {
+    view.querySelectorAll('.ds-lab.lab-sql, .ds-lab.lab-code, .ds-lab.lab-esp32, .ds-lab.lab-antwort, .ds-lab.lab-zeichnung').forEach((el) => {
       let a = null;
       try { a = el._lab?.answer?.() || null; } catch (_) { a = null; }
       if (a) found.push({ answer: a, slot: el });

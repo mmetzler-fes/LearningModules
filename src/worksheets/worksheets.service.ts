@@ -761,7 +761,7 @@ export class WorksheetsService {
         }
         else if (block.type === 'lab') {
           // SQL-Labor: die Musterlösung als Lösungskasten dahinter (erscheint nur im Lösungsdruck); Antwortfeld ebenso.
-          const solution = (block.lab === 'sql' || block.lab === 'antwort' || block.lab === 'code') && typeof block.preset?.solution === 'string' ? block.preset.solution.trim() : '';
+          const solution = (block.lab === 'sql' || block.lab === 'antwort' || block.lab === 'code' || block.lab === 'esp32') && typeof block.preset?.solution === 'string' ? block.preset.solution.trim() : '';
           out.push(labBlock(solution ? { ...block, preset: { ...block.preset, solution: undefined } } : block));
           if (solution) out.push(...await walk([{ type: 'solution', blocks: [block.lab === 'antwort' && block.preset?.format !== 'code' ? { type: 'text', text: solution.replace(/\+~(.+?)~\+/g, '$1').replace(/\n/g, '\\\n') } : { type: 'code', code: solution }] }]));
         }

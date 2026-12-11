@@ -171,7 +171,8 @@ export class ResultsService {
   /**
    * Musterlösung zu einer Antwort der Abgabe (nur die Lehrkraft der Abgabe) – für „Mit Musterlösung vergleichen“:
    * SQL-Labor: { preset: { db, script, solution, check, allowWrite } };
-   * Antwortfeld/Zeichnung: { answer: { lab, format, solution, blocks } } – `solution` aus dem Labor selbst,
+   * Antwortfeld/Zeichnung/Code/ESP32: { answer: { lab, format, solution, blocks } } – `solution` aus dem Labor selbst,
+   * ESP32 zusätzlich { esp: { board, inputs, tests, solution } };
    * `blocks` die Lösungskästen derselben Aufgabe im Dokument (von der Aufgabe bzw. Teilaufgabe bis zur nächsten).
    */
   async labPreset(id: string, user: any, blockId: string) {
@@ -202,7 +203,7 @@ export class ResultsService {
     if (found.lab === 'sql') {
       return { preset: { db: p.db, script: p.script, solution: p.solution || '', check: p.check || null, allowWrite: !!p.allowWrite } };
     }
-    if (found.lab !== 'antwort' && found.lab !== 'zeichnung' && found.lab !== 'code') throw new NotFoundException('Zu diesem Labor gibt es keinen Vergleich.');
+    if (found.lab !== 'antwort' && found.lab !== 'zeichnung' && found.lab !== 'code' && found.lab !== 'esp32') throw new NotFoundException('Zu diesem Labor gibt es keinen Vergleich.');
     // Lösungskästen derselben Aufgabe: rückwärts bis zur Aufgabe/Teilaufgabe, vorwärts bis zur nächsten.
     const BOUND = ['task', 'subtask', 'section', 'heading'];
     const isBound = (b: any) => b && typeof b === 'object' && BOUND.includes(b.type);
@@ -211,7 +212,9 @@ export class ResultsService {
     let to = at + 1;
     while (to < list.length && !isBound(list[to])) to++;
     const blocks = list.slice(from, to).filter((b: any) => b && typeof b === 'object' && b.type === 'solution');
-    return { answer: { lab: found.lab, format: p.format || 'text', solution: p.solution ?? null, blocks } };
+    // ESP32-Labor: dazu Jumper/Regler und Prüfungen – „Im Labor öffnen“ zeigt die Abgabe auf derselben Platine.
+    const esp = found.lab === 'esp32' ? { esp: { board: p.board || {}, inputs: p.inputs || {}, tests: Array.isArray(p.tests) ? p.tests : [], solution: p.solution || '' } } : {};
+    return { answer: { lab: found.lab, format: found.lab === 'esp32' ? 'code' : p.format || 'text', solution: p.solution ?? null, blocks }, ...esp };
   }
 
   async deleteOne(id: string, user: any) {

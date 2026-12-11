@@ -7,7 +7,9 @@ import type { Response } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { uploadToNextcloud, fileStamp } from '../share/nextcloud-upload';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
+import { rescoreExam } from '../../results/exam-points';
+import { verifyEspAnswers } from '../../results/esp-check';
 import { User } from '../entities/user.entity';
 import { LearningTopic } from '../entities/learning-topic.entity';
 import { LearningModule } from '../entities/learning-module.entity';
@@ -77,6 +79,29 @@ export class PublicController {
     @InjectRepository(HtmlAppFile) private readonly appFileRepo: Repository<HtmlAppFile>,
     @Optional() private readonly nextcloud?: NextcloudService,
   ) {}
+
+  /**
+   * Antworten aus ESP32-Laboren mit den Prüfungen des gespeicherten Dokuments neu bewerten (src/results/esp-check.ts),
+   * danach die Punkte wie bei der Klassenarbeit nachrechnen. Lernbegleitung (Lernpunkte) bleibt, wie sie ist.
+   * Scheitert etwas, bleibt die Abgabe unverändert – sie geht nie verloren.
+   */
+  private async checkEspAnswers(score: number, maxScore: number, payload: any): Promise<{ score: number; maxScore: number; payload: any }> {
+    const details: any[] = Array.isArray(payload?.details) ? payload.details : [];
+    if (!details.some((d) => d?.codeLang === 'esp32') || payload?.jokersUsed !== undefined) return { score, maxScore, payload };
+    try {
+      const espDocs = [...new Set(details.filter((d) => d?.codeLang === 'esp32').map((d) => d?.inDoc).filter(Boolean))].map(String);
+      const docs = espDocs.length ? await this.moduleRepo.find({ where: { id: In(espDocs) } }) : [];
+      const v = await verifyEspAnswers(details, docs);
+      if (!v.changed) return { score, maxScore, payload };
+      const allIds = [...new Set(v.details.map((d) => d?.inDoc).filter(Boolean))].map(String);
+      const allDocs = allIds.length ? await this.moduleRepo.find({ where: { id: In(allIds) } }) : [];
+      const next = rescoreExam({ score, maxScore, payload: { ...payload, details: v.details } } as any, allDocs);
+      return { score: next.score, maxScore: next.maxScore, payload: { ...payload, details: next.details, percentage: next.percentage, espChecked: true } };
+    } catch (err: any) {
+      console.warn(`ESP32-Prüfung auf dem Server: ${err?.message || err}`);
+      return { score, maxScore, payload };
+    }
+  }
 
   /**
    * POST /public/document/:moduleId/pdf – ein Dokument (Modultyp „Dokument“)
@@ -807,6 +832,9 @@ export class PublicController {
       if (replaces) await this.resultRepo.delete({ linkId: link.id, studentId: ticket.s, mode: 'exam' });
     }
 
+    // ESP32-Labor: Prüfungen auf dem Server wiederholen – Punkte aus dem Browser zählen nicht (Klassenarbeit, Übung).
+    const checked = await this.checkEspAnswers(body.score, body.maxScore, body.payload || null);
+
     const result = this.resultRepo.create({
       id: crypto.randomUUID(),
       studentName: ticket ? ticket.n : body.studentName,
@@ -814,9 +842,9 @@ export class PublicController {
       teacherId: teacher.id,
       topicId: body.topicId,
       moduleId: body.moduleId,
-      score: body.score,
-      maxScore: body.maxScore,
-      payload: body.payload || null,
+      score: checked.score,
+      maxScore: checked.maxScore,
+      payload: checked.payload,
       ipAddress: ipAddress || null,
       pcName: cleanPcName(body.pcName),
       linkId: link?.id,

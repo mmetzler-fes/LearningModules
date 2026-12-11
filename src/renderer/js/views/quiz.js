@@ -300,6 +300,15 @@ export class QuizView {
     const resumed = resume ? stepsInSavedOrder(steps, resume.steps) : null;
     if (resume && !resumed) this.app.showToast('Die Aufgaben haben sich geändert – die Klassenarbeit beginnt von vorn.', 'info');
     if (resumed) steps = resumed;
+    // Neuer Start einer Klassenarbeit (kein Wiedereinstieg): Labore beginnen bei der Vorgabe. Sonst stünde
+    // der auf dem Gerät gemerkte Stand (labs.js, lm_lab:<Dokument>:<Baustein>) wieder da – beim Testschüler
+    // nach jedem Ausprobieren, auf geteilten Geräten sogar der Code des vorigen Schülers.
+    if (data.mode === 'exam' && !resumed) {
+      const docs = new Set(steps.filter((m) => m?.type === 'document').map((m) => `lm_lab:${m.id}:`));
+      try {
+        for (const k of Object.keys(localStorage)) if ([...docs].some((p) => k.startsWith(p))) localStorage.removeItem(k);
+      } catch (_) { /* Speicher gesperrt – dann gibt es auch nichts Gemerktes */ }
+    }
 
     this.app.state.quizState = {
       // Klassenarbeit: eigene Reihenfolge der Antworten je Schüler (vom Server, fest an ihm).

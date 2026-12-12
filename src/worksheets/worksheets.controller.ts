@@ -56,10 +56,21 @@ export class WorksheetsController {
   @Post('templates')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
   async uploadTemplate(@Request() req: any, @UploadedFile() file: Express.Multer.File) {
-    const result = await this.templates.upload(req.user.userId, { ...req.body, buffer: file?.buffer });
-    // Maße der neuen Vorlage gleich im Hintergrund messen (Seitenrechnung der Editoren).
-    if (result.id) this.templates.readable(req.user.userId, result.id).then((t) => this.worksheets.measureTemplate(t)).catch(() => undefined);
-    docChanged(req.user.userId); // hoch/quer der Dokumente (OrientationSyncService)
+    return this.templateStored(req.user.userId, await this.templates.upload(req.user.userId, { ...req.body, buffer: file?.buffer }));
+  }
+
+  /** Datei ersetzen (Feld file) – die Vorlage behält Kennung, Name, Art und Standard. */
+  @Post('templates/:id/file')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024 } }))
+  async replaceTemplateFile(@Request() req: any, @Param('id') id: string, @UploadedFile() file: Express.Multer.File) {
+    return this.templateStored(req.user.userId, await this.templates.replaceFile(req.user.userId, id, file?.buffer));
+  }
+
+  private templateStored<T extends { id: string }>(userId: string, result: T): T {
+    // Maße der neuen Datei gleich im Hintergrund messen (Seitenrechnung der Editoren).
+    this.templates.readable(userId, result.id).then((t) => this.worksheets.measureTemplate(t)).catch(() => undefined);
+    docChanged(userId); // hoch/quer der Dokumente (OrientationSyncService)
     return result;
   }
 

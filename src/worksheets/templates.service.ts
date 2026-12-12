@@ -43,14 +43,14 @@ export class TemplatesService {
     const u = await this.userOf(userId);
     const rows = await this.repo.find({
       where: [{ ownerId: userId }, ...(u.schoolId ? [{ schoolId: u.schoolId }] : [])],
-      select: ['id', 'ownerId', 'schoolId', 'name', 'kind', 'size', 'isDefault', 'inspect', 'updatedAt'],
+      select: ['id', 'ownerId', 'schoolId', 'name', 'kind', 'size', 'isDefault', 'inspect', 'updatedAt', 'createdAt', 'uploadedAt'],
       order: { name: 'ASC' },
     });
     return {
       mayManageSchool: u.mayManageSchool,
       templates: rows.map((t) => ({
         id: t.id, name: t.name, kind: t.kind, scope: t.ownerId ? 'own' : 'school', isDefault: t.isDefault, size: t.size,
-        updatedAt: t.updatedAt, hasTitle: !!t.inspect?.hasTitle, hasContent: !!t.inspect?.hasContent,
+        updatedAt: t.updatedAt, uploadedAt: t.uploadedAt || t.createdAt, hasTitle: !!t.inspect?.hasTitle, hasContent: !!t.inspect?.hasContent,
       })),
     };
   }
@@ -59,21 +59,35 @@ export class TemplatesService {
     const u = await this.userOf(userId);
     const kind = KINDS.includes(input.kind as TemplateKind) ? (input.kind as TemplateKind) : null;
     if (!kind) throw new BadRequestException('Art: arbeitsblatt, klassenarbeit oder skript.');
-    if (!input.buffer?.length) throw new BadRequestException('Keine Datei empfangen.');
-    if (input.buffer.length > MAX_BYTES) throw new BadRequestException('Die Vorlage ist größer als 5 MB.');
     const school = input.scope === 'school';
     if (school && !u.mayManageSchool) throw new ForbiddenException('Schulvorlagen legt der Schuladmin an.');
-    const data = input.buffer.toString('base64');
-    const inspect = await this.renderer.inspect(data);
+    const { warnings, ...file } = await this.readFile(input.buffer);
     const name = String(input.name || '').trim().slice(0, MAX_NAME) || ({ klassenarbeit: 'Klassenarbeit', skript: 'Skript' } as Record<string, string>)[kind] || 'Arbeitsblatt';
     const row = await this.repo.save(this.repo.create({
       id: crypto.randomUUID(), ownerId: school ? null : userId, schoolId: school ? u.schoolId : null,
-      name, kind, data, size: input.buffer.length, isDefault: false, inspect,
+      name, kind, ...file, isDefault: false,
     }));
+    return { success: true, id: row.id, warnings };
+  }
+
+  /** Datei einer Vorlage ersetzen: Name, Art, Standard und die Auswahl an Dokumenten und Ordnern bleiben. */
+  async replaceFile(userId: string, id: string, buffer?: Buffer) {
+    const t = await this.writable(userId, id);
+    const { warnings, ...file } = await this.readFile(buffer);
+    await this.repo.save(Object.assign(t, file, { measure: null })); // Maße gehören zur alten Datei
+    return { success: true, id: t.id, warnings };
+  }
+
+  /** Hochgeladene Datei prüfen – Felder für die Zeile und Hinweise. */
+  private async readFile(buffer?: Buffer) {
+    if (!buffer?.length) throw new BadRequestException('Keine Datei empfangen.');
+    if (buffer.length > MAX_BYTES) throw new BadRequestException('Die Vorlage ist größer als 5 MB.');
+    const data = buffer.toString('base64');
+    const inspect = await this.renderer.inspect(data);
     const warnings: string[] = [];
     if (!inspect.hasTitle) warnings.push('Kein {{TITEL}} gefunden – die Kopfzeile bleibt ohne Titel.');
     if (!inspect.hasContent) warnings.push('Kein Absatz {{INHALT}} – der Inhalt kommt ans Ende der Vorlage.');
-    return { success: true, id: row.id, warnings };
+    return { data, size: buffer.length, inspect, uploadedAt: new Date(), warnings };
   }
 
   private async writable(userId: string, id: string) {

@@ -558,8 +558,17 @@ export class BrowserApi {
     form.append('name', name || '');
     form.append('kind', kind);
     form.append('scope', scope || 'own');
+    return this._sendDocTemplate('/api/worksheets/templates', form);
+  }
+  /** Datei einer Vorlage ersetzen – Auswahl an Dokumenten und Ordnern bleibt. */
+  async replaceDocTemplate(id, file) {
+    const form = new FormData();
+    form.append('file', file);
+    return this._sendDocTemplate(`/api/worksheets/templates/${encodeURIComponent(id)}/file`, form);
+  }
+  async _sendDocTemplate(url, form) {
     const token = this._auth.getToken();
-    const res = await fetch('/api/worksheets/templates', { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
+    const res = await fetch(url, { method: 'POST', headers: token ? { Authorization: `Bearer ${token}` } : {}, body: form });
     return res.json().catch(() => ({ message: `HTTP ${res.status}` }));
   }
   setDocTemplateDefault(id, on) {

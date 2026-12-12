@@ -1350,24 +1350,45 @@ export class NotebooksView {
     overlay.querySelector('.btn-close').addEventListener('click', () => overlay.remove());
     const list = overlay.querySelector('.nb-tpl-list');
     const msg = overlay.querySelector('.nb-tpl-msg');
+    // Ergebnis von Hochladen und Ersetzen: Meldung, Hinweise zur Datei, neue Liste.
+    const showResult = (res, done) => {
+      if (failed(res) || !res.success) { msg.textContent = `❌ ${res?.message || 'Hochladen fehlgeschlagen'}`; return false; }
+      msg.textContent = `✅ ${done}${res.warnings?.length ? ` – ⚠️ ${res.warnings.join(' ⚠️ ')}` : '.'}`;
+      load();
+      return true;
+    };
     const load = async () => {
       const res = await this.app.api.listDocTemplates();
       if (failed(res)) { list.innerHTML = `<p class="hint">Fehler: ${escapeHtml(res?.message || '?')}</p>`; return; }
       overlay.querySelector('.nb-tpl-scope').classList.toggle('hidden', !res.mayManageSchool);
       const kinds = { arbeitsblatt: 'Arbeitsblatt', klassenarbeit: 'Klassenarbeit', skript: 'Skript' };
-      list.innerHTML = res.templates.length ? `<table class="nb-tpl-table"><thead><tr><th></th><th>Name</th><th>Art</th><th>Für</th><th></th></tr></thead><tbody>
+      list.innerHTML = res.templates.length ? `<table class="nb-tpl-table"><thead><tr><th></th><th>Name</th><th>Art</th><th>Für</th><th>Hochgeladen</th><th></th></tr></thead><tbody>
         ${res.templates.map((t) => {
           const mine = t.scope === 'own' || res.mayManageSchool;
           return `<tr data-id="${escapeAttr(t.id)}">
             <td><button type="button" class="nb-tpl-star" ${mine ? '' : 'disabled'} title="${t.isDefault ? 'Standard – klicken zum Aufheben' : 'Als Standard für diese Art setzen'}">${t.isDefault ? '★' : '☆'}</button></td>
             <td>${escapeHtml(t.name)}${!t.hasContent ? ' <span class="nb-warn" title="Kein Absatz {{INHALT}} – der Inhalt kommt ans Ende">⚠</span>' : ''}</td>
             <td>${kinds[t.kind] || t.kind}</td><td>${t.scope === 'own' ? 'mich' : 'Schule'}</td>
+            <td class="nb-tpl-date">${t.uploadedAt ? new Date(t.uploadedAt).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' }) : '–'}</td>
             <td><button type="button" class="btn btn-secondary btn-sm nb-tpl-sample">🖨 Probeblatt</button>
-              ${mine ? '<button type="button" class="btn btn-danger btn-sm nb-tpl-del">🗑</button>' : ''}</td></tr>`;
+              ${mine ? `<button type="button" class="btn btn-secondary btn-sm nb-tpl-replace" title="Neue Datei für diese Vorlage – Name, Standard und die Auswahl an Dokumenten und Ordnern bleiben">⬆ Datei ersetzen</button>
+              <button type="button" class="btn btn-danger btn-sm nb-tpl-del" title="Vorlage löschen" aria-label="Vorlage löschen">🗑</button>` : ''}</td></tr>`;
         }).join('')}</tbody></table>` : '<p class="hint">Noch keine Vorlagen – es gilt die Grundvorlage.</p>';
       list.querySelectorAll('tr[data-id]').forEach((tr) => {
         const t = res.templates.find((x) => x.id === tr.dataset.id);
         tr.querySelector('.nb-tpl-star').addEventListener('click', async () => { await this.app.api.setDocTemplateDefault(t.id, !t.isDefault); load(); });
+        tr.querySelector('.nb-tpl-replace')?.addEventListener('click', () => {
+          const input = document.createElement('input');
+          input.type = 'file';
+          input.accept = overlay.querySelector('.nb-tpl-upload [name="file"]').accept;
+          input.addEventListener('change', async () => {
+            const file = input.files[0];
+            if (!file || !(await this.app.appConfirm(`Datei der Vorlage „${t.name}“ durch „${file.name}“ ersetzen? Alle Dokumente mit dieser Vorlage drucken dann mit der neuen Datei.`))) return;
+            msg.textContent = 'Wird hochgeladen und geprüft …';
+            showResult(await this.app.api.replaceDocTemplate(t.id, file), `„${t.name}“ ersetzt`);
+          });
+          input.click();
+        });
         tr.querySelector('.nb-tpl-del')?.addEventListener('click', async () => {
           if (!(await this.app.appConfirm(`Vorlage „${t.name}“ löschen? Dokumente, die sie nutzen, bekommen den Standard bzw. die Grundvorlage.`))) return;
           await this.app.api.deleteDocTemplate(t.id);
@@ -1386,10 +1407,7 @@ export class NotebooksView {
       const f = e.target.elements;
       msg.textContent = 'Wird hochgeladen und geprüft …';
       const res = await this.app.api.uploadDocTemplate(f.file.files[0], { name: f.name.value, kind: f.kind.value, scope: f.scope.value });
-      if (failed(res) || !res.success) { msg.textContent = `❌ ${res?.message || 'Hochladen fehlgeschlagen'}`; return; }
-      msg.textContent = res.warnings?.length ? `✅ Hochgeladen – ⚠️ ${res.warnings.join(' ⚠️ ')}` : '✅ Hochgeladen.';
-      e.target.reset();
-      load();
+      if (showResult(res, 'Hochgeladen')) e.target.reset();
     });
     load();
   }

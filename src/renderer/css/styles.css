@@ -5754,9 +5754,10 @@ details[open] > summary > .cb-twisty::before { content: '▾'; }
 #btnNotebookSelect.active { background: var(--accent); color: #fff; border-color: var(--accent); }
 .nb-mirror-bar code { font-size: 0.95em; }
 .nb-warn { color: var(--warning); }
-.nb-templates { max-width: 760px; width: 92vw; }
+.nb-templates { max-width: 940px; width: 92vw; }
 .nb-tpl-table { width: 100%; border-collapse: collapse; margin-bottom: 12px; }
 .nb-tpl-table td, .nb-tpl-table th { padding: 4px 6px; border-bottom: 1px solid var(--border); text-align: left; }
+.nb-tpl-date { white-space: nowrap; font-size: 0.9em; color: var(--text-secondary); }
 .nb-tpl-star { background: none; border: 0; font-size: 1.2em; cursor: pointer; color: var(--warning); }
 .nb-formats { display: flex; flex-wrap: wrap; gap: 4px 14px; }
 .nb-num { color: var(--text-secondary); font-variant-numeric: tabular-nums; margin-right: 6px; font-size: 0.9em; }

@@ -82,6 +82,24 @@ describe('TemplatesService: hochladen und Rechte', () => {
     expect(ok.success).toBe(true);
     await expect(service.setDefault('u1', 'schuleStd', true)).rejects.toBeInstanceOf(ForbiddenException);
   });
+  it('Datei ersetzen: Kennung, Name und Standard bleiben, Datum neu, alte Maße weg', async () => {
+    const { service, templates } = setup();
+    Object.assign(templates.rows.find((t) => t.id === 'eigenStd')!, { measure: { v: 4 }, createdAt: new Date(0) });
+    expect((await service.list('u1')).templates.find((t) => t.id === 'eigenStd')!.uploadedAt).toEqual(new Date(0)); // ältere Vorlagen: createdAt
+    const res = await service.replaceFile('u1', 'eigenStd', Buffer.from('neu'));
+    expect(res).toMatchObject({ success: true, id: 'eigenStd', warnings: [expect.stringContaining('{{INHALT}}')] });
+    const t: any = templates.rows.find((x) => x.id === 'eigenStd');
+    expect(t).toMatchObject({ name: 'eigenStd', isDefault: true, data: Buffer.from('neu').toString('base64'), size: 3, measure: null });
+    expect(t.uploadedAt.getTime()).toBeGreaterThan(0);
+  });
+  it('Datei ersetzen: nur eigene bzw. Schulvorlagen durch den Schuladmin; fehlerhafte Datei ändert nichts', async () => {
+    const { service, templates, renderer } = setup();
+    await expect(service.replaceFile('u1', 'fremd', Buffer.from('x'))).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.replaceFile('u1', 'schuleStd', Buffer.from('x'))).rejects.toBeInstanceOf(ForbiddenException);
+    renderer.inspect.mockRejectedValueOnce(new Error('keine .ott'));
+    await expect(service.replaceFile('u1', 'eigen', Buffer.from('x'))).rejects.toThrow('keine .ott');
+    expect(templates.rows.find((t) => t.id === 'eigen')!.data).toBe('eigen');
+  });
   it('Standard ist je Bereich und Art eindeutig', async () => {
     const { service, templates } = setup();
     await service.setDefault('u1', 'eigen', true);

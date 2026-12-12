@@ -33,6 +33,10 @@ export class WorksheetTemplate extends BaseEntity {
   @Column({ default: false })
   isDefault: boolean;
 
+  /** Wann die Datei kam (Hochladen oder Ersetzen); `updatedAt` ändert sich auch beim Messen und bei ★. null = vor 2026-12-12: createdAt. */
+  @Column({ type: 'datetime', nullable: true })
+  uploadedAt: Date | null;
+
   /** Ergebnis der Prüfung beim Hochladen (Platzhalter, Absatzvorlagen). */
   @Column('simple-json', { nullable: true })
   inspect: Record<string, any> | null;

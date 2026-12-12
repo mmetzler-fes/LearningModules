@@ -388,7 +388,9 @@ Der Kurzname steht im Dokument (`slug`); fehlt ein Blatt, meldet der Editor es.
 Arbeitsblatt, Klassenarbeit und Skript hochladen. Die Vorlage braucht
 `{{TITEL}}` in der Kopfzeile und einen Absatz `{{INHALT}}` – beim Hochladen
 prüft die App beides. **★** macht eine Vorlage zum Standard ihrer Art,
-**🖨 Probeblatt** zeigt, wie ein Blatt darin aussieht.
+**🖨 Probeblatt** zeigt, wie ein Blatt darin aussieht. Die Spalte
+**Hochgeladen** zeigt, von wann die Datei ist. **⬆ Datei ersetzen** tauscht sie aus: Name,
+Art, ★ und die Auswahl an Dokumenten und Ordnern bleiben.
 
 Welche Vorlage gilt: die **am Dokument** gewählte → die am Ordner gewählte →
 dein Standard → der Standard der Schule → die neutrale Grundvorlage.

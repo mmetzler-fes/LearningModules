@@ -6492,9 +6492,12 @@ button.cb-unit:hover { color: var(--accent); text-decoration: underline; }
 .cb-pending { margin-top: 16px; }
 .user-info .cb-back { display: block; margin-top: 8px; }
 /* Reiter Notizbuch | Klassennotizbuch über beiden Ansichten */
-.nb-switch { display: flex; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
-.title-tools { display: flex; align-items: center; gap: 14px; margin-left: auto; min-width: 0; }
-.title-stats { display: flex; gap: 12px; color: var(--text-secondary); font-size: 0.78rem; white-space: nowrap; }
+.nb-switch { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; border-bottom: 1px solid var(--border); margin-bottom: 14px; }
+/* Ist die Zeile zu schmal, fallen zuerst Zahlen weg (zweite Zeile verborgen) – sonst wurde die ganze Ansicht
+   breiter als das Fenster, und rechts blieb Platz leer (Feedback 2026-12-10). */
+.title-tools { display: flex; align-items: center; gap: 14px; flex: 1 1 270px; margin-left: auto; min-width: 0; }
+.title-tools > :not(.title-stats) { flex: none; }
+.title-stats { display: flex; flex: 1 1 0; min-width: 0; flex-wrap: wrap; justify-content: flex-end; height: 1.5em; line-height: 1.5; overflow: hidden; gap: 12px; color: var(--text-secondary); font-size: 0.78rem; white-space: nowrap; }
 .title-stat strong { color: var(--accent); margin-right: 2px; }
 @media (max-width: 1000px) { .title-stats { display: none; } }
 .nb-switch-tab { background: none; border: none; border-bottom: 3px solid transparent; padding: 8px 16px; cursor: pointer; font: inherit; font-size: 1.02rem; color: var(--text-secondary); margin-bottom: -1px; }
@@ -7036,6 +7039,11 @@ body.ws-on .login-card.login-card-wide {
 
 /* Quiz: „Überprüfen“ und „Weiter“ groß genug für den Finger; Weiter steht daneben (ink-open.js) */
 .ink-inline-next { margin-left: 8px; }
+/* Prüfen/Weiter unter der Aufgabe (Lernbegleitung, Klassenarbeit) – am Handy nur oben in der Leiste. */
+.ink-inline-main { margin: 16px 20px 14px; }
+.ink-inline-main .btn { min-height: 44px; padding: 10px 24px; font-size: 1.05rem; }
+.companion-locked .ink-inline-main { pointer-events: auto; }
+@media (max-width: 600px), (pointer: coarse) and (max-height: 500px) { .ink-inline-main { display: none; } }
 @media (pointer: coarse) {
   .ds-quiz-live button[id$="Check"], .ds-quiz-live button[class*="-check"], .ds-quiz-live .ink-inline-next,
   #quizPlayerArea button[id$="Check"], #quizPlayerArea button[class*="-check"] {

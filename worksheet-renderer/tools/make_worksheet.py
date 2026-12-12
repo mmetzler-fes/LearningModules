@@ -2904,6 +2904,15 @@ def render_block_content(block: Any, styles: dict[str, str], ctx: dict[str, Any]
         if align in ("center", "right"):
             para_style = ensure_align_style(ctx["doc"], ctx["present"], text_style, align)
         para = P(stylename=keep_style(ctx, para_style) if block.get("caption") else para_style)
+        # In einer Tabellenzelle nie breiter als die Zelle – werden die Spalten gestaucht (Bilder zusammen
+        # breiter als die Seite), ragte das Bild sonst in die Nachbarzelle und war abgeschnitten.
+        room = ctx.get("room_cm")
+        width = float(str(block.get("width", "12")).removesuffix("cm"))
+        if room and width > room:
+            fitted = {**block, "width": f"{room:.2f}cm"}
+            if "height" in block:
+                fitted["height"] = f"{float(str(block['height']).removesuffix('cm')) * room / width:.2f}cm"
+            block = fitted
         para.addElement(image_frame(ctx["doc"], block, ctx["search"], ctx["image_index"]))
         out.append(para)
         if block.get("caption"):

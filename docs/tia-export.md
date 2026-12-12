@@ -3,7 +3,7 @@
 Im SPS-Labor (Ablaufkette) erzeugt **⬇ TIA** zwei Dateien für TIA Portal (V20, S7-1500/S7-1200):
 
 - **LM_Ablauf.scl** – externe SCL-Quelle: FB `LM_Ablauf` (Schrittmerker wie GRAPH, auch Parallel- und
-  Alternativzweige, Sprünge, mehrere Ketten, INIT, alle Bestimmungszeichen N S R L D P DS SD SL), Instanz-DB
+  Alternativzweige, Sprünge, mehrere Ketten, INIT, alle Bestimmungszeichen N S R L D P DS DR SD SL), Instanz-DB
   `LM_Ablauf_DB` und Programmzyklus-OB `LM_Main`. In TIA: *Externe Quellen → Neue externe Datei hinzufügen →
   Rechtsklick → Bausteine aus Quelle generieren*. Vorhandene Bausteine bleiben unberührt.
 - **LM_Variablen.xlsx** – PLC-Variablentabelle `LM_Variablen` im Format des TIA-Exports (*PLC-Variablen →

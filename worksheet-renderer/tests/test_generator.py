@@ -46,6 +46,31 @@ class InlineTest(unittest.TestCase):
 
 
 class RenderTest(unittest.TestCase):
+    def test_bild_in_zelle_nie_breiter_als_spalte(self):
+        # Beide Bilder zusammen breiter als die Seite: Spalten werden gestaucht, das Bild im Zellbaustein muss mit.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "blatt").mkdir()
+            (root / "blatt" / "bild.png").write_bytes((GEN / "tests" / "bild.png").read_bytes())
+            (root / "blatt" / "arbeitsblatt.yaml").write_text('''title: Zellen
+content:
+  - type: table
+    rows:
+      - - blocks:
+            - {type: image, file: bild.png, width: 5.4cm}
+        - images:
+            - {file: bild.png, width: 12cm}
+''')
+            env = dict(os.environ, ARBEITSBLATT_ROOT=str(root))
+            subprocess.run([sys.executable, str(GEN / "tools" / "make_worksheet.py"), "blatt/arbeitsblatt.yaml",
+                            "-o", "out"], cwd=root, env=env, check=True, capture_output=True)
+            content = zipfile.ZipFile(root / "out" / "blatt.odt").read("content.xml").decode()
+            cols = [float(w) for w in re.findall(r'style:column-width="([\d.]+)cm"', content)]
+            images = [float(w) for w in re.findall(r'<draw:frame[^>]*svg:width="([\d.]+)cm"', content)]
+            self.assertEqual((len(cols), len(images)), (2, 2), (cols, images))
+            for col, image in zip(cols, images):
+                self.assertLessEqual(image, col)
+
     def test_erweitertes_blatt(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

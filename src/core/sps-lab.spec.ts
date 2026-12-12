@@ -65,6 +65,13 @@ describe('SPS-Labor (Ablaufkette IEC 61131-3)', () => {
     expect(run(chain('DS', 'T#300ms'), [[1, {}], [1, { E: 1 }], [3, {}]]).ys).toEqual([0, 0, 0, 0, 0]);
   });
 
+  it('DR: setzt nach T zurück, solange der Schritt noch aktiv ist', () => {
+    const st = chain('S');
+    st.steps[1].actions = [{ id: 'r', q: 'DR', time: 'T#300ms', text: '', var: 'Y', cond: '' }] as any;
+    expect(run(st, [[1, {}], [1, { E: 1 }], [4, {}]]).ys).toEqual([1, 1, 1, 1, 0, 0]);
+    expect(run(st, [[1, {}], [1, { E: 1 }], [1, {}], [4, { F: 1 }]]).ys).toEqual([1, 1, 1, 1, 1, 1, 1]);
+  });
+
   it('SL: für T, auch nach dem Verlassen', () => {
     expect(run(chain('SL', 'T#300ms'), [[1, {}], [1, { E: 1 }], [3, {}]]).ys).toEqual([1, 1, 1, 0, 0]);
   });

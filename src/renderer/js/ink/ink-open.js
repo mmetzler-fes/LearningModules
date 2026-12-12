@@ -199,6 +199,25 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
         b.after(go);
       });
     };
+    // Ohne eigenen Prüfen-Knopf (Lernbegleitung, Klassenarbeit): derselbe Knopf der Leiste unter der
+    // Aufgabe – oben wurde er übersehen (Feedback 2026-12-12). Am Handy nicht: zu wenig Platz (styles.css).
+    if (!isDoc && examMode && !/^htmlApp/.test(mod.type || '')) {
+      sourceEl.querySelectorAll('.ink-inline-main').forEach((x) => x.remove());
+      const row = document.createElement('div');
+      row.className = 'ink-inline-next ink-inline-main';
+      const go = document.createElement('button');
+      go.type = 'button';
+      go.className = 'btn btn-primary';
+      go.textContent = next.label;
+      go.title = next.title || '';
+      go.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        [...document.querySelectorAll('.ink-overlay .ink-action')].pop()?.click();
+      });
+      row.append(go);
+      sourceEl.append(row);
+    }
     add();
     nextWatch?.disconnect();
     nextWatch = new MutationObserver(() => { nextWatch.disconnect(); add(); nextWatch.observe(el, { childList: true, subtree: true }); });
@@ -383,7 +402,11 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   // Im Modul-Editor „Lösung“ gewählt (Umschalter sichtbar)? Dann öffnet auch der Stift-Editor mit der Lösung.
   const solBox = document.getElementById('moduleShowSolutions');
   const solToggle = document.getElementById('moduleSolutionsToggle');
-  const startVariant = mode === 'teacher' && solBox?.checked && solToggle && solToggle.offsetParent !== null ? 'loesung' : 'blatt';
+  // Ebenso aus der Vorschau im Notizbuch: Dort steht die Fassung am Blatt selbst (Feedback 2026-12-11).
+  const shown = sourceEl?.querySelector?.('.docspec');
+  const solShown = (solBox?.checked && solToggle && solToggle.offsetParent !== null)
+    || (shown && !shown.classList.contains('ds-hide-solutions') && !!shown.querySelector('.ds-solution'));
+  const startVariant = mode === 'teacher' && solShown ? 'loesung' : 'blatt';
   // Wer schreibt hier? In der Leiste: Lehrkraft, Testschüler (Lehrkraft am Schülerlink) oder anonym (Feedback 2026-12-03).
   const role = (() => {
     if (mode === 'teacher') return 'Lehrkraft';

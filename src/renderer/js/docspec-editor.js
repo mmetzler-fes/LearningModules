@@ -1250,6 +1250,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         { label: '〽 Bode-Diagramm', onClick: () => putAndEdit({ type: 'lab', lab: 'bode' }) },
         { label: '⤿ Ortskurve', onClick: () => putAndEdit({ type: 'lab', lab: 'ortskurve' }) },
         { label: '& Logikschaltung', onClick: () => putAndEdit({ type: 'lab', lab: 'logik' }) },
+        { label: '🎛 Regelungstechnik-Labor (Regelkreis)', onClick: () => putAndEdit({ type: 'lab', lab: 'regelkreis' }) },
         { label: '⏭ SPS-Labor (Ablaufkette)', onClick: () => putAndEdit({ type: 'lab', lab: 'sps' }) },
         { label: '🧩 SPS-Labor Pro (SCL/FUP)', onClick: () => putAndEdit({ type: 'lab', lab: 'spspro' }) },
       ] },

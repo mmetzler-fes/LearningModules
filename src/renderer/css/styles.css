@@ -5571,6 +5571,9 @@ details[open] > summary > .cb-twisty::before { content: '▾'; }
 .nb-pane-preview .nb-pane-head { container-type: inline-size; }
 .nb-split.nb-preview-folded .nb-pane-preview .nb-pane-head { container-type: normal; }
 @container (max-width: 760px) { .nb-preview-actions .nb-btn-text { display: none; } }
+/* Noch weniger Platz: Was nicht mehr passt, steht im ⋯ (overflow-menu.js). */
+.nb-preview-actions > .nb-overflowed { display: none !important; }
+.nb-more-btn[hidden], .nb-split.nb-preview-folded .nb-more-btn { display: none; }
 .nb-pane-tree .nb-fold-btn { margin-left: auto; }
 .nb-fold-btn {
   background: none;

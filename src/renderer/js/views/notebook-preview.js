@@ -1,4 +1,5 @@
 import { moveDocumentControls } from '../document-bar.js';
+import { overflowMenu } from '../overflow-menu.js';
 import { escapeHtml } from '../utils.js';
 import { syncDrawings } from './drawings-dialog.js';
 
@@ -59,6 +60,8 @@ export class NotebookPreview {
     el('treeFold')?.addEventListener('click', () => this._fold('tree'));
     el('previewFold')?.addEventListener('click', () => this._fold('preview'));
     this._bindSplitter(el('splitter'));
+    // Schmale Vorschau: Knöpfe ohne Platz stehen im ⋯, Zuklappen bleibt immer sichtbar.
+    overflowMenu(this._head?.parentElement, this._head);
     this._applyLayout();
     this._empty();
   }

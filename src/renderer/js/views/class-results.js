@@ -472,8 +472,18 @@ export class ClassResultsView {
         <tbody>${body}</tbody></table></div>`;
   }
 
-  /** Klick auf eine Zeile der Klassenarbeit: darunter die Karte mit allen Antworten (wie unter 👥 Schüler). */
-  _bindExamMatrix(box, test) {
+  /**
+   * Klick auf eine Zeile der Klassenarbeit: darunter die Karte mit allen Antworten (wie unter 👥 Schüler).
+   * `matrixHtml`: zeichnet die Tabellen neu – nach dem Speichern von Punkten übernimmt die Zeile Summe und Aufgaben
+   * daraus, ohne dass die geöffnete Karte zuklappt.
+   */
+  _bindExamMatrix(box, test, matrixHtml) {
+    const updateRow = (tr) => {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = matrixHtml();
+      const fresh = tpl.content.querySelector(`tr.cr-x-row[data-result="${CSS.escape(tr.dataset.result)}"]`);
+      if (fresh) tr.replaceChildren(...fresh.children);
+    };
     box.querySelectorAll('tr.cr-x-row').forEach((tr) => tr.addEventListener('click', () => {
       const next = tr.nextElementSibling;
       if (next?.classList.contains('cr-x-detail')) { next.remove(); return; }
@@ -483,7 +493,7 @@ export class ClassResultsView {
       row.className = 'cr-x-detail';
       const td = document.createElement('td');
       td.colSpan = tr.children.length;
-      const card = this.app.resultsView._renderResultCard(r, () => this._load());
+      const card = this.app.resultsView._renderResultCard(r, () => this._load(), () => updateRow(tr));
       card.querySelector('details.result-details')?.setAttribute('open', '');
       td.appendChild(card);
       row.appendChild(td);
@@ -2441,7 +2451,8 @@ export class ClassResultsView {
             <span class="hint">${escapeHtml(when(w.updatedAt))}</span>
             ${workBadges(w)}
             <button type="button" class="btn btn-secondary btn-sm btn-work-open">👁 Ansehen</button></li>`).join('')}</ul></details>` : ''}`;
-    this._bindExamMatrix(body, { results: [...test.results, ...trial.results] });
+    this._bindExamMatrix(body, { results: [...test.results, ...trial.results] },
+      () => this._examMatrix(test, rows) + this._examMatrix(trial, trialRows));
     bindWorkCompare(body, this.app, () => this._fillExamResults(d));
     body.querySelectorAll('.btn-work-open').forEach((btn) => btn.addEventListener('click', async () => {
       btn.disabled = true;

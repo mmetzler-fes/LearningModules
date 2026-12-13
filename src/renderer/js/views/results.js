@@ -341,7 +341,7 @@ export class ResultsView {
    * Ein einzelner Durchlauf. Der Linkname steht jetzt in der Gruppe darüber.
    * `onDeleted`: was nach dem Löschen neu gezeichnet wird (Klassenergebnisse nutzen die Karte mit).
    */
-  _renderResultCard(r, onDeleted = () => this.refresh()) {
+  _renderResultCard(r, onDeleted = () => this.refresh(), onGraded = null) {
     const card = document.createElement('div');
     card.className = 'result-card';
     // Ein Durchlauf ohne bewertbare Aufgaben (nur Informationen) ist keine
@@ -490,7 +490,7 @@ export class ResultsView {
       });
     });
     // Klassenarbeit: Punkte der Lehrkraft je Antwort (Antwortfelder, Zeichnungen; SQL-Labor zum Nachbessern).
-    if (r.mode === 'exam') this._gradingControls(card, r, onDeleted);
+    if (r.mode === 'exam') this._gradingControls(card, r, onDeleted, onGraded);
 
     card.querySelector('.btn-delete-result').addEventListener('click', async () => {
       await this.app.api.deleteQuizResult(r.id);
@@ -523,8 +523,11 @@ export class ResultsView {
     return box;
   }
 
-  /** Punkte und Kommentar je Antwort einer Klassenarbeit – gespeichert am Ergebnis, die Summe rechnet der Server. */
-  _gradingControls(card, r, onChanged) {
+  /**
+   * Punkte und Kommentar je Antwort einer Klassenarbeit – gespeichert am Ergebnis, die Summe rechnet der Server.
+   * `onGraded`: nach dem Speichern (`r` ist schon aktuell), z. B. für die Punktetabelle darüber.
+   */
+  _gradingControls(card, r, onChanged, onGraded = null) {
     card.querySelectorAll('.result-detail-item[data-di]').forEach((item) => {
       const d = r.details[Number(item.dataset.di)];
       if (!d || d.informational || !d.pts || !d.moduleId) return;
@@ -546,9 +549,10 @@ export class ResultsView {
         const res = await this.app.api.gradeResult(r.id, { moduleId: d.moduleId, earned, comment: box.querySelector('.result-grade-comment').value });
         if (!res || res.statusCode >= 400 || !res.id) { msg.textContent = res?.message || 'Nicht gespeichert.'; return; }
         Object.assign(r, res);
-        const fresh = this._renderResultCard(r, onChanged);
+        const fresh = this._renderResultCard(r, onChanged, onGraded);
         fresh.querySelector('details.result-details')?.setAttribute('open', '');
         card.replaceWith(fresh);
+        onGraded?.(r);
         this.app.showToast(`Gespeichert – Summe ${fmtPts(res.score)} / ${fmtPts(res.totalQuestions)} P.`, 'success');
       };
       box.querySelector('.result-grade-save').addEventListener('click', () => {

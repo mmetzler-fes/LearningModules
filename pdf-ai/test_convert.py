@@ -5,7 +5,7 @@ import sys
 import unittest
 
 sys.path.insert(0, os.path.dirname(__file__))
-from convert import fix_ocr_symbols  # noqa: E402
+from convert import fix_ocr_symbols, picture_cell, reading_order, table_rows  # noqa: E402
 
 
 class OcrSymbols(unittest.TestCase):
@@ -66,6 +66,49 @@ class OcrSymbols(unittest.TestCase):
         ]:
             with self.subTest(text=text):
                 self.assertEqual(fix_ocr_symbols(text), text)
+
+
+def _cell(row, col, text="x", box=None, rows=1, cols=1):
+    return {"row": row, "col": col, "rows": rows, "cols": cols, "text": text, "box": box}
+
+
+class Tables(unittest.TestCase):
+    # Lage aus NP 2024/25, Aufgabe 3 (Getriebe-Auswahl)
+    CELLS = [
+        _cell(0, 1, "Getriebe 1", (212, 280, 268, 296)), _cell(0, 2, "Getriebe 2", (311, 280, 367, 296)), _cell(0, 3, "Getriebe 3", (403, 280, 459, 296)),
+        _cell(1, 0, "Bemessungsmoment", (95, 354, 185, 384)), _cell(1, 1, "25", (249, 354, 263, 370)), _cell(1, 2, "25", (345, 354, 358, 370)), _cell(1, 3, "30", (434, 354, 447, 370)),
+    ]
+
+    def test_picture_below_heading_text(self):
+        self.assertEqual(picture_cell((217, 308, 283, 352), self.CELLS), (0, 1))
+        self.assertEqual(picture_cell((316, 306, 382, 348), self.CELLS), (0, 2))
+        self.assertEqual(picture_cell((402, 311, 462, 353), self.CELLS), (0, 3))
+
+    def test_picture_beside_row_label(self):
+        cells = [_cell(0, 0, "Name", (50, 100, 90, 112)), _cell(0, 1, "Bild", (200, 100, 230, 112)),
+                 _cell(1, 0, "Relais", (50, 150, 90, 162)), _cell(2, 0, "Taster", (50, 220, 90, 232))]
+        self.assertEqual(picture_cell((190, 125, 260, 185), cells), (1, 1))
+        self.assertEqual(picture_cell((190, 195, 260, 255), cells), (2, 1))
+
+    def test_picture_in_column_without_text(self):
+        cells = [_cell(0, 0, "A", (50, 100, 90, 112)), _cell(0, 1, "", None), _cell(0, 2, "C", (300, 100, 340, 112))]
+        self.assertEqual(picture_cell((150, 90, 220, 130), cells), (0, 1))
+
+    def test_picture_in_row_without_text(self):
+        cells = [_cell(0, 0, "A", (50, 100, 90, 112)), _cell(1, 0, "", None), _cell(2, 0, "C", (50, 200, 90, 212))]
+        self.assertEqual(picture_cell((50, 120, 90, 190), cells), (1, 0))
+
+    def test_rows_with_pictures_and_spans(self):
+        rows = table_rows([_cell(0, 0, "Kopf", cols=2), _cell(1, 0, "a"), _cell(1, 1, "b")], 3, 2, {(1, 1): ["![](x)"]})
+        self.assertEqual(rows, [[{"text": "Kopf", "colspan": 2}], ["a", "b ![](x)"]])
+
+    def test_reading_order(self):
+        # Tabelle steht zwischen den beiden Absätzen, kam aber zuletzt.
+        self.assertEqual(reading_order([(1, (50, 100, 500, 130)), (1, (50, 300, 500, 330)), (1, (90, 140, 480, 301))]), [0, 2, 1])
+        # Zwei Spalten: links ganz, dann rechts – bleibt.
+        self.assertEqual(reading_order([(1, (50, 100, 250, 130)), (1, (50, 300, 250, 330)), (1, (300, 100, 500, 130))]), [0, 1, 2])
+        # Andere Seite, ohne Lage: bleibt.
+        self.assertEqual(reading_order([(1, (50, 300, 500, 330)), None, (2, (50, 100, 500, 130))]), [0, 1, 2])
 
 
 if __name__ == "__main__":

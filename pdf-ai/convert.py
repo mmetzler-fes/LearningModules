@@ -80,16 +80,190 @@ def _heading(text: str, level: int) -> tuple[str, str]:
     return kind, clean
 
 
-def _table(item, doc) -> dict[str, Any] | None:
+def _top_left(item, doc) -> tuple[int, tuple[float, float, float, float]] | None:
+    """Seite und Lage (x0, oben, x1, unten; Ursprung oben links) – oder None."""
     try:
-        grid = item.data.grid
-    except AttributeError:
+        prov = item.prov[0]
+        box = prov.bbox.to_top_left_origin(page_height=doc.pages[prov.page_no].size.height)
+        return prov.page_no, (box.l, box.t, box.r, box.b)
+    except (AttributeError, IndexError, KeyError):
         return None
-    rows = [[re.sub(r"\s+", " ", (cell.text or "")).strip() for cell in row] for row in grid]
-    rows = [r for r in rows if any(r)]
+
+
+def _overlap(a0: float, a1: float, b0: float, b1: float) -> float:
+    return max(0.0, min(a1, b1) - max(a0, b0))
+
+
+def reading_order(boxes: list[tuple[int, tuple[float, float, float, float]] | None]) -> list[int]:
+    """Reihenfolge der Elemente: docling setzt manchmal eine Tabelle oder einen
+    Absatz hinter Text, der darunter steht. Was im selben Streifen der Seite
+    darüber liegt, kommt davor; Spalten nebeneinander bleiben, wie sie sind."""
+    order: list[int] = []
+    for i, cur in enumerate(boxes):
+        at = len(order)
+        if cur:
+            page, (x0, top, x1, bottom) = cur
+            for k, other in enumerate(order):
+                if not boxes[other] or boxes[other][0] != page:
+                    continue
+                ox0, otop, ox1, obottom = boxes[other][1]
+                wide = _overlap(x0, x1, ox0, ox1) >= 0.5 * max(1.0, min(x1 - x0, ox1 - ox0))
+                # Die Rahmen reichen etwas über die Zeilen hinaus – verglichen wird mit den Mitten.
+                if wide and (otop + obottom) / 2 > bottom and (top + bottom) / 2 < otop:
+                    at = k
+                    break
+        order.insert(at, i)
+    return order
+
+
+def picture_cell(box: tuple[float, float, float, float], cells: list[dict[str, Any]]) -> tuple[int, int] | None:
+    """Zeile und Spalte der Tabelle, in der ein Bild liegt.
+
+    `cells`: {row, col, rows, cols, box} – `box` ist nur die Lage des Textes,
+    die Linien kennt docling nicht. Zeile: deren Text neben dem Bild steht,
+    sonst die nächste darüber (Bild unter der Überschrift der Zelle). Spalte:
+    deren Text am weitesten mit dem Bild überlappt, sonst eine leere Spalte
+    zwischen den Nachbarn bzw. die nächste."""
+    if not cells:
+        return None
+    x0, top, x1, bottom = box
+    n_rows = max(c["row"] + c["rows"] for c in cells)
+    n_cols = max(c["col"] + c["cols"] for c in cells)
+    rows: dict[int, list[float]] = {}
+    cols: dict[int, list[float]] = {}
+    for c in cells:
+        if not c["box"]:
+            continue
+        cx0, ctop, cx1, cbottom = c["box"]
+        if c["rows"] == 1:
+            b = rows.setdefault(c["row"], [ctop, cbottom])
+            b[0], b[1] = min(b[0], ctop), max(b[1], cbottom)
+        if c["cols"] == 1:
+            b = cols.setdefault(c["col"], [cx0, cx1])
+            b[0], b[1] = min(b[0], cx0), max(b[1], cx1)
+    if not rows or not cols:
+        return None
+
+    def pick(bands: dict[int, list[float]], a0: float, a1: float) -> int | None:
+        best = max(bands, key=lambda k: _overlap(a0, a1, *bands[k]))
+        return best if _overlap(a0, a1, *bands[best]) >= 0.25 * max(1.0, min(a1 - a0, bands[best][1] - bands[best][0])) else None
+
+    row = pick(rows, top, bottom)
+    if row is None:
+        above = [k for k, b in rows.items() if b[0] < (top + bottom) / 2]
+        row = max(above) if above else min(rows)
+        # Darunter eine Zeile ganz ohne Text: Das ist die Zeile der Bilder.
+        if above and row + 1 < n_rows and row + 1 not in rows:
+            row += 1
+        elif not above and row > 0:
+            row -= 1
+    col = pick(cols, x0, x1)
+    if col is None:
+        mid = (x0 + x1) / 2
+        left = max((k for k, b in cols.items() if b[0] < mid), default=-1)
+        right = min((k for k, b in cols.items() if k > left), default=n_cols)
+        if right - left > 1:
+            # Leere Spalten dazwischen: nach der Lage im Zwischenraum.
+            a = cols[left][1] if left >= 0 else None
+            b = cols[right][0] if right < n_cols else None
+            part = (mid - a) / (b - a) if a is not None and b is not None and b > a else (0.0 if a is not None else 1.0)
+            col = left + 1 + min(right - left - 2, max(0, int(part * (right - left - 1))))
+        else:
+            col = min(cols, key=lambda k: abs((cols[k][0] + cols[k][1]) / 2 - mid))
+    # Verbundene Zellen: Das Bild gehört in ihre erste.
+    for c in cells:
+        if c["row"] <= row < c["row"] + c["rows"] and c["col"] <= col < c["col"] + c["cols"]:
+            return c["row"], c["col"]
+    return row, col
+
+
+def table_rows(cells: list[dict[str, Any]], n_rows: int, n_cols: int, pictures: dict[tuple[int, int], list[str]]) -> list[list[Any]]:
+    """Zeilen im Dokument-Format: Text, bei verbundenen Zellen { text, colspan, rowspan };
+    `pictures`: Bilder im Text je Zelle. Zeilen ohne Inhalt fallen weg (außer unter einer verbundenen Zelle)."""
+    start = {(c["row"], c["col"]): c for c in cells}
+    covered: set[tuple[int, int]] = set()
+    out: list[list[Any]] = []
+    for r in range(n_rows):
+        row: list[Any] = []
+        filled = any(k[0] == r for k in covered)
+        for c in range(n_cols):
+            if (r, c) in covered:
+                continue
+            cell = start.get((r, c))
+            text = " ".join([p for p in [(cell or {}).get("text", "")] if p] + pictures.get((r, c), []))
+            filled = filled or bool(text)
+            rows, cols = (min(cell["rows"], n_rows - r), min(cell["cols"], n_cols - c)) if cell else (1, 1)
+            # Nicht über eine schon belegte Zelle hinweg verbinden.
+            if any((r + i, c + k) in covered for i in range(rows) for k in range(cols)):
+                rows = cols = 1
+            if rows == 1 and cols == 1:
+                row.append(text)
+                continue
+            covered.update((r + i, c + k) for i in range(rows) for k in range(cols))
+            row.append({"text": text, **({"colspan": cols} if cols > 1 else {}), **({"rowspan": rows} if rows > 1 else {})})
+        if filled:
+            out.append(row)
+    return out
+
+
+def _table_cells(item, doc) -> list[dict[str, Any]]:
+    """Zellen einer docling-Tabelle für picture_cell und table_rows."""
+    try:
+        height = doc.pages[item.prov[0].page_no].size.height
+    except (AttributeError, IndexError, KeyError):
+        height = None
+    out = []
+    for c in getattr(item.data, "table_cells", None) or []:
+        text = re.sub(r"\s+", " ", c.text or "").strip()
+        box = None
+        if c.bbox is not None and height and text:
+            b = c.bbox.to_top_left_origin(page_height=height)
+            box = (b.l, b.t, b.r, b.b)
+        out.append({"row": c.start_row_offset_idx, "col": c.start_col_offset_idx, "text": text, "box": box,
+                    "rows": max(1, c.end_row_offset_idx - c.start_row_offset_idx),
+                    "cols": max(1, c.end_col_offset_idx - c.start_col_offset_idx)})
+    return out
+
+
+def _table_pictures(items: list, doc) -> tuple[dict[int, dict[tuple[int, int], list]], set[int]]:
+    """Bilder, die in einer Tabelle liegen: je Tabelle (id) die Bilder je Zelle, dazu die ids dieser Bilder."""
+    from docling_core.types.doc import DocItemLabel  # noqa: PLC0415
+
+    tables = [(t, _top_left(t, doc), _table_cells(t, doc)) for t in items if getattr(t, "label", None) == DocItemLabel.TABLE]
+    placed: dict[int, dict[tuple[int, int], list]] = {}
+    used: set[int] = set()
+    pics = [(p, _top_left(p, doc)) for p in items if getattr(p, "label", None) == DocItemLabel.PICTURE]
+    for pic, at in sorted((p for p in pics if p[1]), key=lambda p: (p[1][1][1], p[1][1][0])):
+        page, (x0, top, x1, bottom) = at
+        for table, where, cells in tables:
+            if not where or where[0] != page:
+                continue
+            tx0, ttop, tx1, tbottom = where[1]
+            area = max(1.0, (x1 - x0) * (bottom - top))
+            inside = _overlap(x0, x1, tx0, tx1) * _overlap(top, bottom, ttop, tbottom) / area
+            # Fast so groß wie die Tabelle: ein Bild von ihr, keins darin.
+            if inside < 0.8 or area > 0.8 * (tx1 - tx0) * (tbottom - ttop):
+                continue
+            cell = picture_cell((x0, top, x1, bottom), cells)
+            if cell:
+                placed.setdefault(id(table), {}).setdefault(cell, []).append(pic)
+                used.add(id(pic))
+                break
+    return placed, used
+
+
+def _table(item, doc, pictures: dict[tuple[int, int], list[str]] | None = None, fix=None) -> dict[str, Any] | None:
+    cells = _table_cells(item, doc)
+    if fix:
+        for c in cells:
+            c["text"] = fix(c["text"])
+    rows = table_rows(cells, getattr(item.data, "num_rows", 0), getattr(item.data, "num_cols", 0), pictures or {})
     if not rows:
         return None
-    block: dict[str, Any] = {"type": "table", "header": rows[0], "rows": rows[1:]} if len(rows) > 1 else {"type": "table", "rows": rows}
+    block: dict[str, Any] = {"type": "table", "rows": rows}
+    # Reicht eine Zelle der ersten Zeile in die zweite, gibt es keine eigene Kopfzeile.
+    if len(rows) > 1 and not any(isinstance(c, dict) and c.get("rowspan") for c in rows[0]):
+        block = {"type": "table", "header": rows[0], "rows": rows[1:]}
     caption = _caption(item, doc)
     if caption:
         block["caption"] = caption
@@ -334,8 +508,22 @@ def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None 
         if content:
             content[-1]["_closed"] = True
 
-    for item, level in doc.iterate_items():
+    def picture(item):
+        try:
+            return item.get_image(doc)
+        except Exception:  # noqa: BLE001
+            return None
+
+    entries = list(doc.iterate_items())
+    # Bildunterschriften nicht umstellen: Sie folgen ihrem Bild bzw. ihrer Tabelle (siehe `captions`).
+    entries = [entries[i] for i in reading_order(
+        [None if getattr(it, "label", None) == DocItemLabel.CAPTION else _top_left(it, doc) for it, _ in entries])]
+    table_pictures, in_table = _table_pictures([it for it, _ in entries], doc)
+
+    for item, level in entries:
         label = getattr(item, "label", None)
+        if id(item) in in_table:
+            continue
         text = (getattr(item, "text", "") or "").strip()
         if text:
             text = annotate(text, item)
@@ -370,11 +558,7 @@ def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None 
             continue
         if label == DocItemLabel.PICTURE:
             close()
-            image = None
-            try:
-                image = item.get_image(doc)
-            except Exception:  # noqa: BLE001
-                image = None
+            image = picture(item)
             if image is None:
                 continue
             block = {"type": "image", "src": _png_data_uri(image)}
@@ -390,11 +574,16 @@ def document_to_spec(doc, script_queues: dict[int, list[dict[str, Any]]] | None 
             continue
         if label == DocItemLabel.TABLE:
             close()
-            block = _table(item, doc)
-            if block and ocr:
-                if "header" in block:
-                    block["header"] = [symbols(c) for c in block["header"]]
-                block["rows"] = [[symbols(c) for c in r] for r in block["rows"]]
+            # Bilder in Zellen stehen dort als „Bild im Text“: ![](…){width=…}
+            in_cells: dict[tuple[int, int], list[str]] = {}
+            for cell, pics in table_pictures.get(id(item), {}).items():
+                for pic in pics:
+                    image = picture(pic)
+                    if image is None:
+                        continue
+                    in_cells.setdefault(cell, []).append(f"![]({_png_data_uri(image)}){{width={_width_cm(pic) or '3.0cm'}}}")
+                    pictures += 1
+            block = _table(item, doc, in_cells, symbols if ocr else None)
             if block:
                 if block.get("caption"):
                     captions.add(block["caption"])
@@ -488,4 +677,5 @@ if __name__ == "__main__":  # python convert.py datei.pdf [--ocr]
     for b in spec["content"]:
         if b.get("type") == "image":
             b["src"] = b["src"][:40] + "…"
-    print(json.dumps({"title": ttl, "warnings": warns, "spec": spec}, ensure_ascii=False, indent=1))
+    print(re.sub(r"(base64,[A-Za-z0-9+/]{20})[A-Za-z0-9+/=]+", r"\1…",
+                 json.dumps({"title": ttl, "warnings": warns, "spec": spec}, ensure_ascii=False, indent=1)))

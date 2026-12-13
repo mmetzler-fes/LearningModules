@@ -69,6 +69,34 @@ def _photo_slide(text_between: bool) -> bytes:
     return buf.getvalue()
 
 
+def _table_with_picture() -> bytes:
+    """Hochformat: Tabelle 2 × 2 mit Linien, in der Kopfzelle rechts ein Bild unter dem Text."""
+    doc = pdfium.PdfDocument.new()
+    page = doc.new_page(595, 842)
+    for x, y, w, h in [(100, 400, 300, 1), (100, 430, 300, 1), (100, 530, 300, 1), (100, 400, 1, 131), (250, 400, 1, 131), (400, 400, 1, 131)]:
+        obj = pdfium_c.FPDFPageObj_CreateNewRect(x, y, w, h)
+        pdfium_c.FPDFPath_SetDrawMode(obj, 1, False)
+        pdfium_c.FPDFPage_InsertObject(page.raw, obj)
+    _text(doc, page, "Getriebe 1", 260, 510, 11)
+    _text(doc, page, "Moment", 110, 410, 11)
+    _text(doc, page, "25", 260, 410, 11)
+    _image(doc, page, "red", 270, 440, 70, 50)
+    page.gen_content()
+    buf = io.BytesIO()
+    doc.save(buf)
+    return buf.getvalue()
+
+
+class TablePictures(unittest.TestCase):
+    def test_bild_bleibt_in_der_zelle(self):
+        spec, _, _ = text_to_spec(_table_with_picture())
+        self.assertEqual([b["type"] for b in spec["content"]], ["table"])
+        table = spec["content"][0]
+        self.assertEqual(table["rows"], [["Moment", "25"]])
+        self.assertEqual(table["header"][0], "")
+        self.assertRegex(table["header"][1], r"^Getriebe 1 !\[\]\(data:image/png;base64,[A-Za-z0-9+/=]+\)\{width=2\.5cm\}$")
+
+
 class SlideFigures(unittest.TestCase):
     def test_kacheln_werden_ein_bild_logo_faellt_weg(self):
         spec, _warnings, _title = text_to_spec(_slides(3))

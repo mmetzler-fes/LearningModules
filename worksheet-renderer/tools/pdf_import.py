@@ -495,6 +495,22 @@ def _frame_block(parts: list[dict[str, Any]]) -> dict[str, Any]:
     return {"type": "group", "width": width, "ratio": round(uh / uw, 4), "items": items}
 
 
+def _cell_pictures(page, table, template: set[tuple[int, ...]] | None) -> dict[tuple[int, int], list[list[float]]]:
+    """Rasterbilder in den Zellen einer Tabelle: (Zeile, Spalte) → Bereiche (Streifen eines Bildes zusammengefasst)."""
+    found: dict[tuple[int, int], list[list[float]]] = {}
+    for im in page.images:
+        box = [float(im["x0"]), float(im["top"]), float(im["x1"]), float(im["bottom"])]
+        # Punkte und Linien aus Bildchen, Logo der Vorlage – und Bilder, die über die Tabelle hinausgehen (Scan).
+        if box[2] - box[0] < 6 or box[3] - box[1] < 6 or (template and _box_key(im) in template) or not _inside(im, table.bbox, pad=3):
+            continue
+        mx, my = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+        for r, row in enumerate(table.rows):
+            for c, cell in enumerate(row.cells):
+                if cell and cell[0] <= mx <= cell[2] and cell[1] <= my <= cell[3]:
+                    found.setdefault((r, c), []).append(box)
+    return {k: [b[:4] for b in sorted(_merge_boxes(v, gap=2.0), key=lambda b: (b[1], b[0]))] for k, v in found.items()}
+
+
 def _page_elements(page, index: int, warnings: list[str], template: set[tuple[int, ...]] | None = None) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Elemente einer Seite (Zeilen, Tabellen, Bilder, Karo) und ihre Zeilen."""
     elements: list[dict[str, Any]] = []
@@ -511,6 +527,7 @@ def _page_elements(page, index: int, warnings: list[str], template: set[tuple[in
         filled = [c for c in cells if _clean_cell(c)]
         x0, top, x1, bottom = t.bbox
         taken.append(t.bbox)
+        pictures = _cell_pictures(page, t, template)
         inner = [wd for wd in all_words if _inside(wd, t.bbox)]
         # Lösungsblatt: rote Schrift über dem Karo – das Gitter ist sonst leer.
         red_words = [wd for wd in inner if _is_red(wd.get("non_stroking_color"))]
@@ -527,22 +544,29 @@ def _page_elements(page, index: int, warnings: list[str], template: set[tuple[in
             elements.append({"kind": "block", "top": top, "bottom": bottom, "x0": x0,
                              "block": {"type": "code", "code": _code_text(inner)}})
             continue
-        if len(rows) >= 3 and len(filled) <= 0.05 * max(1, len(cells)):
+        if not pictures and len(rows) >= 3 and len(filled) <= 0.05 * max(1, len(cells)):
             lines_cm = (bottom - top) * PT_TO_CM / 0.5
             elements.append({"kind": "block", "top": top, "bottom": bottom, "x0": x0,
                              "block": {"type": "karo", "lines": max(1, min(60, round(lines_cm)))}})
             continue
         if len(rows) == 1 and len(rows[0]) == 1:
             text = (rows[0][0] or "").strip()
-            if text:
+            inside = [{"type": "text", "text": text}] if text else []
+            for box in pictures.get((0, 0), []):
+                inside.append({"type": "image", "src": _png_data_uri(_crop_image(page, box)), "width": _width_cm(box[0], box[2])})
+            if inside:
                 elements.append({"kind": "block", "top": top, "bottom": bottom, "x0": x0,
-                                 "block": {"type": "box", "blocks": [{"type": "text", "text": text}]}})
+                                 "block": {"type": "box", "blocks": inside}})
             continue
         if top < 0.12 * h and len(rows) <= 2:
             # Kopfzeile der Vorlage (Logo, Titel, Seite) – kein Inhalt.
             elements.append({"kind": "header", "top": top, "text": " ".join(filter(None, map(_clean_cell, cells)))})
             continue
         grid = [[_clean_cell(c) for c in r] for r in rows]
+        # Bilder in Zellen stehen dort als „Bild im Text“: ![](…){width=…}
+        for (r, c), boxes in pictures.items():
+            images = [f"![]({_png_data_uri(_crop_image(page, b))}){{width={_width_cm(b[0], b[2])}}}" for b in boxes]
+            grid[r][c] = " ".join([grid[r][c], *images]).strip()
         block: dict[str, Any] = {"type": "table", "rows": grid}
         if len(grid) > 1:
             block = {"type": "table", "header": grid[0], "rows": grid[1:]}

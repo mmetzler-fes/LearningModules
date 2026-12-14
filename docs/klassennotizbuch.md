@@ -185,7 +185,7 @@ Freigabe im Notizbuch, nur für diese Klasse.
   Ausgeblendetes steht bei dir blass und durchgestrichen; Schüler können es
   auch über „Meine Blätter“ nicht öffnen. Ein einzelnes Lernthema blendest du
   mit **⏸ Ausblenden** an seiner Karte aus.
-- **💡 Lösungen je Klasse:** Ein Dokument mit Lösungen hat in der Zeile ein 💡. Ist es an, sehen die Schüler
+- **💡 Lösungen je Klasse:** Ein Dokument mit Lösungen hat in der Zeile ein 💡. Ist es an (gelb ausgemalt), sehen die Schüler
   dieser Klasse die Lösungen im Blatt und im Stift-Editor. Ohne 💡 schickt der Server die Lösungen gar nicht erst mit.
 - **🔒 Nur für dich:** Was **🔒 Nur Lehrkraft** trägt, etwa Lösungen oder Kopiervorlagen, steht in der Inhaltsübersicht blass mit
   Schloss. Schüler sehen es nicht, auch der Schalter „Alles“ schaltet es nicht ein. Setzen lässt es sich im ⋯-Menü eines Moduls oder

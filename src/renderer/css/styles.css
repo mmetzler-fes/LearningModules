@@ -6521,9 +6521,17 @@ details.cb-topic > summary .hint { font-weight: normal; margin-left: 6px; }
 .cb-units li.cb-marked { background: var(--score-medium-bg); border-radius: var(--radius-sm); padding-left: 6px; padding-right: 6px; }
 .cb-units li.cb-marked .cb-unit { font-weight: 600; }
 .cb-unit:focus-visible, .cb-unit:focus { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-.cb-mark { background: none; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; opacity: 0.35; padding: 0 4px; font-size: 1rem; }
-.cb-mark:hover { opacity: 0.8; border-color: var(--border); }
+.cb-mark { background: none; color: inherit; border: 1px solid transparent; border-radius: var(--radius-sm); cursor: pointer; opacity: 0.5; padding: 0 4px; font-size: 1rem; }
+.cb-mark:hover { opacity: 0.85; border-color: var(--border); }
 .cb-mark.on { opacity: 1; }
+.cb-mark.on .lm-ico { width: 1.35em; height: 1.35em; }
+/* 💡 Lösungen frei = gelb ausgemalt, 📍 Hier sind wir = rot ausgemalt; aus = nur der Umriss */
+.cb-mark[data-solution].on .lm-ico { fill: #facc15; color: #a16207; }
+.cb-mark[data-mark].on .lm-ico, .cb-mark[data-unmark].on .lm-ico,
+.lm-ico[data-emoji="📍"]:not(.cb-mark .lm-ico) { fill: #ef4444; fill-rule: evenodd; color: #b91c1c; }
+[data-theme="dark"] .cb-mark[data-solution].on .lm-ico { color: #fde047; }
+[data-theme="dark"] .cb-mark[data-mark].on .lm-ico, [data-theme="dark"] .cb-mark[data-unmark].on .lm-ico,
+[data-theme="dark"] .lm-ico[data-emoji="📍"]:not(.cb-mark .lm-ico) { color: #fca5a5; }
 /* Klassennotizbuch: Baum aus Bereichen und Abschnitten */
 .cb-node { margin: 6px 0; }
 .cb-node > summary { display: flex; align-items: center; gap: 8px; cursor: pointer; padding: 6px 8px; border-radius: var(--radius-sm); }

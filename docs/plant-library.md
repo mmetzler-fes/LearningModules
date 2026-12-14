@@ -19,6 +19,9 @@ Arbeitsblättern wieder einsetzen.
 - **PLC-Lab**: „📂“ am Ordner übernimmt viele .plclab-Dateien auf einmal in diesen Ordner („📂 PLC-Lab-Dateien…“ oben: ganz oben)
   (Bilder daneben und TIA-Variablentabelle .xml mit auswählen; Hinweise des Imports stehen in der Beschreibung,
   gleichnamige werden ersetzt), wahlweise gleich geteilt. Umsetzung: lm-editor/src/import/plclab.js.
+- **Klemmung**: Zylinder können eine Arretierung haben (⚙ Zylinder → „Klemmung lösen“): Sie fahren nur, solange das Signal 1 ist.
+  Der PLC-Lab-Import trägt sie ein, wenn die Datei ein sonst ungenutztes Signal „klemmung“ bildet und es genau eine
+  senkrechte Achse gibt (Bohrstation CPM Drilling); der Hinweis steht in der Beschreibung.
 - **Geteilt**: Schalter „👥 geteilt“ – für alle Lehrkräfte dieses Servers sichtbar (zum Einsetzen, nicht zum Ändern).
 - **Einsetzen**: „📚 Anlage aus der Bibliothek“. Vorhandene Symbole werden übernommen (auch xSF1 für SF1),
   fehlende kommen an ihren Platz in der Tabelle (Adresse und Kontaktart aus dem Eintrag).

@@ -6,6 +6,9 @@ Arbeitsblättern wieder einsetzen.
 - **Mitgeliefert** (`PLANT_EXAMPLES`): Zylinder schiebt Teile, Biegewerkzeug, Torsteuerung, Bördelvorrichtung.
 - **Eigene**: ⚙ Anlage → „📚 In der Bibliothek ablegen“ (Name, Beschreibung, wahlweise mit Schrittkette).
   Gespeichert wird die Anlage mit den Einträgen der Zuordnungstabelle, die sie verwendet (mit Kette: alle).
+- **HMI-Bild**: Gehört zur Anlage ein HMI, wird es mit seinen Variablen abgelegt und beim Einsetzen mitgenommen – auch
+  zwischen SPS-Labor und SPS-Labor Pro (fehlende Variablen entstehen als HMI-Merker bzw. im HMI-Datenbaustein).
+  „⇥ Aus Anlage…“ am HMI verschiebt Bedienfelder der Anlage (z. B. „Testbetrieb“) auf einen Reiter wie MAN.
 - **Ordner**: unter „🗂 Meine Anlagen“ beliebig verschachtelt – „+📁 Ordner“, „+📁“ am Ordner (Unterordner),
   ✎ umbenennen, „📁 …“ verschieben (auch Ordner), ✕ löschen (Inhalt rückt eine Ebene nach oben). Mit der Maus
   lassen sich Anlagen und Ordner auf einen Ordner ziehen. Aufgeklappte Ordner merkt sich der Browser. 🔎 sucht

@@ -25,6 +25,9 @@ HMI-Seite MAN.
 2. **Start** an der Anlage drücken (gibt auch den Not-Halt frei), Nummer am Zahlensteller einstellen, „Pallete_auflegen“.
 3. Träger 1 bohrt rechts, 2 links, 3 beide Seiten. Träger 4 fährt durch, weil erst die Montage dran ist.
 
+**Absichtlich wie im TIA-Original** (gut zur Fehlersuche): Nach Stopp mitten im Bohren, Reset und neuem Start meldet
+`fbProcessControl` (Schritt 330) dem MES „fertig“, obwohl nicht zu Ende gebohrt wurde.
+
 ## Schnittstelle
 
 `"dbMesUA".Query` (PLC-Datentyp `stMESQuery`), in der echten Anlage über OPC UA. Ablauf: SPS setzt `xStart` → MES setzt

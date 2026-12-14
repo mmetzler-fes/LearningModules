@@ -19,6 +19,10 @@ Arbeitsblättern wieder einsetzen.
 - **PLC-Lab**: „📂“ am Ordner übernimmt viele .plclab-Dateien auf einmal in diesen Ordner („📂 PLC-Lab-Dateien…“ oben: ganz oben)
   (Bilder daneben und TIA-Variablentabelle .xml mit auswählen; Hinweise des Imports stehen in der Beschreibung,
   gleichnamige werden ersetzt), wahlweise gleich geteilt. Umsetzung: lm-editor/src/import/plclab.js.
+- **Zahlensteller** („🔢 Zahlensteller“): Zahl einstellen wie am BCD-Steller, z. B. die Nummer des Werkstückträgers statt des
+  RFID-Chips. Ziffer oben antippen = größer, unten = kleiner, Tastenfeld rechts = Nummer eintippen (große Tasten für Finger
+  und Stift). Geht auch bei ⏹ Stopp, die Zahl bleibt stehen. Liefert INT an einen Eingang (z. B. %IW20). Der PLC-Lab-Import
+  übernimmt so die „Digital-Anzeige“ mit Stellrädern; ohne Stellräder wird sie weiter ausgelassen.
 - **Klemmung**: Zylinder können eine Arretierung haben (⚙ Zylinder → „Klemmung lösen“): Sie fahren nur, solange das Signal 1 ist.
   Der PLC-Lab-Import trägt sie ein, wenn die Datei ein sonst ungenutztes Signal „klemmung“ bildet und es genau eine
   senkrechte Achse gibt (Bohrstation CPM Drilling); der Hinweis steht in der Beschreibung.

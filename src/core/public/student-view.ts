@@ -19,9 +19,9 @@ export function withoutSolutionBlocks(v: any): any {
   return v;
 }
 
-// Musterlösung eines Labors: Text (SQL-Labor, Antwortfeld) oder Bild (Zeichnung { src }).
+// Musterlösung eines Labors: Text (SQL-Labor, Antwortfeld) Bild (Zeichnung { src }) oder Bausteine (Struktogramm { tree }).
 const isLabWithSolution = (v: any) => v?.type === 'lab' && !!v.preset && typeof v.preset === 'object'
-  && ((typeof v.preset.solution === 'string' && v.preset.solution.trim() !== '') || (!!v.preset.solution && typeof v.preset.solution === 'object' && typeof v.preset.solution.src === 'string'));
+  && ((typeof v.preset.solution === 'string' && v.preset.solution.trim() !== '') || (!!v.preset.solution && typeof v.preset.solution === 'object' && (typeof v.preset.solution.src === 'string' || Array.isArray(v.preset.solution.tree))));
 
 /** Enthält dieses Dokument überhaupt Lösungen? */
 export function hasSolutionBlocks(m: { type?: string; content?: any }): boolean {

@@ -78,3 +78,13 @@ describe('SQL-Labor: Musterlösung ist eine Lösung', () => {
     expect(hasSolutionBlocks({ type: 'document', content: { spec: { content: [{ ...lab, preset: { db: 'kino_1' } }] } } })).toBe(false);
   });
 });
+
+describe('Struktogramm / PAP', () => {
+  const block = { type: 'lab', lab: 'struktogramm', id: 's1', preset: { fest: true, tree: [{ id: 'b1', type: 'cmd', text: '', gap: true }], solution: { tree: [{ id: 'b1', type: 'cmd', text: 'summe = 0' }] } } };
+  it('Schüler bekommen die Musterlösung (Bausteine) erst mit 💡', () => {
+    const doc = { type: 'document', content: { spec: { content: [block] } } };
+    expect(hasSolutionBlocks(doc)).toBe(true);
+    expect(JSON.stringify(forStudents(doc))).not.toContain('summe = 0');
+    expect(JSON.stringify(studentModule(() => true)(doc))).toContain('summe = 0');
+  });
+});

@@ -759,6 +759,12 @@ export class WorksheetsService {
           const sol = block.preset?.solution;
           if (sol?.src) out.push(...await walk([{ type: 'solution', blocks: [{ type: 'image', src: sol.src, width: cm(sol) }] }]));
         }
+        else if (block.type === 'lab' && block.lab === 'struktogramm') {
+          // Struktogramm/PAP: die Musterlösung als Bild im Lösungskasten dahinter.
+          const { solution, ...preset } = block.preset || {};
+          out.push(labBlock({ ...block, preset }));
+          if (Array.isArray(solution?.tree) && solution.tree.length) out.push({ type: 'solution', blocks: [labBlock({ type: 'lab', lab: 'struktogramm', preset: { title: preset.title, view: preset.view, views: preset.views, tree: solution.tree } })] });
+        }
         else if (block.type === 'lab') {
           // SQL-Labor: die Musterlösung als Lösungskasten dahinter (erscheint nur im Lösungsdruck); Antwortfeld ebenso.
           const solution = (block.lab === 'sql' || block.lab === 'antwort' || block.lab === 'code' || block.lab === 'esp32') && typeof block.preset?.solution === 'string' ? block.preset.solution.trim() : '';

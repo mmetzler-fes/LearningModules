@@ -1255,6 +1255,7 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
         { label: '🧩 SPS-Labor Pro (SCL/FUP)', onClick: () => putAndEdit({ type: 'lab', lab: 'spspro' }) },
       ] },
       { label: '💻 IT-Labore', submenu: [
+        { label: '◇ Struktogramm / PAP', onClick: () => putAndEdit({ type: 'lab', lab: 'struktogramm' }) },
         { label: '🗄 SQL-Labor (Datenbank abfragen)', onClick: () => putAndEdit({ type: 'lab', lab: 'sql' }) },
         { label: '🐍 Code-Labor Python (mit Tests)', onClick: () => putAndEdit({ type: 'lab', lab: 'code', preset: { lang: 'python', code: '' } }) },
         { label: 'JS Code-Labor JavaScript (mit Tests)', onClick: () => putAndEdit({ type: 'lab', lab: 'code', preset: { lang: 'javascript', code: '' } }) },

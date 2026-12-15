@@ -513,6 +513,10 @@ export class ResultsView {
     } else if (lab === 'zeichnung' && solution && /^(data:image\/svg\+xml;base64,|https:\/\/|\/api\/)/.test(String(solution.src || ''))) {
       parts.push(`<div class="ans-drawing"><img src="${escapeHtml(solution.src)}" alt="Musterlösung" style="max-width:100%"></div>`);
     }
+    if (lab === 'struktogramm' && Array.isArray(solution?.tree)) {
+      const { labSvg } = await import('../../lm-editor/src/labs/lab-core.js');
+      parts.push(`<div class="ans-drawing">${labSvg({ lab, preset: { tree: solution.tree, view: solution.view } })}</div>`);
+    }
     if (Array.isArray(blocks) && blocks.length) {
       const { renderDocSpecHtml } = await import('../../lm-editor/src/doc/docspec.js');
       parts.push(renderDocSpecHtml({ content: blocks }, { showSolutions: true }));

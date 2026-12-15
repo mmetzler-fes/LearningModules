@@ -6,6 +6,10 @@ Reitern. Offene KI-Änderungen stehen darüber zum **Annehmen oder Ablehnen**.
 - **🔌 Verbundene KI (MCP):** Deine KI (Claude.ai, ChatGPT, Claude Code) ist einmal als Connector eingetragen und
   arbeitet live im Notizbuch. Den Zugang schaltest du für **1–4 Std.** oder **dauerhaft** ein und jederzeit aus.
   „❓ KI verbinden“ zeigt, wie das Eintragen geht; „Was die KI darf“ begrenzt Books, Pläne und Rechte.
+  Auf diesem Rechner mit Terminalzugriff (z. B. Claude Code) geht es auch ohne den MCP-Umweg:
+  `npm run ai:apply -- operationen.json [--apply]` (`scripts/ai-apply.ts`) nutzt mit demselben Token denselben Weg
+  wie `run_operations`, nur ohne eigenen Werkzeug-Aufruf je Schritt – spart Kontext bei vielen Änderungen auf einmal.
+  Ohne `--apply` nur Probelauf; das Ergebnis bleibt wie sonst eine offene Änderung zum Annehmen oder Ablehnen.
 - **📋 Copy & Paste:** ohne Einrichtung, in jedem KI-Chat.
   - **✨ Neu erstellen:** Prompt aus deinen Angaben (unten), die JSON-Antwort einfügen. **↶ Rückgängig** löscht die
     eben angelegten Module wieder.

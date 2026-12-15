@@ -57,6 +57,9 @@ Dateien, Commits oder in diese Datei.
   der Bedienung, was sich ändert.
 - Probleme mit dem iPad betreffen die Schülerseite, die Lehrkraft arbeitet am PC.
 - Inhalte über die KI-Schnittstelle: erst Probelauf (`dryRun`), Schreiben außerhalb der MCP-Werkzeuge nur nach Freigabe.
+  Für viele Schritte auf einmal, mit Freigabe: `npm run ai:apply -- operationen.json [--apply]` (`scripts/ai-apply.ts`)
+  – derselbe Weg wie `run_operations`, nur ohne MCP-Umweg; braucht `LM_AI_TOKEN` (dauerhafter Zugang aus dem
+  KI-Assistenten). Ergebnis bleibt eine offene Änderung zum Annehmen/Ablehnen wie jede andere KI-Änderung.
 
 ## Feste Entscheidungen
 

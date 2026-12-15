@@ -9,9 +9,11 @@ Namen und Ergebnisse bleiben auf dem Server der Schule.
 
 ![Arbeitsblatt im Stift-Editor, wie Schüler es sehen](docs/bilder/arbeitsblatt.png)
 
-**Ausprobieren ohne Anmeldung:** Den
-[Dokument-Editor](https://mmetzler-fes.github.io/lm-editor/) gibt es auch
-einzeln. Er läuft im Browser, und die Dateien bleiben auf dem eigenen Gerät.
+**Ausprobieren ohne Anmeldung:**
+[📖 Broschüre öffnen](https://mmetzler-fes.github.io/lm-editor/?beispiel=broschuere) –
+alle Simulationen, Labore und Quizze darin funktionieren. Sie läuft im
+[lm-editor](https://mmetzler-fes.github.io/lm-editor/), dem Dokument-Editor von
+LearningModules, den es auch einzeln gibt. Dateien bleiben dort auf dem eigenen Gerät.
 
 ## Labore im Arbeitsblatt
 

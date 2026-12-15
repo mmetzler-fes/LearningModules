@@ -18,6 +18,32 @@ const METHODS = new Set(['GET', 'HEAD']);
 /** Kopfzeilen, die von draw.io durchgereicht werden. */
 const PASS = ['content-type', 'content-length', 'etag', 'last-modified', 'cache-control', 'expires', 'content-encoding'];
 
+/**
+ * Service Worker für draw.io ohne Netz (/drawio/lm-offline.js; eingerichtet vom lm-editor, app/drawio-offline.js):
+ * der von draw.io mitgelieferte, dazu die zwei Einstellungsdateien des Containers. Die stehen nicht in dessen
+ * Liste, und ohne sie bliebe draw.io beim Startbild stehen. Online kommen sie immer frisch.
+ */
+export const DRAWIO_OFFLINE_JS = `const LM_CACHE = 'lm-drawio-config';
+const LM_FILES = ['js/PreConfig.js', 'js/PostConfig.js'].map((f) => new URL(f, self.location.href).href);
+self.addEventListener('install', (e) => e.waitUntil(caches.open(LM_CACHE).then((c) => c.addAll(LM_FILES))));
+self.addEventListener('fetch', (e) => {
+  const url = e.request.url.split('?')[0];
+  if (e.request.method !== 'GET' || !LM_FILES.includes(url)) return;
+  e.respondWith(caches.open(LM_CACHE).then(async (c) => {
+    try {
+      const res = await fetch(e.request);
+      if (res.ok) { await c.put(url, res.clone()); return res; }
+      return (await c.match(url)) || res;
+    } catch (err) {
+      const hit = await c.match(url);
+      if (hit) return hit;
+      throw err;
+    }
+  }));
+});
+importScripts('service-worker.js');
+`;
+
 export function drawioProxy(): ((req: any, res: any, next: any) => void) | null {
   const base = drawioUrl();
   if (!base) return null;
@@ -29,6 +55,13 @@ export function drawioProxy(): ((req: any, res: any, next: any) => void) | null 
     const rest: string = req.url || '/';
     if (req.originalUrl === '/drawio' || req.originalUrl?.startsWith('/drawio?')) {
       res.redirect(301, `/drawio/${rest.startsWith('/?') ? rest.slice(1) : ''}`);
+      return;
+    }
+    if (rest.split('?')[0] === '/lm-offline.js') {
+      res.statusCode = 200;
+      res.setHeader('Content-Type', 'text/javascript; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-cache');
+      res.end(req.method === 'HEAD' ? undefined : DRAWIO_OFFLINE_JS);
       return;
     }
     if (rest.includes('..')) { res.statusCode = 400; res.end(); return; }

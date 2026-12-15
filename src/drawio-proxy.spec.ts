@@ -50,6 +50,15 @@ describe('draw.io über /drawio', () => {
     expect((await fetchText(`${base}/drawio/js/app.min.js`)).body).toBe('drawio:/js/app.min.js');
   });
 
+  it('liefert den Service Worker für draw.io ohne Netz selbst', async () => {
+    const r = await fetchText(`${base}/drawio/lm-offline.js`);
+    expect(r.status).toBe(200);
+    expect(r.headers['content-type']).toMatch(/javascript/);
+    expect(r.body).toContain("importScripts('service-worker.js')");
+    expect(r.body).toContain('js/PreConfig.js');
+    expect(() => new Function(r.body)).not.toThrow();
+  });
+
   it('leitet /drawio auf /drawio/ um', async () => {
     const r = await fetchText(`${base}/drawio?embed=1`);
     expect(r.status).toBe(301);

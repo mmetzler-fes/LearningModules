@@ -686,16 +686,16 @@ export class WorksheetsService {
 
     // Labore (lm-editor/src/labs/lab-core.js): gedruckt wird das Bild der Vorgabe als SVG.
     let labCount = 0;
-    const labBlock = (block: Record<string, any>): Record<string, any> => {
+    const labBlock = (block: Record<string, any>, part?: number): Record<string, any> => {
       try {
         const core = labCore();
         // Blatt quer: SPS-Kette und Anlage nebeneinander, und die Textbreite ist größer.
         const landscape = spec?.orientation === 'landscape';
-        const svg = core.labSvg(block, null, { landscape });
+        const svg = core.labSvg(block, null, { landscape, ...(part === undefined ? {} : { part }) });
         if (!svg) throw new Error('unbekanntes Labor');
         const name = `labor/labor-${++labCount}.svg`;
         files[name] = Buffer.from(svg, 'utf-8').toString('base64');
-        return { type: 'image', file: name, width: `${Math.min(core.labSvgWidthCm(svg), landscape ? 24.5 : 16.5).toFixed(2)}cm`, ...(block.id ? { id: block.id } : {}) };
+        return { type: 'image', file: name, width: `${Math.min(core.labSvgWidthCm(svg), landscape ? 24.5 : 16.5).toFixed(2)}cm`, ...(block.id && !part ? { id: block.id } : {}) };
       } catch (e: any) {
         warnings.push(`Ein Labor ließ sich nicht drucken (${e?.message || e}).`);
         return { type: 'note', text: '[Labor]' };
@@ -760,10 +760,11 @@ export class WorksheetsService {
           if (sol?.src) out.push(...await walk([{ type: 'solution', blocks: [{ type: 'image', src: sol.src, width: cm(sol) }] }]));
         }
         else if (block.type === 'lab' && block.lab === 'struktogramm') {
-          // Struktogramm/PAP: die Musterlösung als Bild im Lösungskasten dahinter.
+          // Struktogramm/PAP: je Unterprogramm ein eigenes Bild; die Musterlösung im Lösungskasten dahinter.
+          const all = (b: Record<string, any>) => Array.from({ length: labCore().labPartCount(b) }, (_x, i) => labBlock(b, i));
           const { solution, ...preset } = block.preset || {};
-          out.push(labBlock({ ...block, preset }));
-          if (Array.isArray(solution?.tree) && solution.tree.length) out.push({ type: 'solution', blocks: [labBlock({ type: 'lab', lab: 'struktogramm', preset: { title: preset.title, view: preset.view, views: preset.views, tree: solution.tree } })] });
+          out.push(...all({ ...block, preset }));
+          if (Array.isArray(solution?.tree) && solution.tree.length) out.push({ type: 'solution', blocks: all({ type: 'lab', lab: 'struktogramm', preset: { title: preset.title, view: preset.view, views: preset.views, tree: solution.tree } }) });
         }
         else if (block.type === 'lab') {
           // SQL-Labor: die Musterlösung als Lösungskasten dahinter (erscheint nur im Lösungsdruck); Antwortfeld ebenso.

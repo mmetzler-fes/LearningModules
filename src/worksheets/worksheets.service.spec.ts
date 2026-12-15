@@ -48,6 +48,19 @@ describe('WorksheetsService.prepare', () => {
     expect(docSpec().renderDocSpecHtml({ content: [{ type: 'lab', lab: 'bode' }] })).toMatch(/class="ds-lab"[\s\S]*<svg/);
   });
 
+  it('Struktogramm: je Unterprogramm ein eigenes Bild, Musterlösung im Lösungskasten', async () => {
+    const tree = [{ id: 'a', type: 'sub', text: 'f()', children: [{ id: 'k', type: 'cmd', text: 'INNEN' }] }];
+    const { job, warnings } = await service.prepare({ content: [{ type: 'lab', id: 'b1', lab: 'struktogramm', preset: { tree, solution: { tree } } }] }, 'L', ['pdf']);
+    expect(warnings).toEqual([]);
+    expect(job.spec.content.map((b: any) => b.type)).toEqual(['image', 'image', 'solution']);
+    expect(job.spec.content[0].id).toBe('b1');
+    expect(job.spec.content[1].id).toBeUndefined();
+    expect(job.spec.content[2].blocks).toHaveLength(2);
+    const svg = (n: number) => Buffer.from(job.files[`labor/labor-${n}.svg`], 'base64').toString('utf-8');
+    expect(svg(1)).not.toContain('INNEN');
+    expect(svg(2)).toContain('INNEN');
+  });
+
   it('LaTeX-Formeln gehen mit MathML an den Renderer', async () => {
     const { job } = await service.prepare({ content: [{ type: 'box', blocks: [{ type: 'formula', latex: 'x^2' }] }, { type: 'formula', math: 'a over b' }] }, 'F', ['odt']);
     expect(job.spec.content[0].blocks[0].mathml).toContain('<msup>');

@@ -1,19 +1,69 @@
 # LearningModules
 
-Lernplattform für Schulen, im Browser und auf dem eigenen Server.
+**Freie Lernplattform für Schulen: Arbeitsblätter mit Quizzen und lauffähigen Laboren, im Browser und auf dem eigenen Server.**
 
-Lehrkräfte bauen **Lernthemen** aus Modulen: Quiz, Lückentext, Zuordnen,
-Drag and Drop, Diktat, Arbeitsblatt und weitere H5P-artige Aufgaben.
-Schüler brauchen kein Konto, sie starten über einen Link oder QR-Code.
-Ergebnisse und Namen bleiben auf dem Server der Schule.
+Lehrkräfte schreiben Arbeitsblätter, in denen Erklärung, Simulation, Aufgabe
+und Rückmeldung zusammenstehen. Schülerinnen und Schüler öffnen sie über einen
+Link oder QR-Code. Sie brauchen kein Konto und müssen nichts installieren.
+Namen und Ergebnisse bleiben auf dem Server der Schule.
 
-> **Material teilen & Wirkung schenken.** Lehrkräfte geben Lernthemen im
-> Shop weiter, zum Nutzen oder als eigene Kopie, und sehen, wo ihr Material
-> im Unterricht ankommt. Verbundene Server tauschen ihre Angebote aus.
+![Arbeitsblatt im Stift-Editor, wie Schüler es sehen](docs/bilder/arbeitsblatt.png)
+
+**Ausprobieren ohne Anmeldung:** Den
+[Dokument-Editor](https://mmetzler-fes.github.io/lm-editor/) gibt es auch
+einzeln. Er läuft im Browser, und die Dateien bleiben auf dem eigenen Gerät.
+
+## Labore im Arbeitsblatt
+
+Die Labore sind Bausteine eines Arbeitsblatts. Die Lehrkraft gibt einen
+Anfangsstand vor, die Schüler arbeiten darin weiter.
+
+### 📟 ESP32: Arduino-C++ ohne Board
+
+Das Programm läuft auf einer simulierten Platine mit LC-Display, LED-Leiste,
+Tastern und Poti, auch im Einzelschritt. Fertige Programme lassen sich als
+`.ino` speichern.
+
+![ESP32-Labor mit Programm und simulierter Platine](docs/bilder/esp32.png)
+
+### 🏭 SPS: Ablaufketten, SCL und FUP
+
+Das **SPS-Labor** arbeitet mit Ablaufketten und Zuordnungstabelle, das
+**SPS-Labor Pro** mit OB, FB, FC und DB. Beide steuern eine simulierte Anlage
+mit eigenem HMI.
+
+![SPS-Labor Pro mit Bausteinstruktur, Bohrstation und HMI](docs/bilder/sps-pro.png)
+
+### 🎛️ Regelungstechnik: Regelkreise aufbauen
+
+Aus Schaltsymbolen entsteht ein Wirkungsplan. Die Anlage läuft mit, das
+Zeitdiagramm zeichnet auf.
+
+![Regelungstechnik-Labor mit Füllstandsregelung](docs/bilder/regelungstechnik.png)
+
+### 🗄️ SQL: Abfragen ohne Datenbankserver
+
+Alle arbeiten in ihrer eigenen Kopie der Datenbank.
+
+![SQL-Labor mit Abfrage und Ergebnis](docs/bilder/sql.png)
+
+### ◇ Struktogramm und Programmablaufplan
+
+Zwei Ansichten desselben Programms, auch als Lückenaufgabe.
+
+![Struktogramm mit Lücken und Unterprogramm](docs/bilder/struktogramm.png)
+
+Dazu kommen Labore für **Python**, **JavaScript**, **Zeigerdiagramme**,
+**Bode-Diagramme, Ortskurven** und **Logikschaltungen**.
 
 ## Funktionen
 
 - **Lernthemen und Module** mit Editor, Vorschau und laufend gesicherten Entwürfen
+- **Quizze**: Multiple Choice, Lückentext, Zuordnen, Drag and Drop, Diktat,
+  Formelaufgaben mit eigenen Werten je Schüler und weitere
+- **Stift-Editor** für iPad und PC: direkt ins Arbeitsblatt schreiben und zeichnen
+- **Eigene KI** anbinden, per [MCP](docs/ki-schnittstelle.md) oder über Kopieren
+  und Einfügen; übernommen wird nur, was die Lehrkraft annimmt
 - **Import** von Moodle-Fragen (XML), H5P-Dateien und JSON; Export als H5P und JSON
 - **Notebooks** zum Ordnen (Book › Bereich › Abschnitt), Tags und einheitliche
   Kategorien (Fach, Bildungsstufe; Ebene 1 aus den OpenEduHub-Vokabularen)
@@ -32,6 +82,10 @@ Ergebnisse und Namen bleiben auf dem Server der Schule.
 
 Die Anleitungen stehen in [`docs/`](docs/). Die App zeigt sie auch selbst unter
 **📖 Hilfe**.
+
+> **Material teilen & Wirkung schenken.** Lehrkräfte geben Lernthemen im
+> Shop weiter, zum Nutzen oder als eigene Kopie, und sehen, wo ihr Material
+> im Unterricht ankommt. Verbundene Server tauschen ihre Angebote aus.
 
 ## Betrieb mit Docker
 

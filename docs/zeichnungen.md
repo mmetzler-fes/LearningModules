@@ -169,3 +169,7 @@ Seite die Zwischenablage lesen darf.
   und dann ein Textfeld aufziehen. Gezeichnetes ohne Text auf dieser Ebene kommt zur Grafik.
 
 Bei einem bestehenden Rahmen bleibt die Textebene gesperrt (Text ändert man im Dokument).
+
+Im [eigenständigen Editor auf GitHub](https://mmetzler-fes.github.io/lm-editor/) ist draw.io seit Dezember 2026 fest
+dabei, ganz ohne LearningModules-Server: im Blatt auf **+ → 📐 Grafik zeichnen (draw.io)**. Für die Arbeit ohne Netz
+vorher auf der Startseite einmal **📐 draw.io für offline laden** wählen. Zeichnungen bleiben auf dem eigenen Gerät.

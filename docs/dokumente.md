@@ -662,10 +662,9 @@ wenn die Lehrkraft des Lernthemas freigeschaltet ist.
   kommt Text dort hinein. Schüler ändern das Dokument nicht: Bei ihnen bleibt alles frei in ihrer eigenen Ebene.
   Lange drücken oder Strg/⌘+V fügt ein; zuletzt Kopiertes gewinnt. Safari fragt beim Einfügen aus dem Menü
   selbst noch einmal nach. Große Fotos werden verkleinert.
-- **Quizze im Blatt:** Mit dem ➚ Pfeil werden sie ausgefüllt; ein Strich oder
-  Textfeld über dem Quiz wird stattdessen ausgewählt. Ein Finger bedient Quizze
-  immer. Mit Stift, Textmarker und Textfeld schreiben Stift und Maus auch über
-  einem Quiz. Im Dokument ist beim Öffnen der **Pfeil** gewählt – geschrieben
+- **Quizze im Blatt:** Sie werden mit jedem Werkzeug ausgefüllt, auch mit Stift und Maus: Auf einem Quiz
+  (auch einer HTML-App) entstehen keine Striche, gezeichnet wird daneben. Ältere Striche darüber wählt der
+  ➚ Pfeil aus, der Radierer löscht sie. Nur der Leuchtstift zeigt auch über einem Quiz. Im Dokument ist beim Öffnen der **Pfeil** gewählt – geschrieben
   wird erst, wenn du den Stift wählst (nichts gerät aus Versehen aufs Blatt).
 - **Gespeichert** wird kurz nach jeder Änderung; rechts in der Leiste steht
   dann nur 💾 (bzw. ⚠️ bei einem Fehler, … solange es läuft) – der genaue

@@ -141,6 +141,9 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   let lastForms = null;
   let content = mod.content || {};
   if (typeof content === 'string') { try { content = JSON.parse(content); } catch (_) { content = {}; } }
+  // Aus dem Modul-Editor: die dort gewählte Druckvorlage, auch ungespeichert ('' = wie im Ordner).
+  // Sonst fehlt das Feld – dann nimmt der Server die am Dokument gespeicherte.
+  const templateId = mode === 'teacher' && typeof mod?.templateChoice === 'string' ? mod.templateChoice : undefined;
   const fromSource = sourceEl ? captureForms(sourceEl) : null;
   // Klassenarbeit (Durchlauf oder Dokument der Art „Klassenarbeit“): für Schüler nie als Datei –
   // kein PDF-Hintergrund, kein Drucken, Teilen oder Bildschirmfoto (der Server lehnt das PDF ohnehin ab).
@@ -155,7 +158,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
       : await fetch('/api/worksheets/render', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${sessionStorage.getItem('lm_token') || localStorage.getItem('lm_token') || ''}` },
-        body: JSON.stringify({ spec: content.spec || { content: [] }, title: mod.title || '', output: variant === 'loesung' ? 'loesung_pdf' : 'pdf', moduleId: mod.id, kind: content.kind }),
+        body: JSON.stringify({ spec: content.spec || { content: [] }, title: mod.title || '', output: variant === 'loesung' ? 'loesung_pdf' : 'pdf', moduleId: mod.id, templateId, kind: content.kind }),
       });
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `HTTP ${res.status}`);
     return res.arrayBuffer();
@@ -232,7 +235,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   // Kopfzeile dieses Dokuments mit seinen Punkten – wie im Modul-Editor, damit beide dieselbe Messung nutzen.
   const { docPointsTotal } = await import('../../lm-editor/src/doc/docspec.js');
   const total = docPointsTotal(content.spec || {});
-  const contextBody = JSON.stringify({ moduleId: mod?.id, title: mod?.title || '', meta: { PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } });
+  const contextBody = JSON.stringify({ moduleId: mod?.id, title: mod?.title || '', templateId, meta: { PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } });
   if (mode === 'teacher' && isDoc && mod?.id && mod.topicId) {
     try {
       const res = await fetch('/api/worksheets/context', { method: 'POST', headers: authHeaders(), body: contextBody });
@@ -372,7 +375,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
         headers: authHeaders(),
         // „(1/N)“: leeres Blatt mit so vielen Seiten wie die Seitenkarte.
         // {{PUNKTE}}: Summe der Aufgabenpunkte mitschicken – das leere Blatt hat selbst keine (wie im Modul-Editor).
-        body: JSON.stringify({ spec: { ...(content.spec || {}), content: blankPages(paper.pageMap?.pages || 1), meta: { ...(content.spec?.meta || {}), PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } }, title: mod.title || '', output: 'pdf', moduleId: mod.id, kind: content.kind }),
+        body: JSON.stringify({ spec: { ...(content.spec || {}), content: blankPages(paper.pageMap?.pages || 1), meta: { ...(content.spec?.meta || {}), PUNKTE: total > 0 ? String(total).replace('.', ',') : '' } }, title: mod.title || '', output: 'pdf', moduleId: mod.id, templateId, kind: content.kind }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).message || `HTTP ${res.status}`);
       return res.arrayBuffer();
@@ -441,7 +444,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
       method: 'POST',
       headers: authHeaders(),
       // Kopfzeile wie in der Ansicht des Stift-Editors (Knopf neben 🖨, Vorgabe aus den Einstellungen).
-      body: JSON.stringify({ spec, title: mod.title || '', output: solutions ? 'loesung_pdf' : 'pdf', moduleId: mod.id, kind: content.kind, quizzes: await quizPrintPref(),
+      body: JSON.stringify({ spec, title: mod.title || '', output: solutions ? 'loesung_pdf' : 'pdf', moduleId: mod.id, templateId, kind: content.kind, quizzes: await quizPrintPref(),
         templateHead: window.appSettings?.get().inkTemplateHead !== false }),
     });
     if (!res.ok) {
@@ -461,7 +464,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
     const res = await fetch('/api/worksheets/render', {
       method: 'POST',
       headers: authHeaders(),
-      body: JSON.stringify({ spec: content.spec || { content: [] }, title: mod.title || '', output: solutions ? 'loesung' : 'odt', moduleId: mod.id, kind: content.kind,
+      body: JSON.stringify({ spec: content.spec || { content: [] }, title: mod.title || '', output: solutions ? 'loesung' : 'odt', moduleId: mod.id, templateId, kind: content.kind,
         quizzes: printPrefs().quizzes, templateHead: templateHeadDefault() }),
     });
     if (!res.ok) {
@@ -608,7 +611,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
     const res = await fetch(`/api/topics/${encodeURIComponent(mod.topicId)}/modules`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ ...mod, content, updatedAt: new Date().toISOString() }),
+      body: JSON.stringify({ ...mod, templateChoice: undefined, content, updatedAt: new Date().toISOString() }),
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.success === false) throw new Error(data.message || `Speichern fehlgeschlagen (${res.status})`);

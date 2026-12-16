@@ -1512,7 +1512,9 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       const saved = topicModules().find((m) => m.id === moduleId) || { id: moduleId, type: 'document' };
       let content = saved.content || {};
       if (typeof content === 'string') { try { content = JSON.parse(content); } catch (_) { content = {}; } }
-      return { ...saved, title: titleInput?.value.trim() || saved.title || '', content: { ...content, spec: spec || { content: [] } } };
+      return { ...saved, title: titleInput?.value.trim() || saved.title || '', content: { ...content, spec: spec || { content: [] } },
+        // Gewählte Druckvorlage, auch ungespeichert – sonst zeigte der Stift-Editor die Kopfzeile der bisherigen.
+        ...(templateSelect ? { templateChoice: templateSelect.value } : {}) };
     };
     const actions = lmHost.documentActions({
       moduleId,

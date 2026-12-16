@@ -142,7 +142,7 @@ Bild. Das neue SVG wird wie andere Bilder abgelegt (Nextcloud bzw. App).
 
 **Ohne Netz:** Im eigenständigen Editor (`/lm-editor/` auf dem Server) lädt die Startseite draw.io mit
 **📐 draw.io für offline laden** einmal auf das Gerät (rund 40 MB). Danach geht es dort auch ohne Netz; neue
-Fassungen holt es sich selbst. Auf GitHub Pages gibt es kein draw.io.
+Fassungen holt es sich selbst.
 
 
 ## Grafik aus LibreOffice Draw verlustfrei einfügen

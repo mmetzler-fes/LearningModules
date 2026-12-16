@@ -264,7 +264,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
         title: 'Dokument mit Quizzen und deiner Lehrerlösung – öffnet der lm-editor, auch offline',
         async onClick() {
           const { downloadModuleZlm } = await import('../zlm-download.js');
-          await downloadModuleZlm(mod.id);
+          await downloadModuleZlm(mod.id, { templateId, onWarning: (text) => window.alert(text) });
         },
       },
       // .odt zum Weiterbearbeiten in LibreOffice Writer – wie im Druckdialog des Modul-Editors (ohne Beschriftung).

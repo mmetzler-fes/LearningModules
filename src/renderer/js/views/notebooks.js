@@ -1752,7 +1752,7 @@ export class NotebooksView {
   /** Modul als .zlm herunterladen (Dokument oder Lernmodul ohne Dokument, Art „module“). */
   async _downloadZlm(mod) {
     const { downloadModuleZlm } = await import('../zlm-download.js');
-    try { await downloadModuleZlm(mod.id); } catch (err) { this.app.showToast(err.message, 'error'); }
+    try { await downloadModuleZlm(mod.id, { onWarning: (text) => this.app.showToast(`⚠️ ${text}`, 'error') }); } catch (err) { this.app.showToast(err.message, 'error'); }
   }
 
   async _downloadIpynb(topic, mod) {

@@ -28,6 +28,24 @@ export const lmHost = {
     }
     return embedCache.get(id);
   },
+  /**
+   * Gemerkte Höhen nachladender Bausteine (lm-editor/src/doc/block-space.js) – auf dem Server, damit der
+   * Platz auch im nächsten Browser gleich stimmt. Die Messung der Lehrkraft ersetzt eine frühere.
+   */
+  blockSizes: {
+    async load(moduleId) {
+      const res = await fetch(`/api/public/block-sizes/${encodeURIComponent(moduleId)}`);
+      return res.ok ? (await res.json()).sizes : null;
+    },
+    async save(moduleId, sizes) {
+      const token = authToken();
+      await fetch(`/api/${token ? '' : 'public/'}block-sizes/${encodeURIComponent(moduleId)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: JSON.stringify({ sizes }),
+      });
+    },
+  },
   /** Nach dem Bearbeiten eines Quiz: neu vom Server holen. */
   forgetEmbedded() { embedCache.clear(); },
 

@@ -167,7 +167,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   // Knöpfe (Stift, PDF) und keinen Weiter-Knopf. Ohne sie stand dort „HTML-Apps laufen nur in LearningModules“
   // bzw. Python war nur Code zum Lesen.
   const { lmHost } = await import('../lm-host.js');
-  const renderer = new H5pRenderer({ host: { htmlApp: (args) => lmHost.htmlApp(args), pythonBlocks: (args) => lmHost.pythonBlocks(args) } });
+  const renderer = new H5pRenderer({ host: { htmlApp: (args) => lmHost.htmlApp(args), pythonBlocks: (args) => lmHost.pythonBlocks(args), blockSizes: lmHost.blockSizes } });
   // Lebendes Blatt: Platzhalter im Durchlauf, ob Lösungen dort verborgen waren, Hülle eines Quiz ohne Dokument.
   let liveMark = null;
   let liveHide = false;

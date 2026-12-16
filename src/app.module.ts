@@ -82,6 +82,8 @@ import { WorksheetsModule } from './worksheets/worksheets.module';
 import { ShortLinksModule } from './short-links/short-links.module';
 import { ShortLink } from './core/entities/short-link.entity';
 import { MqttModule } from './mqtt/mqtt.module';
+import { BlockSize } from './core/entities/block-size.entity';
+import { BlockSizesModule } from './block-sizes/block-sizes.module';
 import { MqttDevice } from './core/entities/mqtt-device.entity';
 import { DocumentWork } from './core/entities/document-work.entity';
 import { ExamAttempt } from './core/entities/exam-attempt.entity';
@@ -145,7 +147,7 @@ function noStaleUi(res: any, path: string) {
       // statt „database is locked“.
       enableWAL: true,
       busyTimeout: 5000,
-      entities: [HtmlAppFile, HtmlAppState, User, StudentClass, ClassStudent, LearningTopic, LearningModule, Result, School, SystemConfig, Tag, TopicLink, TopicQuickLink, TeacherGroup, ShopOffer, UseGrant, PointsEntry, ModuleTiming, ClassShare, NotebookNode, NotebookPlacement, NotebookLink, ModuleDraft, UsageCount, ContentFeedback, Category, FederationPeer, RemoteOffer, RemotePerson, FederationCopy, ContentHandover, AccountLink, LinkCode, GithubBackup, NextcloudLink, SchoolNextcloud, DocMirror, WorksheetTemplate, DocumentWork, ExamAttempt, DocumentVersion, RunProgress, DrawingSource, ClassNotebook, ClassNotebookNode, ClassNotebookPlace, AuthSession, DocumentInk, ClassbookProgress, PlanNode, PlanEntry, AiBridgeSessionRow, AiBridgeClientRow, AiBridgeConnectionRow, ClassBoard, ClassSolution, ShortLink, SchoolSso, LtiPlatform, LtiCourse, LtiGrade, Feedback, SchoolClass, SchoolClassStudent, SchoolClassRequest, PlantTemplate, PlantFolder, MqttDevice],
+      entities: [HtmlAppFile, HtmlAppState, User, StudentClass, ClassStudent, LearningTopic, LearningModule, Result, School, SystemConfig, Tag, TopicLink, TopicQuickLink, TeacherGroup, ShopOffer, UseGrant, PointsEntry, ModuleTiming, ClassShare, NotebookNode, NotebookPlacement, NotebookLink, ModuleDraft, UsageCount, ContentFeedback, Category, FederationPeer, RemoteOffer, RemotePerson, FederationCopy, ContentHandover, AccountLink, LinkCode, GithubBackup, NextcloudLink, SchoolNextcloud, DocMirror, WorksheetTemplate, DocumentWork, ExamAttempt, DocumentVersion, RunProgress, DrawingSource, ClassNotebook, ClassNotebookNode, ClassNotebookPlace, AuthSession, DocumentInk, ClassbookProgress, PlanNode, PlanEntry, AiBridgeSessionRow, AiBridgeClientRow, AiBridgeConnectionRow, ClassBoard, ClassSolution, ShortLink, SchoolSso, LtiPlatform, LtiCourse, LtiGrade, Feedback, SchoolClass, SchoolClassStudent, SchoolClassRequest, PlantTemplate, PlantFolder, MqttDevice, BlockSize],
       synchronize: true,
     }),
     MailModule,
@@ -189,6 +191,7 @@ function noStaleUi(res: any, path: string) {
     DrawingsModule,
     AiBridgeModule,
     ShortLinksModule,
+    BlockSizesModule,
     MqttModule,
   ],
   controllers: [AppController],

@@ -5,6 +5,7 @@ import { nestEmbedded, contentCounts, contentText } from '../../lm-editor/src/do
 import { richText } from '../../lm-editor/src/doc/docspec.js';
 import { isDocLike, topicIcon } from '../quiz-usage.js';
 import { NotebookPreview } from './notebook-preview.js';
+import { pickTarget } from './pick-target.js';
 
 // ==================== KLASSENNOTIZBUCH (LEHRKRAFT) ====================
 //
@@ -1793,28 +1794,17 @@ export class ClassResultsView {
   /** Ziel wählen: oben oder ein Bereich/Abschnitt (Bereiche nicht in Abschnitte oder sich selbst). */
   async _moveDialog(cb, type, item) {
     const inside = (id, anc) => { for (let n = cb.nodes.find((x) => x.id === id); n; n = cb.nodes.find((x) => x.id === n.parentId)) if (n.id === anc) return true; return false; };
-    const rows = [{ id: null, label: `📒 ${cb.className} (oberste Ebene)`, depth: 0 }];
+    const here = (type === 'node' ? item.parentId : item.nodeId) ?? null;
+    const entries = [{ icon: '📒', label: `${cb.className} (oberste Ebene)`, depth: 0, value: { id: null }, here: here === null }];
     const walk = (parentId, depth) => {
       for (const n of cb.nodes.filter((x) => x.parentId === parentId).sort((a, b) => a.orderIndex - b.orderIndex)) {
-        const blocked = type === 'node' && (n.kind === 'section' || inside(n.id, item.id));
-        rows.push({ id: n.id, label: `${NODE_ICON[n.kind]} ${n.title}`, depth, blocked });
+        if (type === 'node' && inside(n.id, item.id)) continue;
+        entries.push({ icon: NODE_ICON[n.kind], label: n.title, depth, value: { id: n.id }, disabled: type === 'node' && n.kind === 'section', here: n.id === here });
         walk(n.id, depth + 1);
       }
     };
     walk(null, 1);
-    const picked = await new Promise((resolve) => {
-      const overlay = document.createElement('div');
-      overlay.className = 'confirm-overlay';
-      overlay.innerHTML = `<div class="import-modules-card cb-picker" role="dialog" aria-modal="true">
-        <h3>↔️ Verschieben – ${escapeHtml(type === 'node' ? item.title : item.name)}</h3>
-        <ul class="cb-picker-list">${rows.map((r, i) => `<li style="padding-left:${0.4 + r.depth * 1.2}rem">
-          <button type="button" class="cb-picker-row" data-i="${i}" ${r.blocked ? 'disabled' : ''}>${escapeHtml(r.label)}</button></li>`).join('')}</ul>
-        <div class="confirm-actions"><button type="button" class="btn btn-secondary cb-picker-cancel">Abbrechen</button></div></div>`;
-      document.body.appendChild(overlay);
-      const done = (v) => { overlay.remove(); resolve(v); };
-      overlay.querySelector('.cb-picker-cancel').addEventListener('click', () => done(undefined));
-      overlay.querySelectorAll('[data-i]').forEach((b) => b.addEventListener('click', () => done(rows[Number(b.dataset.i)])));
-    });
+    const picked = await pickTarget(`↔️ „${type === 'node' ? item.title : item.name}“ verschieben nach …`, entries);
     if (!picked) return;
     await this._call(this.app.api.moveInClassbook(this._classId, { type, id: item.id, parentId: picked.id, index: null }));
   }
@@ -1940,13 +1930,12 @@ export class ClassResultsView {
     const plans = await this.app.api.getPlans();
     if (!plans || plans.statusCode >= 400) { this.app.showToast(plans?.message || 'Pläne nicht abrufbar.', 'error'); return; }
     const nodes = plans.nodes || [];
-    const pathOf = (n) => { const out = []; for (let c = n; c; c = c.parentId ? nodes.find((x) => x.id === c.parentId) : null) out.unshift(c.title); return out.join(' › '); };
-    const options = nodes.filter((n) => n.kind === 'plan').map((n) => ({ id: n.id, label: `📋 ${pathOf(n)}` })).sort((a, b) => a.label.localeCompare(b.label, 'de'));
-    if (!options.length) {
+    if (!nodes.some((n) => n.kind === 'plan')) {
       this.app.showToast('Noch keine Pläne – lege unter 🗂 Planung einen an.', 'info');
       return;
     }
-    if (cb.plan) options.unshift({ id: '', label: '✖ Keinen Plan mehr (Inhalt bleibt)' });
+    const options = this.app.planningView._targets((n) => n.kind === 'plan', cb.plan?.id, nodes);
+    if (cb.plan) options.unshift({ value: '', icon: '✖', label: 'Keinen Plan mehr (Inhalt bleibt)', depth: 0 });
     const id = await this.app.planningView._pick(`🗂 Plan für ${cb.className}`, options);
     if (id === null || id === (cb.plan?.id || '')) return;
     const on = id ? await this.app.planningView.askPlanSwitch(cb.className) : true;

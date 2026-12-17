@@ -12,6 +12,7 @@ import { openSicherungCompare } from './sicherung-compare.js';
 import { openGoodnotesDialog } from './goodnotes-dialog.js';
 import { nestEmbedded } from '../../lm-editor/src/doc/doc-quiz.js';
 import { quizUsage, usageText, isDocLike, reachedViaDocs } from '../quiz-usage.js';
+import { pickTarget } from './pick-target.js';
 import { showContextMenu } from '../../lm-editor/src/util/dom.js';
 
 /** 🔢 Nummerierung eines Ordners (src/worksheets/numbering.ts). */
@@ -2389,43 +2390,22 @@ export class NotebooksView {
 
   // ---------- Ziel wählen ----------
 
-  /** Liste möglicher Ziele mit Einrückung; liefert den gewählten Wert oder undefined. */
+  /** Ziel aus dem Baum wählen (views/pick-target.js); liefert den gewählten Wert oder undefined. */
   _pickTarget(title, entries, hint = '') {
-    return new Promise((resolve) => {
-      const overlay = document.createElement('div');
-      overlay.className = 'confirm-overlay';
-      // Ein Eintrag kann zusätzlich einen kleinen Knopf tragen (e.extra: { label, value }),
-      // z. B. „neues Lernthema hier“ an einem Abschnitt.
-      overlay.innerHTML = `
-        <div class="import-modules-card nb-dialog">
-          <h3>${escapeHtml(title)}</h3>
-          ${hint ? `<p class="hint">${escapeHtml(hint)}</p>` : ''}
-          <div class="nb-targets">${entries.map((e, i) => `
-            <div class="nb-target-row" style="--depth:${e.depth}">
-              <button type="button" class="nb-target ${e.heading ? 'nb-target-heading' : ''}" data-i="${i}" ${e.disabled ? 'disabled' : ''}>
-                ${e.icon} ${escapeHtml(e.label)}${e.note ? ` <span class="hint">${escapeHtml(e.note)}</span>` : ''}
-              </button>
-              ${e.extra ? `<button type="button" class="btn btn-secondary btn-sm nb-target-extra" data-i="${i}">${escapeHtml(e.extra.label)}</button>` : ''}
-            </div>`).join('')}
-          </div>
-          <div class="confirm-actions"><button type="button" class="btn btn-secondary btn-cancel">Abbrechen</button></div>
-        </div>`;
-      document.body.appendChild(overlay);
-      const done = (v) => { overlay.remove(); resolve(v); };
-      overlay.querySelectorAll('.nb-target').forEach((b) => b.addEventListener('click', () => done(entries[Number(b.dataset.i)].value)));
-      overlay.querySelectorAll('.nb-target-extra').forEach((b) => b.addEventListener('click', () => done(entries[Number(b.dataset.i)].extra.value)));
-      overlay.querySelector('.btn-cancel').addEventListener('click', () => done(undefined));
-      overlay.addEventListener('click', (e) => { if (e.target === overlay) done(undefined); });
-    });
+    return pickTarget(title, entries, { hint });
   }
 
-  /** Alle Knoten als Ziel-Einträge, in Baumreihenfolge. */
-  _nodeEntries(test) {
+  /**
+   * Alle Knoten als Ziel-Einträge, in Baumreihenfolge; `here`: jetziger Platz (Knoten-ID).
+   * `test` liefert true (wählbar), false (nur als Ordner zu sehen) oder null (samt Inhalt weglassen).
+   */
+  _nodeEntries(test, here = undefined) {
     const out = [];
     const walk = (parentId, depth) => {
       for (const n of this._nodesIn(parentId)) {
         const verdict = test(n);
-        if (verdict !== null) out.push({ icon: KIND[n.kind].icon, label: n.title, depth, value: n.id, disabled: !verdict });
+        if (verdict === null) continue;
+        out.push({ icon: KIND[n.kind].icon, label: n.title, depth, value: n.id, disabled: !verdict, here: n.id === here });
         walk(n.id, depth + 1);
       }
     };
@@ -2438,7 +2418,7 @@ export class NotebooksView {
       this.app.showToast('Ein Book steht immer ganz oben – die Reihenfolge lässt sich per Ziehen ändern.', 'info');
       return;
     }
-    const entries = this._nodeEntries((n) => (n.id === node.id || this._isInside(n.id, node.id) ? false : canHoldNode(n.kind, node.kind)));
+    const entries = this._nodeEntries((n) => (n.id === node.id || this._isInside(n.id, node.id) ? null : canHoldNode(n.kind, node.kind)), node.parentId);
     const target = await this._pickTarget(`↔️ „${node.title}“ verschieben nach …`, entries);
     if (target === undefined || target === node.parentId) return;
     const res = await this.app.api.moveInNotebook('node', node.id, target, null);
@@ -2569,7 +2549,7 @@ export class NotebooksView {
     const taken = new Set([home, ...(this._linksOf.get(topic.id) || []).map((l) => l.nodeId || null)]);
     const entries = [
       ...(taken.has(null) ? [] : [{ icon: '📥', label: 'Unsortiert', depth: 0, value: null }]),
-      ...this._nodeEntries((n) => !taken.has(n.id)),
+      ...this._nodeEntries((n) => !taken.has(n.id), entry.linkNodeId),
     ];
     const target = await this._pickTarget(`↔️ Link „${topic.title}“ verschieben nach …`, entries);
     if (target === undefined) return;
@@ -2594,9 +2574,10 @@ export class NotebooksView {
   }
 
   async _moveTopicDialog(topic) {
+    const here = this._placeOf.get(topic.id)?.nodeId || null;
     const entries = [
-      { icon: '📥', label: 'Unsortiert', depth: 0, value: null },
-      ...this._nodeEntries(() => true),
+      { icon: '📥', label: 'Unsortiert', depth: 0, value: null, here: !here },
+      ...this._nodeEntries(() => true, here),
     ];
     const target = await this._pickTarget(`↔️ „${topic.title}“ verschieben nach …`, entries);
     if (target === undefined) return;
@@ -2701,7 +2682,7 @@ export class NotebooksView {
     const addTopics = (nodeId, depth) => {
       for (const t of this._topicsIn(nodeId)) {
         if (!t.isOwn) continue;
-        entries.push({ icon: '📘', label: t.title, depth, value: t.id, disabled: t.id === blocked, note: t.id === here ? '(hier)' : '' });
+        entries.push({ icon: '📘', label: t.title, depth, value: t.id, disabled: t.id === blocked, here: t.id === here });
       }
     };
     const newHere = (nodeId) => ({ label: '➕ neues Lernthema hier', value: { newIn: nodeId } });

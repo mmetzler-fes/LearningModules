@@ -219,7 +219,9 @@ gleichrangigen Bereichen umsortieren. Außerdem:
 - ein Modul auf ein anderes Modul → davor (auch in ein anderes Lernthema),
   auf ein Lernthema → hinein.
 
-Auf Tablets und Handys geht dasselbe über **↔️ Verschieben nach…**.
+Auf Tablets und Handys geht dasselbe über **↔️ Verschieben nach…**. Der Dialog zeigt das Notizbuch als Baum zum
+Aufklappen; offen ist der Weg zum jetzigen Platz „(hier)“. Der Filter sucht auch im Pfad, z. B. „javascript schleifen“.
+Mit der Tastatur: ↓ in die Liste, ←/→ klappt zu und auf, Eingabe wählt.
 
 **Ein Modul verschieben oder kopieren:** Ziel ist immer ein Lernthema (📘).
 Books, Bereiche und Abschnitte stehen im Dialog als Überschriften; mit

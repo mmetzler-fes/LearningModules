@@ -7,6 +7,7 @@
  */
 import { escapeHtml, escapeAttr, appConfirm } from '../utils.js';
 import { pickClass } from './classes.js';
+import { pickTarget } from './pick-target.js';
 import { isDocLike, topicIcon } from '../quiz-usage.js';
 import { contentCounts, contentText } from '../../lm-editor/src/doc/doc-quiz.js';
 
@@ -20,6 +21,12 @@ const DEFAULT_WIDTHS = [1, 1, 1.25];
 const FOCUS_KEY = 'lm_pl_focus';
 const VIEWS = ['docs', 'quizzes', 'all'];
 const ICON = { book: '📕', area: '📂', section: '📑', folder: '📁', plan: '📋', include: '🧩', mirror: '🛒', unsorted: '📥' };
+
+/** Ordner, in dem alle Zeilen stehen (null = ganz oben) – undefined, wenn es verschiedene sind. */
+function placeOfAll(rows) {
+  const ids = new Set(rows.map((r) => (r.kind === 'entry' || r.kind === 'link' ? r.nodeId : r.parentId) ?? null));
+  return ids.size === 1 ? [...ids][0] : undefined;
+}
 
 function bad(res) {
   return !res || res.success === false || (res.statusCode && res.statusCode >= 400);
@@ -1159,14 +1166,13 @@ export class PlanningView {
     }
   }
 
-  /** Mögliche Ziele rechts, eingerückt: für Lernthemen, Bereiche, Pläne. */
-  _targets(accept) {
-    const nodes = this.plans?.nodes || [];
+  /** Alles rechts als Baum; `accept`: ist das ein Ziel? Das Übrige steht nur als Ordner da. `here`: jetziger Platz. */
+  _targets(accept, here = undefined, nodes = this.plans?.nodes || []) {
     const out = [];
     const walk = (parentId, depth) => {
       for (const n of nodes.filter((x) => (x.parentId ?? null) === parentId).sort((a, b) => a.orderIndex - b.orderIndex)) {
         if (n.kind === 'include') continue;
-        if (accept(n)) out.push({ id: n.id, label: `${'   '.repeat(depth)}${ICON[n.kind]} ${n.title}`, node: n });
+        out.push({ value: n.id, icon: ICON[n.kind], label: n.title, depth, disabled: !accept(n), here: n.id === here, node: n });
         walk(n.id, depth + 1);
       }
     };
@@ -1190,8 +1196,9 @@ export class PlanningView {
       if (kinds.has('area') || kinds.has('section') || kinds.has('include')) return n.kind === 'plan' || n.kind === 'area';
       return n.kind === 'plan' || n.kind === 'area' || n.kind === 'section';
     };
-    const options = this._targets(accept);
-    if (kinds.has('folder') || kinds.has('plan')) options.unshift({ id: '', label: '⬆ ganz oben' });
+    const here = placeOfAll(sel);
+    const options = this._targets(accept, here);
+    if (kinds.has('folder') || kinds.has('plan')) options.unshift({ value: '', icon: '⬆', label: 'ganz oben', depth: 0, here: here === null });
     const to = await this._pick(`${sel.length === 1 ? `„${sel[0].title}“` : `${sel.length} Einträge`} verschieben nach …`, options);
     if (to === null) return;
     for (const r of sel) {
@@ -1211,9 +1218,8 @@ export class PlanningView {
     const target = this._target();
     if (sel.length) {
       // Markierte Pläne → wohin? Ordner = Kopie, Plan/Bereich = Teilplan.
-      const options = this._targets((n) => n.kind === 'folder' || n.kind === 'plan' || n.kind === 'area')
-        .filter((o) => !sel.some((s) => s.id === o.id))
-        .map((o) => ({ ...o, label: `${o.label}${o.node.kind === 'folder' ? '  (Kopie hierher)' : '  (als Teilplan)'}` }));
+      const options = this._targets((n) => (n.kind === 'folder' || n.kind === 'plan' || n.kind === 'area') && !sel.some((s) => s.id === n.id))
+        .map((o) => ({ ...o, note: o.disabled ? '' : o.node.kind === 'folder' ? '(Kopie hierher)' : '(als Teilplan)' }));
       const to = await this._pick(`${sel.length === 1 ? `Plan „${sel[0].title}“` : `${sel.length} Pläne`}: Teilplan in … oder Kopie in einen Ordner`, options);
       if (!to) return;
       const res = await this.app.api.addToPlan({ parentId: to, items: sel.map((s) => ({ type: 'plan', id: s.id })) });
@@ -1224,8 +1230,8 @@ export class PlanningView {
       return;
     }
     if (!target || target.kind === 'folder') { this.app.showToast('Rechts einen Plan oder Bereich wählen, in den der Teilplan kommt – oder einen Plan, um ihn woanders einzubinden.', 'info'); return; }
-    const options = this._targets((n) => n.kind === 'plan').filter((o) => o.id !== target.id);
-    if (!options.length) { this.app.showToast('Es gibt noch keinen anderen Plan. Lege einen an, z. B. „Lernfelder 1–4 Elektro“ in einem Ordner „Gemeinsam“.', 'info'); return; }
+    const options = this._targets((n) => n.kind === 'plan' && n.id !== target.id);
+    if (!options.some((o) => !o.disabled)) { this.app.showToast('Es gibt noch keinen anderen Plan. Lege einen an, z. B. „Lernfelder 1–4 Elektro“ in einem Ordner „Gemeinsam“.', 'info'); return; }
     const ref = await this._pick(`Teilplan in „${target.title}“ einbinden`, options);
     if (!ref) return;
     const res = await this.app.api.addToPlan({ parentId: target.id, items: [{ type: 'plan', id: ref }] });
@@ -1383,11 +1389,12 @@ export class PlanningView {
     const onlyLinks = sel.every((r) => r.kind === 'link');
     const nodes = this.cb.nodes || [];
     const inside = (n) => { for (let c = n; c; c = c.parentId ? nodes.find((x) => x.id === c.parentId) : null) if (ids.has(c.id)) return true; return false; };
-    const options = [{ id: '', label: `⬆ ganz oben (${this.cb.className})` }];
+    const here = placeOfAll(sel);
+    const options = [{ value: '', icon: '⬆', label: `ganz oben (${this.cb.className})`, depth: 0, here: here === null }];
     const walk = (parentId, depth) => {
       for (const n of nodes.filter((x) => (x.parentId ?? null) === parentId).sort((a, b) => a.orderIndex - b.orderIndex)) {
         if (inside(n)) continue;
-        if (onlyLinks || n.kind === 'area') options.push({ id: n.id, label: `${'\u00a0\u00a0\u00a0'.repeat(depth)}${ICON[n.kind]} ${n.title}` });
+        options.push({ value: n.id, icon: ICON[n.kind], label: n.title, depth, disabled: !(onlyLinks || n.kind === 'area'), here: n.id === here });
         walk(n.id, depth + 1);
       }
     };
@@ -1782,32 +1789,9 @@ export class PlanningView {
     });
   }
 
-  _pick(title, options) {
-    if (!options.length) { this.app.showToast('Kein passendes Ziel vorhanden.', 'info'); return Promise.resolve(null); }
-    return new Promise((resolve) => {
-      const overlay = document.createElement('div');
-      overlay.className = 'confirm-overlay pl-dialog';
-      overlay.innerHTML = `<form class="import-modules-card nb-dialog"><h3>${escapeHtml(title)}</h3>
-        <input type="search" class="pl-pick-filter" placeholder="Filtern…" />
-        <select class="pl-pick" size="${Math.min(14, Math.max(4, options.length))}">${options.map((o, i) => `<option value="${escapeAttr(o.id)}"${i === 0 ? ' selected' : ''}>${escapeHtml(o.label)}</option>`).join('')}</select>
-        <div class="confirm-actions"><button type="submit" class="btn btn-primary">OK</button><button type="button" class="btn btn-secondary btn-cancel">Abbrechen</button></div></form>`;
-      document.body.appendChild(overlay);
-      const select = overlay.querySelector('select');
-      const filter = overlay.querySelector('.pl-pick-filter');
-      select.focus();
-      const done = (v) => { overlay.remove(); resolve(v); };
-      filter.addEventListener('input', () => {
-        const f = filter.value.trim().toLowerCase();
-        for (const opt of select.options) opt.hidden = !!f && !opt.textContent.toLowerCase().includes(f);
-        const first = [...select.options].find((o) => !o.hidden);
-        if (first) first.selected = true;
-      });
-      filter.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown') { e.preventDefault(); select.focus(); } });
-      select.addEventListener('dblclick', () => done(select.value));
-      select.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); done(select.selectedIndex >= 0 ? select.value : null); } });
-      overlay.querySelector('form').addEventListener('submit', (e) => { e.preventDefault(); done(select.selectedIndex >= 0 ? select.value : null); });
-      overlay.querySelector('.btn-cancel').addEventListener('click', () => done(null));
-      overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } });
-    });
+  /** Ziel aus dem Baum wählen (views/pick-target.js): ID, '' für ganz oben oder null (abgebrochen). */
+  async _pick(title, options) {
+    if (!options.some((o) => !o.disabled)) { this.app.showToast('Kein passendes Ziel vorhanden.', 'info'); return null; }
+    return (await pickTarget(title, options)) ?? null;
   }
 }

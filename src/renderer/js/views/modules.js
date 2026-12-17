@@ -1,4 +1,6 @@
 import { lmHost } from '../lm-host.js';
+import { topicEntries } from '../target-tree.js';
+import { mountTargetTree } from './pick-target.js';
 import { moveDocumentControls } from '../document-bar.js';
 import { escapeHtml, escapeAttr, generateId } from '../utils.js';
 import { localDrafts } from '../local-drafts.js';
@@ -1228,7 +1230,7 @@ export class ModulesView {
     }
   }
 
-  _openTransferDialog() {
+  async _openTransferDialog() {
     const { state } = this.app;
     const { currentTopicId, currentTopicModules, topics } = state;
     if (!currentTopicId) return;
@@ -1266,23 +1268,13 @@ export class ModulesView {
     if (available.length === 0) {
       this._transferTopicList.innerHTML = '<div class="empty-state"><p>Keine anderen Lernthemen vorhanden. Zum Duplizieren im selben Thema gibt es den Knopf ⧉ an jeder Modulkarte.</p></div>';
     } else {
-      for (const topic of available) {
-        const item = document.createElement('div');
-        item.className = 'import-module-item'; item.style.cursor = 'pointer';
-        item.innerHTML = `
-          <input type="radio" name="transferTarget" value="${escapeAttr(topic.id)}" id="transfer_tgt_${escapeAttr(topic.id)}" style="cursor:pointer;" />
-          <label for="transfer_tgt_${escapeAttr(topic.id)}" style="cursor:pointer; flex:1; padding-left:10px;">
-            <span class="import-module-title">📚 ${escapeHtml(topic.title)}</span>
-          </label>`;
-        const select = () => {
-          item.querySelector('input').checked = true;
-          this._transferTargetId = topic.id;
-          this._syncTransferButtons();
-        };
-        item.addEventListener('click', select);
-        item.querySelector('input').addEventListener('change', (e) => { if (e.target.checked) select(); });
-        this._transferTopicList.appendChild(item);
-      }
+      const tree = await this.app.api.getNotebooks().catch(() => null);
+      if (this.app.state.currentTopicId !== currentTopicId) return;
+      const entries = topicEntries({ nodes: tree?.nodes, placements: tree?.placements, topics: available });
+      mountTargetTree(this._transferTopicList, entries, (id) => {
+        this._transferTargetId = id;
+        this._syncTransferButtons();
+      }, { keepSelected: true });
     }
 
     this._syncTransferButtons();

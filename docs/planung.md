@@ -46,7 +46,7 @@ Lernthema am Cursor (Quick-Link, Teilen, GoodNotes, KI, Umbenennen …).
 | → ← oder Enter | auf- und zuklappen; ← springt zur Ebene darüber |
 | Leertaste / Einfg | markieren (Einfg geht danach eine Zeile weiter), Esc hebt alle Markierungen auf |
 | **F5** | links: die markierten Lernthemen, Books, Bereiche oder Abschnitte als Verweis ins Ziel. Rechts: markierten Plan als Teilplan einbinden oder als Kopie in einen Ordner |
-| **F6** | rechts: Markiertes verschieben – Ziel aus einer Liste wählen |
+| **F6** | rechts: Markiertes verschieben – Ziel im Baum wählen (mit Filter) |
 | **F7** / **⇧F7** | neu: außerhalb eines Plans Ordner / Plan, im Plan Bereich / Abschnitt |
 | **F8** / Entf | rechts: entfernen (mit Rückfrage) |
 | **F2** | umbenennen |

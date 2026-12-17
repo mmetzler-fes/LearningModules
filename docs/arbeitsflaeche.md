@@ -9,7 +9,8 @@ Wie in GoodNotes steht oben eine Leiste mit **🏠 Home** und je offenem Dokumen
   Quizze ohne Dokument öffnen ebenfalls als Tab, in der normalen Quiz-Ansicht.
 - Tabs wechseln, schließen (✕) – alles ist gespeichert. Die Tabs bleiben auf dem Gerät erhalten.
 - Freigegebene Tafelbilder und Lehrerlösungen öffnen ebenfalls in einem eigenen Tab.
-- In der Klassenarbeit gibt es keine Tabs.
+- Eigene Blätter öffnen als Tab; **＋** neben den Tabs legt ein neues an. Geschlossene liegen unter 🏠 in **Eigene Dateien**.
+- In der Klassenarbeit gibt es keine Tabs und kein **＋**.
 - Über einen Link (`?l=`) öffnet das Blatt direkt, ohne Tabs.
 
 ## Schüler arbeiten nur im Stift-Editor

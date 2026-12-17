@@ -7,7 +7,7 @@ import { offerTeacherName } from './teacher-as-student.js';
 import { scanQr } from './qr-scan.js';
 import { workspace, transition } from '../workspace.js';
 import { icon } from '../../lm-editor/src/util/icons.js';
-import { ownSheetsSection, fillOwnSheets } from './own-sheets.js';
+import { ownSheetsSection, fillOwnSheets, newOwnSheet, openOwnTab } from './own-sheets.js';
 
 // ==================== KLASSENNOTIZBUCH (SCHÜLER) ====================
 //
@@ -565,9 +565,11 @@ export class ClassbookStudent {
     if (useTabs) {
       workspace.start({
         key: `s:${this.token}`,
-        onOpen: (tab) => (tab.kind === 'view' ? this._openView(tab.view, tab.viewId)
+        onOpen: (tab) => (tab.kind === 'own' ? openOwnTab(tab, (text, type) => this.app.showToast(text, type))
+          : tab.kind === 'view' ? this._openView(tab.view, tab.viewId)
           : this._enter(tab.linkId, tab.mode || null, tab.moduleId || null, null, { fromTab: true })),
         onHome: () => backToClassbook(),
+        onNew: () => this._newOwn(),
       });
       workspace.markHome();
     }
@@ -612,10 +614,11 @@ export class ClassbookStudent {
       ${exams ? `<h3 class="cb-section">${ico('exam')} Klassenarbeit</h3>${exams}` : ''}
       ${examOnly ? '' : `<h3 class="cb-section">${ico('tasks')} Aufgaben</h3>
       ${assignments ? `<div class="cb-tree">${assignments}</div>` : '<p class="hint">Gerade sind keine Aufgaben freigegeben.</p>'}
+      ${preview ? '' : ownSheetsSection(ico)}
       ${data.pending
         ? '<p class="hint cb-pending">Deine Ergebnisse und Blätter erscheinen hier, sobald deine Lehrkraft deinen Namen in der Klassenliste bestätigt hat.</p>'
         : `<h3 class="cb-section">${ico('chart')} Meine Ergebnisse</h3>${results}<h3 class="cb-section">${ico('pen')} Meine Blätter</h3>${works}`}
-      ${preview ? '' : ownSheetsSection(ico)}`}`);
+`}`);
     // 📓 Eigene Blätter: nur auf diesem Gerät (own-sheets.js).
     if (!preview && !examOnly) void fillOwnSheets(el, { toast: (text, type) => this.app.showToast(text, type) });
     el.querySelector('#cbToList')?.addEventListener('click', () => { this._stopWatch(); workspace.stop(); this.showList(); });
@@ -755,8 +758,11 @@ export class ClassbookStudent {
    * Antippen, beim Folgen nach 3 s – Zeit, das Blatt zu speichern.
    */
   _liveOpen(target, follow) {
-    if (!this._el.classList.contains('hidden') && this.data) { void this._enter(target.linkId, null, target.moduleId); return; }
-    if (this.current?.linkId === target.linkId && this.current?.moduleId === target.moduleId) return;
+    const atHome = !this._el.classList.contains('hidden');
+    // Über der Übersicht kann ein eigenes Blatt oder ein Tafelbild offen sein: dann auch erst der Hinweis.
+    const sheetOpen = atHome && !!document.querySelector('.ink-overlay');
+    if (atHome && !sheetOpen && this.data) { void this._enter(target.linkId, null, target.moduleId); return; }
+    if (!sheetOpen && this.current?.linkId === target.linkId && this.current?.moduleId === target.moduleId) return;
     const title = target.title || this.data?.assignments?.flatMap((a) => a.topics).flatMap((t) => t.units).find((u) => u.id === target.moduleId)?.title || 'ein Modul';
     const go = () => {
       sessionSet(OPEN_KEY, JSON.stringify({ token: this.token, linkId: target.linkId, moduleId: target.moduleId }));
@@ -916,11 +922,13 @@ export class ClassbookStudent {
     workspace.start({
       key: 's:all',
       onOpen: async (tab) => {
+        if (tab.kind === 'own') { await openOwnTab(tab, (text, type) => this.app.showToast(text, type)); return; }
         if (tab.token) { this._useBook(tab.token); this.data = this.all?.get(tab.token) || null; }
         if (tab.kind === 'view') { await this._openView(tab.view, tab.viewId); return; }
         await this._enter(tab.linkId, tab.mode || null, tab.moduleId || null, null, { fromTab: true });
       },
       onHome: () => backToClassbook(),
+      onNew: () => this._newOwn(),
     });
     workspace.markHome();
     const name = ok[0].data.name;
@@ -942,7 +950,9 @@ export class ClassbookStudent {
           ${exams}
           ${tree ? `<div class="cb-tree">${tree}</div>` : '<p class="hint">Gerade sind keine Aufgaben freigegeben.</p>'}
         </details>`;
-      }).join('')}`);
+      }).join('')}
+      ${ownSheetsSection(ico)}`);
+    void fillOwnSheets(el, { toast: (text, type) => this.app.showToast(text, type) });
     const sectionOf = (node) => node.closest('[data-cb-token]')?.dataset.cbToken;
     const use = (token) => { this._useBook(token); this.data = this.all.get(token); };
     el.querySelectorAll('[data-start]').forEach((btn) => btn.addEventListener('click', (e) => {
@@ -1079,6 +1089,11 @@ export class ClassbookStudent {
   }
 
   /** Aufgabe starten – ganz oder nur ein Modul; ohne Modus der erste der Zuweisung. */
+  /** ＋ in der Tab-Leiste: neues eigenes Blatt, auch mitten in einer Aufgabe (die bleibt als Tab offen). */
+  async _newOwn() {
+    try { await newOwnSheet(); } catch (err) { this.app.showToast(err.message || String(err), 'error'); }
+  }
+
   /** Tafelbild oder Lehrerlösung der Lehrkraft ansehen – in einem eigenen Tab. */
   async _openView(view, id) {
     const board = await post(`${encodeURIComponent(this.token)}/${view}/${encodeURIComponent(id)}`, { ticket: classbookSession()?.ticket }).catch(() => null);

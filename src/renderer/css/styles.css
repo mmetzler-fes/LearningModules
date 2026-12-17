@@ -7202,7 +7202,11 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 .cr-range { margin-bottom: 6px; }
 
 /* Eigene Blätter der Schüler (js/views/own-sheets.js) – nur auf dem Gerät */
-.own-sheets-hint { margin-top: -4px; }
+.ws-new { flex: 0 0 auto; width: 44px; height: calc(var(--lm-ws-top) - 8px); margin-bottom: 4px; border: none; border-radius: 10px; background: transparent; color: #fff; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; }
+.ws-new:hover { background: rgba(255, 255, 255, 0.14); }
+.ws-new svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.own-files .own-sheets, .own-files .own-sheets-actions, .own-files .own-sheets-hint { margin-left: 22px; }
+.own-sheets-hint { margin-top: 4px; }
 .own-sheet-row-actions { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .own-sheet-row-actions .btn-sm { padding: 2px 8px; }
 .own-sheets-actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0 4px; }

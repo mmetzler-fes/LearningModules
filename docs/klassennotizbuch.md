@@ -411,7 +411,9 @@ Erstanmeldung offen ist.
   „abgegeben“.
 - **📈 Meine Ergebnisse** und **✍️ Meine Blätter** – ein Blatt öffnet sich zum
   Weiterschreiben. Ergebnisse und Blätter aus Klassenarbeiten stehen hier nicht.
-- **✍️ Eigene Blätter** (seit 2026-11-28, js/views/own-sheets.js) – Schüler legen selbst Blätter an:
+- **📁 Eigene Dateien** (js/views/own-sheets.js; auch unter „Alle meine Klassen“) – Schüler legen selbst Blätter an,
+  hier oder mit **＋** in der Tab-Leiste, auch mitten in einer Aufgabe. Jedes Blatt hat seinen Tab; ✕ am Tab
+  **schließt** nur, das Blatt bleibt hier im Ordner. **Löschen** geht nur hier mit 🗑 und Rückfrage.
   Titel, Karo/Linien/Leer. Darauf schreiben sie mit dem Stift und fügen über ⊕ eigene Textblöcke,
   Tabellen und Bilder ein. Gespeichert **nur auf diesem Gerät** (IndexedDB, der Browser wird gebeten,
   nichts von selbst zu löschen) – kein Server, keine Sicherung, die Lehrkraft sieht sie nicht. Zum Sichern

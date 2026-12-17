@@ -7,6 +7,7 @@
 // Zum Sichern: ⬇ als .zlm-Datei (öffnet auch der lm-editor), 📂 holt eine solche Datei zurück.
 
 import { escapeHtml, escapeAttr } from '../utils.js';
+import { workspace } from '../workspace.js';
 import { icon } from '../../lm-editor/src/util/icons.js';
 
 const DB = 'lm-own-sheets';
@@ -88,24 +89,55 @@ const when = (iso) => {
   try { return new Date(iso).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: '2-digit', hour: '2-digit', minute: '2-digit' }); } catch (_) { return ''; }
 };
 
-/** HTML des Bereichs (Liste kommt aus IndexedDB, daher erst nach dem Laden: fillOwnSheets). */
+// „Eigene Dateien“ auf- oder zugeklappt – gemerkt auf diesem Gerät, zunächst zu.
+const OPEN_KEY = 'lm_own_open';
+const folderOpen = () => { try { return localStorage.getItem(OPEN_KEY) === '1'; } catch (_) { return false; } };
+const keepOpen = (on) => { try { localStorage.setItem(OPEN_KEY, on ? '1' : '0'); } catch (_) { /* egal */ } };
+
+/** 📁 Ordner „Eigene Dateien“ auf Home: alle Blätter, auch die ohne offenen Tab (Liste kommt aus IndexedDB: fillOwnSheets). */
 export function ownSheetsSection(ico) {
-  return `<h3 class="cb-section">${ico('pen')} Eigene Blätter</h3>
-    <p class="hint own-sheets-hint">Nur auf diesem Gerät – nicht auf dem Server gesichert. Deine Lehrkraft sieht sie nicht. Wichtiges sicherst du mit ⬇ als Datei.</p>
+  return `<details class="cb-book-tree own-files" data-own-files ${folderOpen() ? 'open' : ''}>
+    <summary><span class="cb-twisty" aria-hidden="true"></span><span class="nb-icon" aria-hidden="true">${ico('folder')}</span>
+      <span class="cb-row-title">Eigene Dateien</span><span class="nb-meta" data-own-count></span></summary>
     <div class="own-sheets" data-own-sheets><p class="hint">…</p></div>
     <div class="own-sheets-actions">
       <button type="button" class="btn btn-secondary btn-sm" data-own-new>${icon('plus')} Neues Blatt</button>
       <button type="button" class="btn btn-secondary btn-sm" data-own-import title="Eine gesicherte .zlm-Datei wieder als eigenes Blatt öffnen">${icon('folder')} Datei öffnen</button>
-    </div>`;
+    </div>
+    <p class="hint own-sheets-hint">Nur auf diesem Gerät – nicht auf dem Server gesichert. Deine Lehrkraft sieht sie nicht. Wichtiges sicherst du mit ⬇ als Datei.</p>
+  </details>`;
+}
+
+const tabId = (id) => `own|${id}`;
+/** Öffnen: mit Arbeitsfläche in einem eigenen Tab (schon offen: nach vorn), sonst wie bisher darüber. */
+const openSheet = (sheet, onClose) => (workspace.on
+  ? workspace.openTab({ id: tabId(sheet.id), kind: 'own', sheetId: sheet.id, title: sheet.title, icon: '✍️' })
+  : openOwnSheet(sheet.id, { onClose }));
+
+/** ＋ in der Tab-Leiste und „Neues Blatt“: Titel fragen, anlegen, öffnen. */
+export async function newOwnSheet({ onCreated = null } = {}) {
+  if (document.querySelector('.own-sheet-dialog')) return;
+  const res = await askNew();
+  if (!res) return;
+  const now = new Date().toISOString();
+  const sheet = { id: newId(), title: res.title, pattern: res.pattern, spec: baseSpec(res.title, res.pattern), state: null, created: now, modified: now };
+  await putSheet(sheet);
+  askPersist();
+  keepOpen(true);
+  await onCreated?.();
+  await openSheet(sheet, onCreated);
 }
 
 /** Bereich füllen und bedienbar machen. `toast(text, type)`. */
 export async function fillOwnSheets(root, { toast = () => {} } = {}) {
-  const box = root.querySelector('[data-own-sheets]');
-  if (!box) return;
+  // Home wird neu gezeichnet, die Klicks hängen an `root`: Die Liste jedes Mal frisch suchen.
   const paint = async () => {
+    const box = root.querySelector('[data-own-sheets]');
+    if (!box) return;
     let list = [];
     try { list = await listSheets(); } catch (err) { box.innerHTML = `<p class="hint">${escapeHtml(err.message)}</p>`; return; }
+    const count = root.querySelector('[data-own-count]');
+    if (count) count.textContent = list.length ? `${list.length} ${list.length === 1 ? 'Blatt' : 'Blätter'}` : '';
     box.innerHTML = list.length
       ? `<ul class="cb-list">${list.map((s) => `<li data-own-id="${escapeAttr(s.id)}">
           <button type="button" class="cb-unit" data-own-open>${icon('document')} ${escapeHtml(s.title)}</button>
@@ -115,6 +147,7 @@ export async function fillOwnSheets(root, { toast = () => {} } = {}) {
           <button type="button" class="btn btn-secondary btn-sm" data-own-delete title="Löschen">🗑</button></span></li>`).join('')}</ul>`
       : '<p class="hint">Noch keine eigenen Blätter.</p>';
   };
+  root.querySelector('[data-own-files]')?.addEventListener('toggle', (e) => keepOpen(e.target.open));
   await paint();
   if (root.dataset.ownWired) return;
   root.dataset.ownWired = '1';
@@ -124,16 +157,10 @@ export async function fillOwnSheets(root, { toast = () => {} } = {}) {
     const id = b.closest('[data-own-id]')?.dataset.ownId;
     try {
       if (b.hasAttribute('data-own-new')) {
-        const res = await askNew();
-        if (!res) return;
-        const now = new Date().toISOString();
-        const sheet = { id: newId(), title: res.title, pattern: res.pattern, spec: baseSpec(res.title, res.pattern), state: null, created: now, modified: now };
-        await putSheet(sheet);
-        askPersist();
-        await paint();
-        await openOwnSheet(sheet.id, { onClose: paint });
+        await newOwnSheet({ onCreated: paint });
       } else if (b.hasAttribute('data-own-open') && id) {
-        await openOwnSheet(id, { onClose: paint });
+        const sheet = await getSheet(id);
+        if (sheet) await openSheet(sheet, paint); else await paint();
       } else if (b.hasAttribute('data-own-rename') && id) {
         const sheet = await getSheet(id);
         const res = sheet && await askNew({ title: sheet.title, rename: true });
@@ -142,12 +169,14 @@ export async function fillOwnSheets(root, { toast = () => {} } = {}) {
         const head = spec.content?.find((x) => x?.id === 'own-title');
         if (head) head.text = res.title;
         await putSheet({ ...sheet, title: res.title, spec, modified: new Date().toISOString() });
+        workspace.retitle(tabId(id), res.title);
         await paint();
       } else if (b.hasAttribute('data-own-delete') && id) {
         const sheet = await getSheet(id);
         const ask = `„${sheet?.title || 'Blatt'}“ endgültig löschen? Es gibt keine Sicherung.`;
         if (!(await (window.appConfirm ? window.appConfirm(ask) : Promise.resolve(confirm(ask))))) return;
         await deleteSheet(id);
+        workspace.drop(tabId(id));
         await paint();
       } else if (b.hasAttribute('data-own-export') && id) {
         await exportSheet(await getSheet(id));
@@ -193,8 +222,20 @@ export async function openOwnSheet(id, { onClose = null } = {}) {
         return true;
       },
     },
-    onClose: () => { onClose?.(); },
+    onClose: () => {
+      onClose?.();
+      // ✕ schließt das Blatt: zurück zu 🏠 – der Tab bleibt, das Blatt liegt in „Eigene Dateien“.
+      if (workspace.on && workspace.active === tabId(id) && !workspace.busy) void workspace.home();
+    },
   });
+}
+
+/** Tab eines eigenen Blatts öffnen (onOpen der Arbeitsfläche); gibt es das Blatt nicht mehr, verschwindet der Tab. */
+export async function openOwnTab(tab, toast = () => {}) {
+  try { await openOwnSheet(tab.sheetId); } catch (err) {
+    toast(`${tab.title}: ${err.message}`, 'error');
+    setTimeout(() => { void workspace.close(tab.id); }, 0);
+  }
 }
 
 /** Als .zlm (lm-editor) herunterladen: Grundblatt + Ebene. */

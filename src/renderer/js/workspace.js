@@ -87,9 +87,10 @@ class Workspace {
 
   /**
    * Leiste zeigen. `key`: Speicherort der Tabs (z. B. „s:<Klassenbuch-Token>“, „t:<Lehrkraft>“);
-   * `onOpen(tab)`: Tab öffnen; `onHome()`: Home zeigen.
+   * `onOpen(tab)`: Tab öffnen; `onHome()`: Home zeigen; `onNew()`: ＋ neben den Tabs (ohne: kein ＋).
    */
-  start({ key, onOpen, onHome, hideEmpty = false }) {
+  start({ key, onOpen, onHome, onNew = null, hideEmpty = false }) {
+    this.onNew = onNew;
     this.hideEmpty = hideEmpty;
     if (this.key !== key) {
       // Neu geladen (gleicher Browser-Tab): dieses Blatt danach wieder öffnen (reopenAfterUpdate).
@@ -150,6 +151,26 @@ class Workspace {
       while (this.tabs.length > MAX_TABS) this.tabs.splice(this.tabs.findIndex((t) => t.id !== tab.id), 1);
     }
     this.active = tab.id;
+    this._save();
+    this.render();
+  }
+
+  /** Tab anlegen (falls es ihn noch nicht gibt) und öffnen – auch aus einem anderen Tab heraus. */
+  async openTab(tab) {
+    if (!this.on || this.busy) return;
+    const before = this.active;
+    if (!this.tabs.some((t) => t.id === tab.id)) {
+      this.mark(tab);
+      this.active = before;
+    }
+    await this.open(tab.id);
+  }
+
+  /** Neuer Name – der aktive Tab bleibt. */
+  retitle(id, title) {
+    const i = this.tabs.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    this.tabs[i] = { ...this.tabs[i], title };
     this._save();
     this.render();
   }
@@ -256,6 +277,7 @@ class Workspace {
           <button type="button" class="ws-tab-close" data-close="${escapeAttr(t.id)}" title="Tab schließen" aria-label="${escapeAttr(`${t.title} schließen`)}">✕</button>
         </div>`).join('')}
       </div>
+      ${this.onNew ? '<button type="button" class="ws-new" title="Neues eigenes Blatt" aria-label="Neues eigenes Blatt"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>' : ''}
       <button type="button" class="ws-more" hidden title="Alle offenen Dokumente" aria-label="Alle offenen Dokumente">⋯</button>
       <button type="button" class="ws-feedback" title="Feedback: Fehler oder Wunsch melden" aria-label="Feedback"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H10l-5 4v-4H4zM8 9.5h8M8 12.5h5"/></svg></button>`;
     this.bar.querySelector('.ws-home').addEventListener('click', () => this.home());
@@ -268,6 +290,7 @@ class Workspace {
       this.close(b.dataset.close);
     }));
     this.bar.querySelector('.ws-more').addEventListener('click', (e) => this._menu(e.currentTarget));
+    this.bar.querySelector('.ws-new')?.addEventListener('click', () => { if (!this.busy) void this.onNew(); });
     this.bar.querySelector('.ws-feedback').addEventListener('click', () => window.lmOpenFeedback?.());
     this._fit();
   }

@@ -1370,6 +1370,9 @@ export class BrowserApi {
     return this._fetch(`/api/results/${encodeURIComponent(resultId)}/grade`, { method: 'POST', body: JSON.stringify(body) });
   }
   /** Musterlösung zu einer Antwort der Abgabe: SQL-Labor { preset }, Antwortfeld/Zeichnung { answer: { lab, format, solution, blocks } } */
+  getResultTasks(resultId) {
+    return this._fetch(`/api/results/${encodeURIComponent(resultId)}/tasks`);
+  }
   getResultLab(resultId, blockId) {
     return this._fetch(`/api/results/${encodeURIComponent(resultId)}/lab/${encodeURIComponent(blockId)}`);
   }

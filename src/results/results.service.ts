@@ -5,6 +5,7 @@ import { isTestStudent } from '../classes/test-student';
 import { Result } from '../core/entities/result.entity';
 import { LearningModule } from '../core/entities/learning-module.entity';
 import { rescoreExam } from './exam-points';
+import { examTasks } from './exam-tasks';
 import { ClassesService } from '../classes/classes.service';
 import { isExpired } from '../classes/retention';
 
@@ -166,6 +167,17 @@ export class ResultsService {
     result.payload = { ...(result.payload || {}), grading, details: details2, percentage: next.percentage };
     await this.resultRepo.save(result);
     return resultView(result);
+  }
+
+  /** Aufgaben (Nummer, Titel, Text) zu den Antworten einer Abgabe – nur für die Lehrkraft der Abgabe (exam-tasks.ts). */
+  async tasks(id: string, user: any) {
+    const result = await this.resultRepo.findOne({ where: { id } });
+    if (!result) throw new NotFoundException('Ergebnis nicht gefunden.');
+    if (user?.role !== 'admin' && result.teacherId !== user?.userId) throw new ForbiddenException('Nicht dein Ergebnis.');
+    const details: any[] = Array.isArray(result.payload?.details) ? result.payload.details : [];
+    const docIds = [...new Set(details.map((a) => a?.inDoc).filter(Boolean).map(String))];
+    const docs = docIds.length ? await this.moduleRepo.find({ where: { id: In(docIds) } }) : [];
+    return examTasks(docIds.map((d) => docs.find((x) => x.id === d)).filter(Boolean));
   }
 
   /**

@@ -1,4 +1,5 @@
 import { escapeHtml, escapeAttr } from '../utils.js';
+import { renderDocSpecHtml, richText } from '../../lm-editor/src/doc/docspec.js';
 
 /** Farbe einer Antwort: nach den Punkten (auch die der Lehrkraft), sonst richtig/falsch. */
 function detailMark(d) {
@@ -60,6 +61,36 @@ export async function renderRetentionNotice(app, container) {
 /** Punkte deutsch: 0,5 statt 0.5, ohne überflüssige Nullen. */
 const fmtPts = (n) => String(Math.round(Number(n) * 100) / 100).replace('.', ',');
 
+/** Dokumente, aus denen die Antworten stammen – gleiche Klassenarbeit, gleicher Schlüssel. */
+const examDocsKey = (r) => [...new Set((r.details || []).map((d) => d?.inDoc).filter(Boolean))].sort().join(',');
+
+/** Aufgabentext wie im Blatt. */
+function taskText(blocks) {
+  const el = document.createElement('div');
+  el.className = 'result-task-text';
+  el.innerHTML = renderDocSpecHtml({ content: blocks });
+  return el;
+}
+
+/** Punkte und Farbe einer Aufgabe aus ihren Antworten (mehrere Teile: auf halbe Punkte abgerundet wie in scoreRun). */
+function taskScore(task, answers) {
+  const counted = answers.filter((d) => !d.informational && !d.appReported);
+  if (!counted.length) return { state: '', icon: 'ℹ️', text: '' };
+  const open = counted.filter((d) => d.pending && !d.graded);
+  const withPts = counted.filter((d) => d.pts);
+  const sum = (list, k) => list.reduce((s, d) => s + (Number(d.pts[k]) || 0), 0);
+  const max = sum(withPts, 'max');
+  let got = sum(withPts.filter((d) => !open.includes(d)), 'earned');
+  // Teilen sich die Antworten genau die Punkte dieser Aufgabe, rundet scoreRun ihre Summe ab.
+  if (withPts.length > 1 && task?.points && Math.abs(max - task.points) < 0.1) got = Math.floor(got * 2 + 0.05) / 2;
+  const shownMax = task?.points && Math.abs(max - task.points) < 0.1 ? task.points : max;
+  const text = !withPts.length ? '' : open.length === counted.length ? `offen / ${fmtPts(shownMax)} P` : `${fmtPts(got)}${open.length ? ' + offen' : ''} / ${fmtPts(shownMax)} P`;
+  if (open.length) return { state: 'open', icon: '⏳', text };
+  const marks = counted.map(detailMark);
+  const state = marks.every((m) => m === 'correct') ? 'correct' : marks.every((m) => m === 'wrong') ? 'wrong' : 'partial';
+  return { state, icon: state === 'correct' ? '✅' : state === 'wrong' ? '❌' : '◐', text };
+}
+
 export class ResultsView {
   constructor(app) {
     this.app = app;
@@ -74,6 +105,8 @@ export class ResultsView {
     // Welche Gruppen offen sind, ueberlebt ein refresh() - sonst klappt beim
     // Loeschen eines Durchlaufs die ganze Liste wieder zu.
     this._openGroups = new Set();
+    // Aufgaben der Klassenarbeiten (examTasksOf), je Dokument.
+    this._examTasks = new Map();
 
     this._bindEvents();
   }
@@ -489,8 +522,14 @@ export class ResultsView {
         } finally { btn.disabled = false; }
       });
     });
-    // Klassenarbeit: Punkte der Lehrkraft je Antwort (Antwortfelder, Zeichnungen; SQL-Labor zum Nachbessern).
-    if (r.mode === 'exam') this._gradingControls(card, r, onDeleted, onGraded);
+    // Klassenarbeit: Punkte der Lehrkraft je Antwort (Antwortfelder, Zeichnungen; SQL-Labor zum Nachbessern),
+    // alles unter der Aufgabe, zu der es gehört.
+    if (r.mode === 'exam') {
+      this._gradingControls(card, r, onDeleted, onGraded);
+      const known = this._examTasks.get(examDocsKey(r));
+      if (known) this._groupByTask(card, r, known);
+      else this.examTasksOf(r).then((info) => this._groupByTask(card, r, info));
+    }
 
     card.querySelector('.btn-delete-result').addEventListener('click', async () => {
       await this.app.api.deleteQuizResult(r.id);
@@ -498,6 +537,75 @@ export class ResultsView {
       onDeleted();
     });
     return card;
+  }
+
+  /**
+   * Aufgaben (Nummer, Titel, Text) zu den Antworten einer Klassenarbeit, je Dokument einmal geladen.
+   * Gibt es das Dokument nicht mehr, ist die Liste leer – dann bleiben die Antworten ohne Nummer.
+   */
+  async examTasksOf(r, { fresh = false } = {}) {
+    const key = examDocsKey(r);
+    if (!fresh && this._examTasks.has(key)) return this._examTasks.get(key);
+    const res = key ? await this.app.api.getResultTasks(r.id).catch(() => null) : null;
+    const info = { tasks: new Map((res?.tasks || []).map((x) => [x.key, x])), byModule: res?.byModule || {} };
+    if (!key || res?.tasks) this._examTasks.set(key, info);
+    return info;
+  }
+
+  /** Antworten einer Klassenarbeit unter ihre Aufgaben ordnen: je Aufgabe aufklappbar mit Nummer, Text und Punkten. */
+  _groupByTask(card, r, info) {
+    const list = card.querySelector('.result-detail-list');
+    if (!list || list.querySelector('.result-task')) return;
+    const groups = [];
+    list.querySelectorAll('.result-detail-item[data-di]').forEach((item) => {
+      const d = r.details[Number(item.dataset.di)];
+      const task = info.tasks.get(info.byModule[String(d.moduleId || '')]) || null;
+      const same = task && groups.find((g) => g.task === task);
+      if (same) { same.items.push(item); same.answers.push(d); } else groups.push({ task, items: [item], answers: [d] });
+    });
+    // Überschriften darüber („1.1 ERM“) einmal, bevor ihre erste Teilaufgabe kommt.
+    const shown = new Set(groups.map((g) => g.task?.key));
+    const chain = (task) => {
+      const p = info.tasks.get(task?.parent);
+      if (!p || shown.has(p.key)) return;
+      chain(p);
+      shown.add(p.key);
+      const head = document.createElement('div');
+      head.className = 'result-task-parent';
+      head.innerHTML = `<div class="result-task-parent-title"><span class="result-task-no">${escapeHtml(p.no)}</span> ${richText(p.title)}</div>`;
+      if (p.blocks.length) {
+        const text = document.createElement('details');
+        text.dataset.key = `text:${p.key}`;
+        text.innerHTML = '<summary>Text zur Aufgabe</summary>';
+        text.appendChild(taskText(p.blocks));
+        head.appendChild(text);
+      }
+      list.appendChild(head);
+    };
+    groups.forEach(({ task, items, answers }, i) => {
+      chain(task);
+      const s = taskScore(task, answers);
+      const box = document.createElement('details');
+      box.className = `result-task ${s.state}${items.length === 1 ? ' result-task-single' : ''}`;
+      box.dataset.key = task ? `task:${task.key}` : `answer:${i}`;
+      const d = answers[0];
+      const title = task ? richText(task.title) : escapeHtml(d.moduleName || d.moduleTitle || d.title || 'Aufgabe');
+      const no = task ? task.no : info.tasks.size ? '' : `${i + 1}.`;
+      box.innerHTML = `<summary><span class="result-detail-icon">${s.icon}</span>
+        <span class="result-task-title">${no ? `<span class="result-task-no">${escapeHtml(no)}</span> ` : ''}${title}</span>
+        <span class="result-task-pts">${s.text}</span></summary>`;
+      if (task?.blocks.length) box.appendChild(taskText(task.blocks));
+      box.append(...items);
+      list.appendChild(box);
+    });
+    const bar = document.createElement('div');
+    bar.className = 'result-task-bar';
+    bar.innerHTML = `<button type="button" class="btn btn-secondary btn-sm" data-all="1">Alle Aufgaben aufklappen</button>
+      <button type="button" class="btn btn-secondary btn-sm" data-all="">Alle zuklappen</button>`;
+    bar.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+      list.querySelectorAll('details.result-task').forEach((x) => { x.open = !!b.dataset.all; });
+    }));
+    list.prepend(bar);
   }
 
   /** Musterlösung eines Antwortfelds bzw. einer Zeichnung: eigene Lösung des Labors + Lösungskästen der Aufgabe. */
@@ -555,6 +663,9 @@ export class ResultsView {
         Object.assign(r, res);
         const fresh = this._renderResultCard(r, onChanged, onGraded);
         fresh.querySelector('details.result-details')?.setAttribute('open', '');
+        // Was aufgeklappt war, bleibt nach dem Speichern offen.
+        const open = new Set([...card.querySelectorAll('details[data-key]')].filter((x) => x.open).map((x) => x.dataset.key));
+        fresh.querySelectorAll('details[data-key]').forEach((x) => { x.open = open.has(x.dataset.key); });
         card.replaceWith(fresh);
         onGraded?.(r);
         this.app.showToast(`Gespeichert – Summe ${fmtPts(res.score)} / ${fmtPts(res.totalQuestions)} P.`, 'success');

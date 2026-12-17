@@ -37,6 +37,12 @@ export class ResultsController {
     return this.resultsService.grade(id, req.user, body);
   }
 
+  /** Aufgaben des Blatts zu den Antworten einer Klassenarbeit: Nummer, Titel und Text. */
+  @Get(':id/tasks')
+  async tasks(@Param('id') id: string, @Request() req: any) {
+    return this.resultsService.tasks(id, req.user);
+  }
+
   /** SQL-Labor einer Abgabe: Vorgabe mit Musterlösung, damit die Lehrkraft Abgabe und Lösung vergleichen kann. */
   @Get(':id/lab/:blockId')
   async labPreset(@Param('id') id: string, @Param('blockId') blockId: string, @Request() req: any) {

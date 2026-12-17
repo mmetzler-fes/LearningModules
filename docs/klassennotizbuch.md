@@ -472,6 +472,9 @@ Lernthemas bzw. der Zuweisung und unter **📝 Klassenarbeiten**:
 - **🧪 Ausprobieren** – öffnet die Klassenarbeit als 🧪 Vorschau in einem neuen Tab, ohne das übrige Klassennotizbuch;
   sie steht dort auch bei ○ (mit „für Schüler noch aus“); du schreibst sie wie ein Schüler. Das zählt nicht mit,
   steht nicht in der Abgabeliste und lässt sich beliebig wiederholen; **🧹 Vorschau zurücksetzen** löscht es.
+- **📊 Ergebnisse und Blätter** – je Schüler eine Zeile, je Aufgabe eine Spalte mit Nummer und Titel wie im Blatt. Ein Klick
+  auf den Schüler zeigt seine Antworten nach Aufgaben geordnet; jede Aufgabe (Text, Antwort, Punkte) und der Vergleich mit
+  der Musterlösung lassen sich einzeln auf- und zuklappen. Nummern und Texte kommen aus dem jetzigen Stand des Blatts.
 
 Die Schüler sehen eine Klassenarbeit also nur mit **●**, erzeugtem Link und aktivem Link; **⏸ Deaktivieren** unter
 📝 Klassenarbeiten nimmt sie wieder weg. Über das Klassennotizbuch kommen sie mit Name und PIN hinein – sicherer als

@@ -2,6 +2,7 @@ import { workBadges, bindWorkCompare } from './work-compare.js';
 import { escapeHtml, escapeAttr, copyClassbookOneNote, copyQrSvgAsPng, copyShareSheetAsPng, scrollIntoOwnView } from '../utils.js';
 import { openTagDialog } from './tags.js';
 import { nestEmbedded, contentCounts, contentText } from '../../lm-editor/src/doc/doc-quiz.js';
+import { richText } from '../../lm-editor/src/doc/docspec.js';
 import { isDocLike, topicIcon } from '../quiz-usage.js';
 import { NotebookPreview } from './notebook-preview.js';
 
@@ -36,6 +37,14 @@ const best = (list) => {
   const graded = list.filter((r) => r.totalQuestions);
   return graded.length ? Math.max(...graded.map((r) => r.percentage || 0)) : null;
 };
+/** Aufgabentitel ohne Auszeichnung (fett, Formeln …) für Tabellenkopf und Tooltip. */
+function plainTitle(text) {
+  const tpl = document.createElement('template');
+  tpl.innerHTML = richText(text).replace(/<br\s*\/?>/g, ' ');
+  tpl.content.querySelectorAll('annotation').forEach((x) => x.remove());
+  return tpl.content.textContent.replace(/\s+/g, ' ').trim();
+}
+
 const pct = (v) => (v === null ? '–' : `${v} %`);
 const pctClass = (v) => (v === null ? '' : v >= 70 ? 'good' : v >= 40 ? 'medium' : 'poor');
 const date = (iso) => (iso ? new Date(iso).toLocaleDateString('de-DE') : '–');
@@ -430,7 +439,7 @@ export class ClassResultsView {
    * Klassenarbeit: je Schüler eine Zeile, je Aufgabe eine Spalte mit Punkten (bzw. ✓/✗), dazu die Summe.
    * Gezählt wird die letzte Abgabe (ein Wiedereinstieg ersetzt die frühere). Klick auf einen Schüler: alle Antworten.
    */
-  _examMatrix(test, rows) {
+  _examMatrix(test, rows, info = null) {
     const lastOf = (list) => list.reduce((a, r) => (new Date(r.timestamp) > new Date(a.timestamp) ? r : a));
     const graded = (r) => (r.details || []).filter((d) => !d.informational && !d.appReported);
     // Spalten: Aufgaben in der Reihenfolge der Abgaben, gleiche Aufgabe (Modul + Titel + Vorkommen) in einer Spalte.
@@ -446,8 +455,15 @@ export class ClassResultsView {
     const cols = [];
     const known = new Set();
     for (const r of test.results) for (const { key, d } of keyed(r)) {
-      if (!known.has(key)) { known.add(key); cols.push({ key, title: d.moduleName || d.moduleTitle || d.title || 'Aufgabe' }); }
+      if (known.has(key)) continue;
+      known.add(key);
+      // Nummer und Titel der Aufgabe im Blatt; ohne Dokument der Titel der Antwort.
+      const task = info?.tasks.get(info.byModule[String(d.moduleId || '')]);
+      const own = d.moduleName || d.moduleTitle || d.title || 'Aufgabe';
+      cols.push({ key, task, own, no: task?.no, title: (task && plainTitle(task.title)) || own });
     }
+    // Mehrere Fragen in einer Aufgabe: im Kopf steht die Frage statt mehrmals desselben Aufgabentitels.
+    for (const c of cols) if (c.task && cols.filter((x) => x.task === c.task).length > 1) c.title = c.own;
     const fmt = (n) => String(Math.round(Number(n) * 100) / 100).replace('.', ',');
     const cell = (d) => {
       if (!d) return '<td class="cr-x-cell">–</td>';
@@ -468,7 +484,7 @@ export class ClassResultsView {
         ${cols.map((c) => cell(byKey.get(c.key))).join('')}</tr>`;
     }).join('');
     return `<div class="cr-x-wrap"><table class="class-students cr-table cr-x-table">
-        <thead><tr><th>Schüler</th><th>Summe</th>${cols.map((c, i) => `<th class="cr-x-head" title="${escapeAttr(c.title)}">${i + 1}. ${escapeHtml(c.title)}</th>`).join('')}</tr></thead>
+        <thead><tr><th>Schüler</th><th>Summe</th>${cols.map((c, i) => `<th class="cr-x-head" title="${escapeAttr(`${c.no || ''} ${c.title}`.trim())}"><span class="cr-x-no-label">${escapeHtml(c.no || `${i + 1}.`)}</span><span class="cr-x-title">${escapeHtml(c.title)}</span></th>`).join('')}</tr></thead>
         <tbody>${body}</tbody></table></div>`;
   }
 
@@ -2441,10 +2457,18 @@ export class ClassResultsView {
     // 🧪 Probeabgaben der Lehrkraft (Ausprobieren): eigene Tabelle, zählt nicht, lässt sich aber zum Üben bewerten.
     const trial = { results: (res.preview || []).filter((r) => r.linkId === linkId) };
     const trialRows = [...new Set(trial.results.map((r) => r.studentId))].map((key) => ({ key, label: '🧪 Testschüler' }));
+    // Aufgaben aus dem Blatt (Nummer, Titel, Text) – frisch, falls es inzwischen geändert wurde.
+    const infos = new Map();
+    for (const r of [...test.results, ...trial.results]) {
+      const key = [...new Set((r.details || []).map((x) => x?.inDoc).filter(Boolean))].sort().join(',');
+      if (key && !infos.has(key)) infos.set(key, r);
+    }
+    const loaded = await Promise.all([...infos.values()].map((r) => this.app.resultsView.examTasksOf(r, { fresh: true })));
+    const info = { tasks: new Map(loaded.flatMap((x) => [...x.tasks])), byModule: Object.assign({}, ...loaded.map((x) => x.byModule)) };
     const sheets = (Array.isArray(works) ? works : []).filter((w) => w.linkId === linkId);
     const when = (x) => new Date(x).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-    body.innerHTML = `${test.results.length ? this._examMatrix(test, rows) : '<p class="hint">Noch keine Abgabe. Wer gerade schreibt, steht ganz unten.</p>'}
-      ${trial.results.length ? `<div class="cr-exam-trial"><p class="hint">🧪 Ausprobiert – zählt nicht, zum Üben der Bewertung (Zeile anklicken):</p>${this._examMatrix(trial, trialRows)}</div>` : ''}
+    body.innerHTML = `${test.results.length ? this._examMatrix(test, rows, info) : '<p class="hint">Noch keine Abgabe. Wer gerade schreibt, steht ganz unten.</p>'}
+      ${trial.results.length ? `<div class="cr-exam-trial"><p class="hint">🧪 Ausprobiert – zählt nicht, zum Üben der Bewertung (Zeile anklicken):</p>${this._examMatrix(trial, trialRows, info)}</div>` : ''}
       ${sheets.length ? `<details class="cr-level cr-l2"><summary><span class="result-group-title">✍️ Blätter</span><span class="result-group-meta">${sheets.length}</span></summary>
         <ul class="cr-works-list">${sheets.sort((a, b) => a.studentName.localeCompare(b.studentName, 'de')).map((w) => `
           <li data-id="${escapeAttr(w.id)}"><span class="cr-work-title">${escapeHtml(w.studentName)} – ${escapeHtml(w.moduleTitle || 'Dokument')}</span>
@@ -2452,7 +2476,7 @@ export class ClassResultsView {
             ${workBadges(w)}
             <button type="button" class="btn btn-secondary btn-sm btn-work-open">👁 Ansehen</button></li>`).join('')}</ul></details>` : ''}`;
     this._bindExamMatrix(body, { results: [...test.results, ...trial.results] },
-      () => this._examMatrix(test, rows) + this._examMatrix(trial, trialRows));
+      () => this._examMatrix(test, rows, info) + this._examMatrix(trial, trialRows, info));
     bindWorkCompare(body, this.app, () => this._fillExamResults(d));
     body.querySelectorAll('.btn-work-open').forEach((btn) => btn.addEventListener('click', async () => {
       btn.disabled = true;

@@ -7362,3 +7362,28 @@ body.html-app-large iframe.lm-app-frame { border: 0; border-radius: 6px; }
 .result-code-tests { list-style: none; margin: 4px 0 0; padding: 0; font-size: 0.92em; }
 .result-code-tests li.ok { color: #166534; }
 .result-code-tests li.bad { color: #991b1b; }
+
+/* Klassenarbeit: Antworten je Aufgabe aufklappbar (results.js _groupByTask) */
+.cr-x-no-label { display: block; font-weight: 700; font-size: 1.15em; }
+.cr-x-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-weight: 400; }
+.result-task-bar { display: flex; gap: 8px; flex-wrap: wrap; }
+.result-task-parent { margin-top: 8px; }
+.result-task-parent-title { font-weight: 700; }
+.result-task-no { font-weight: 700; margin-right: 4px; font-variant-numeric: tabular-nums; }
+.result-task { border: 1px solid var(--border); border-left-width: 5px; border-radius: var(--radius-sm); background: var(--bg-primary); }
+.result-task.correct { border-left-color: #16a34a; }
+.result-task.partial { border-left-color: #f59e0b; }
+.result-task.wrong { border-left-color: #dc2626; }
+.result-task.open { border-left-color: #9ca3af; }
+.result-details .result-task > summary { display: flex; align-items: flex-start; gap: 10px; padding: 8px 12px; color: var(--text-primary); font-weight: 400; list-style: none; }
+.result-task > summary::-webkit-details-marker { display: none; }
+.result-task > summary::before { content: '▸'; color: var(--text-secondary); }
+.result-task[open] > summary::before { content: '▾'; }
+.result-task > summary:hover { background: var(--bg-secondary); }
+.result-task-title { flex: 1; min-width: 0; }
+.result-task:not([open]) .result-task-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.result-task-pts { font-weight: 600; white-space: nowrap; }
+.result-task > .result-detail-item { margin: 0 12px 10px; }
+.result-task-single > .result-detail-item > .result-detail-icon, .result-task-single .result-detail-pts { display: none; }
+.result-task-text { margin: 0 12px 10px; padding: 8px 12px; border-left: 3px solid var(--border); overflow-x: auto; }
+.result-task-text .docspec { margin: 0; padding: 0; }

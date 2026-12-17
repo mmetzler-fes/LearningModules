@@ -8,6 +8,7 @@ Wie in GoodNotes steht oben eine Leiste mit **🏠 Home** und je offenem Dokumen
 - **Home** zeigt den ganzen Baum des Klassennotizbuchs. Ein Dokument antippen öffnet es in einem Tab, gleich im Stift-Editor.
   Quizze ohne Dokument öffnen ebenfalls als Tab, in der normalen Quiz-Ansicht.
 - Tabs wechseln, schließen (✕) – alles ist gespeichert. Die Tabs bleiben auf dem Gerät erhalten.
+- Freigegebene Tafelbilder und Lehrerlösungen öffnen ebenfalls in einem eigenen Tab.
 - In der Klassenarbeit gibt es keine Tabs.
 - Über einen Link (`?l=`) öffnet das Blatt direkt, ohne Tabs.
 
@@ -23,7 +24,9 @@ Wie in GoodNotes steht oben eine Leiste mit **🏠 Home** und je offenem Dokumen
 
 ## Lehrkräfte
 
-- Jedes Dokument eines Lernthemas, das im Stift-Editor geöffnet wird, bekommt einen Tab. **Home** ist die App (Notizbuch).
+- Alles, was im Stift-Editor öffnet, bekommt einen eigenen Tab: Dokumente, Tafelbilder (je Klasse) und Schülerarbeiten.
+  Ist genau das schon offen, kommt sein Tab nach vorn. **Home** ist die App (Notizbuch).
+- Tabs mit Schülernamen gelten nur, bis die Seite neu geladen wird – im Browser gespeichert werden sie nicht.
 - Die Leiste erscheint erst mit dem ersten Tab.
 - Auch ein Modul im **Modul-Editor** ist ein Tab (✏️). 🏠 oder ein Menüpunkt der Seitenleiste führt
   zurück; der Stand bleibt als Entwurf gesichert und der Tab offen. Ein Klick auf den Tab macht ohne

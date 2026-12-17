@@ -869,6 +869,13 @@ export class LoginView {
           return;
         }
         try {
+          if (tab.kind === 'board') { await (await import('../ink/ink-open.js')).openClassBoard(api, tab); return; }
+          if (tab.kind === 'work') {
+            const work = await api.getWork(tab.workId);
+            if (!work?.id) throw new Error(work?.message || 'nicht gefunden');
+            await (await import('../ink/ink-open.js')).openStudentWork(api, work);
+            return;
+          }
           let all = await api.getTopicModules(tab.topicId).catch(() => null);
           if (!Array.isArray(all)) {
             const shared = await api.getSharedTopicView(tab.topicId).catch(() => null);
@@ -879,7 +886,7 @@ export class LoginView {
           const { openDocumentInk } = await import('../ink/ink-open.js');
           await openDocumentInk({
             mode: 'teacher', mod: { ...full, topicId: full.topicId || tab.topicId }, embedModule: (id) => all.find((m) => m.id === id) || null,
-            editable: !!tab.own, topicModules: all,
+            editable: !!tab.own, topicModules: all, fromTab: true,
           });
         } catch (err) {
           this.app.showToast(`${tab.title}: ${err.message}`, 'error');

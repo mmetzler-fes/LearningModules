@@ -312,6 +312,7 @@ export class NotebookPreview {
       // Dokumente: „✍️ Bearbeiten“ mit Stift, dazu das Lösungsblatt einblendbar
       // – nur mit der Freischaltung „Stift-Editor“.
       inkEdit: this.app.state.currentUser?.features?.includes('inkEditor') ? 'teacher' : null,
+      topicId: topic.id, // Tab im Stift-Editor, auch für genutzte Dokumente
       // Eigenes Lernthema: ⊕ im Stift-Editor fügt ins Dokument ein (wie „✍️ Stift“ oben).
       inkDocument: topic.isOwn ? {
         module: full, topicId: topic.id, modules,

@@ -134,7 +134,8 @@ class Workspace {
 
   _save() {
     if (!this.key) return;
-    write(this.key, { tabs: this.tabs, active: this.active });
+    // `private` (Arbeiten mit Schülernamen): nur im Speicher dieser Seite.
+    write(this.key, { tabs: this.tabs.filter((t) => !t.private), active: this.active });
     sessionWrite(this.key, this.active);
   }
 

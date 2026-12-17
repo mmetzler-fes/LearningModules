@@ -888,32 +888,11 @@ export class ClassResultsView {
 
   /** Tafelbild im Stift-Editor: gespeichert nur für diese Klasse, nicht im Dokument. */
   async _openBoard(topicId, moduleId) {
-    const classId = this._classId;
-    const api = this.app.api;
     try {
-      const [all, board] = await Promise.all([this.app.api.getTopicModules(topicId), this.app.api.getClassBoard(classId, moduleId)]);
-      if (failed(board)) throw new Error(board?.message || 'Tafelbild nicht abrufbar');
-      const modules = Array.isArray(all) ? all : [];
-      const mod = modules.find((x) => x.id === moduleId);
-      if (!mod) throw new Error('Das Dokument gibt es nicht mehr.');
-      // Das erste Speichern legt das Tafelbild an – dann erscheint sein Eintrag im Baum.
-      let listed = this._cb?.boards?.has(moduleId);
-      const refresh = () => this._call(Promise.resolve({ success: true }));
-      const { openDocumentInk } = await import('../ink/ink-open.js');
-      await openDocumentInk({
-        mode: 'teacher', mod, embedModule: (id) => modules.find((x) => x.id === id) || null,
-        title: `✍️ Tafelbild ${this._cb?.className || ''} – ${mod.title || 'Dokument'}`,
-        store: {
-          label: `im Tafelbild der Klasse ${this._cb?.className || ''}`,
-          load: async () => board.data || null,
-          async save(data) {
-            const res = await api.saveClassBoard(classId, moduleId, { data });
-            const ok = !failed(res) && res?.success === true;
-            if (ok && !listed) { listed = true; void refresh(); }
-            return ok;
-          },
-        },
-      });
+      const { openClassBoard } = await import('../ink/ink-open.js');
+      const listed = this._cb?.boards?.has(moduleId);
+      await openClassBoard(this.app.api, { classId: this._classId, className: this._cb?.className || '', topicId, moduleId,
+        onCreated: listed ? null : () => { void this._call(Promise.resolve({ success: true })); } });
     } catch (err) { this.app.showToast(`Tafelbild: ${err.message}`, 'error'); }
   }
 
@@ -924,8 +903,9 @@ export class ClassResultsView {
       const modules = Array.isArray(all) ? all : [];
       const mod = modules.find((x) => x.id === moduleId);
       if (!mod) throw new Error('Das Dokument gibt es nicht mehr.');
-      const { openDocumentInk } = await import('../ink/ink-open.js');
-      await openDocumentInk({ mode: 'teacher', mod, embedModule: (id) => modules.find((x) => x.id === id) || null, title: `🔑 Lehrerlösung – ${mod.title || 'Dokument'}` });
+      const { openDocumentInk, teacherInkGet } = await import('../ink/ink-open.js');
+      const own = (await teacherInkGet(moduleId))?.own === true;
+      await openDocumentInk({ mode: 'teacher', mod: { ...mod, topicId }, embedModule: (id) => modules.find((x) => x.id === id) || null, editable: own, topicModules: modules, showSolution: true });
     } catch (err) { this.app.showToast(`Lehrerlösung: ${err.message}`, 'error'); }
   }
 

@@ -91,7 +91,7 @@ export const lmHost = {
           await openDocumentInk({
             mode: inkMode, up, embedModule: options.embedModule || null, sourceEl: el, examMode: !!options.examMode, examRun: !!options.examRun, shuffleKey: options.shuffleKey || null,
             // Gespeichert wird das ganze Modul – daher das vollständige aus dem Lernthema.
-            mod: own ? { ...own.module, topicId: own.topicId } : { id: moduleId, title, content },
+            mod: own ? { ...own.module, topicId: own.topicId } : { id: moduleId, title, content, ...(options.topicId ? { topicId: options.topicId } : {}) },
             editable: !!own, topicModules: own?.modules || null, onSaved: own?.onSaved || null,
           });
         },

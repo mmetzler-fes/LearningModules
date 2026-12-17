@@ -565,7 +565,8 @@ export class ClassbookStudent {
     if (useTabs) {
       workspace.start({
         key: `s:${this.token}`,
-        onOpen: (tab) => this._enter(tab.linkId, tab.mode || null, tab.moduleId || null, null, { fromTab: true }),
+        onOpen: (tab) => (tab.kind === 'view' ? this._openView(tab.view, tab.viewId)
+          : this._enter(tab.linkId, tab.mode || null, tab.moduleId || null, null, { fromTab: true })),
         onHome: () => backToClassbook(),
       });
       workspace.markHome();
@@ -645,16 +646,7 @@ export class ClassbookStudent {
     el.querySelectorAll('[data-start]').forEach((btn) => btn.addEventListener('click', () => this._enter(btn.dataset.start, btn.dataset.mode || null, btn.dataset.module || null, btn)));
     el.querySelectorAll('[data-board], [data-solution-ink]').forEach((btn) => btn.addEventListener('click', async () => {
       btn.disabled = true;
-      const kind = btn.dataset.board ? 'boards' : 'solutions';
-      const id = btn.dataset.board || btn.dataset.solutionInk;
-      const board = await post(`${encodeURIComponent(this.token)}/${kind}/${encodeURIComponent(id)}`, { ticket: classbookSession()?.ticket }).catch(() => null);
-      try {
-        if (!board?.content) throw new Error(board?.message || 'Das ist gerade nicht freigegeben.');
-        const { openBoardView } = await import('../ink/ink-open.js');
-        await openBoardView(board, kind === 'boards' ? 'Tafelbild' : 'Lösung');
-      } catch (err) {
-        this.app.showToast(err.message, 'error');
-      }
+      await this._openView(btn.dataset.board ? 'boards' : 'solutions', btn.dataset.board || btn.dataset.solutionInk);
       btn.disabled = false;
     }));
     el.querySelectorAll('[data-gone-work]').forEach((btn) => btn.addEventListener('click', async () => {
@@ -925,6 +917,7 @@ export class ClassbookStudent {
       key: 's:all',
       onOpen: async (tab) => {
         if (tab.token) { this._useBook(tab.token); this.data = this.all?.get(tab.token) || null; }
+        if (tab.kind === 'view') { await this._openView(tab.view, tab.viewId); return; }
         await this._enter(tab.linkId, tab.mode || null, tab.moduleId || null, null, { fromTab: true });
       },
       onHome: () => backToClassbook(),
@@ -964,13 +957,7 @@ export class ClassbookStudent {
     el.querySelectorAll('[data-board], [data-solution-ink]').forEach((btn) => btn.addEventListener('click', async () => {
       const token = sectionOf(btn);
       use(token);
-      const kind = btn.dataset.board ? 'boards' : 'solutions';
-      const board = await post(`${encodeURIComponent(token)}/${kind}/${encodeURIComponent(btn.dataset.board || btn.dataset.solutionInk)}`, { ticket: classbookSession()?.ticket }).catch(() => null);
-      try {
-        if (!board?.content) throw new Error(board?.message || 'Das ist gerade nicht freigegeben.');
-        const { openBoardView } = await import('../ink/ink-open.js');
-        await openBoardView(board, kind === 'boards' ? 'Tafelbild' : 'Lösung');
-      } catch (err) { this.app.showToast(err.message, 'error'); }
+      await this._openView(btn.dataset.board ? 'boards' : 'solutions', btn.dataset.board || btn.dataset.solutionInk);
     }));
     el.querySelectorAll('[data-cb-only]').forEach((btn) => btn.addEventListener('click', async (e) => {
       e.preventDefault();
@@ -1092,6 +1079,20 @@ export class ClassbookStudent {
   }
 
   /** Aufgabe starten – ganz oder nur ein Modul; ohne Modus der erste der Zuweisung. */
+  /** Tafelbild oder Lehrerlösung der Lehrkraft ansehen – in einem eigenen Tab. */
+  async _openView(view, id) {
+    const board = await post(`${encodeURIComponent(this.token)}/${view}/${encodeURIComponent(id)}`, { ticket: classbookSession()?.ticket }).catch(() => null);
+    try {
+      if (!board?.content) throw new Error(board?.message || 'Das ist gerade nicht freigegeben.');
+      const { openBoardView } = await import('../ink/ink-open.js');
+      await openBoardView(board, view === 'boards' ? 'Tafelbild' : 'Lösung', { id: `${view}|${this.token}|${id}`, kind: 'view', view, viewId: id, token: this.token });
+    } catch (err) {
+      this.app.showToast(err.message, 'error');
+      if (this._el.classList.contains('hidden')) setTimeout(() => workspace.home(), 0);
+      else workspace.markHome();
+    }
+  }
+
   async _enter(linkId, mode, onlyModule, btn, { fromTab = false } = {}) {
     const s = classbookSession();
     // Ohne geladenes Klassennotizbuch (Tab nach dem Neuladen): erst Home laden, dann öffnen.

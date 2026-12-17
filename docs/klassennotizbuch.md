@@ -327,6 +327,11 @@ sehen sie wie das Tafelbild nur zum Ansehen. Den früheren Schalter „👁 Für
 gibt es nicht mehr: Was „für alle“ war, wurde beim Start in den Klassen
 freigegeben, denen das Lernthema zugewiesen ist.
 
+Ein Dokument öffnet im Stift-Editor als **Blatt**: ohne Lösungskästen, ohne deine Beschriftung und ohne deine
+Eingaben in Quizzen. **Lösung** (rechts oben) zeigt beides, geschrieben wird nur dort. Auf dem Blatt lassen sich
+Quizze und Labore vorführen, gespeichert wird davon nichts. Beim Wechsel zwischen Tabs bleibt die Fassung, neu
+geöffnet beginnt es mit dem Blatt. Der Umschalter über der Vorschau im Notizbuch wirkt genauso.
+
 - ⋯ am Tafelbild → **Als Lehrerlösung übernehmen** (nur eigene Dokumente).
 - ⋯ an der Lehrerlösung → **Als Start für das Tafelbild** (kopiert sie hinein).
 

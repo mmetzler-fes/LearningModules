@@ -8,6 +8,9 @@
 // über ihren Link (nur das Blatt), Lehrkräfte über den Renderer (dazu das
 // Lösungsblatt).
 
+// Je Dokument die zuletzt gewählte Fassung, solange die Seite offen ist – ein Tabwechsel kommt so zurück, wie er verlassen wurde.
+const lastVariant = new Map();
+
 /**
  * `mode`: 'teacher' | 'student'; `mod`: { id, title, content: { spec, kind } };
  * `up`: Zugang der Schüler ({ linkToken | quickToken, password, studentTicket });
@@ -20,16 +23,18 @@
  * „Weiter“ sie auswertet.
  * `editable` (Lehrkraft, eigenes Lernthema): Der Stift-Editor bleibt ihre Ebene (Lehrerlösung); dazu
  * „✏️ Vorlage bearbeiten“ (Modul-Editor) und „→ In die Schülervorlage übernehmen“ für eine Auswahl,
+ * `fromTab`: ein schon offener Tab kommt nach vorn (Fassung wie zuletzt), `showSolution`: gleich mit der Lösung,
+ * `tab`: eigener Tab der Arbeitsfläche { id, kind, title, icon, … } für alles, was nicht das Dokument selbst ist.
  * `onSaved(modul)` danach (mit dem neuen Inhalt). `topicModules`: Module des Lernthemas.
  */
 /**
  * Gespeicherte Beschriftung über die Ansicht `el` eines Dokuments legen (nur
  * zum Ansehen, lm-editor/src/ink/ink-view.js). Schüler mit Ausweis: der
  * Stand bei der Lehrkraft (ohne PIN-Abfrage – fehlt sie, bleibt es ohne);
- * sonst der auf diesem Gerät.
+ * sonst der auf diesem Gerät. Die der Lehrkraft ist ihre Lehrerlösung: zu sehen nur in der Fassung „Lösung“.
  */
 export async function showSavedInk(el, { mode, up = null, moduleId, landscape = false }) {
-  const [{ showInkView, hasPaperInk, mergeStands }, { savedInk }] = await Promise.all([
+  const [{ showInkView, removeInkView, hasPaperInk, mergeStands }, { savedInk }] = await Promise.all([
     import('../../lm-editor/src/ink/ink-view.js'),
     import('../../lm-editor/src/ink/ink-editor.js'),
   ]);
@@ -44,6 +49,16 @@ export async function showSavedInk(el, { mode, up = null, moduleId, landscape = 
     stand = (remote?.own && remote.data) || await savedInk(`${mode}:${moduleId}`);
   } else {
     stand = await savedInk(`${mode}:${moduleId}`);
+  }
+  if (mode === 'teacher') {
+    // Ihre Beschriftung ist die Lehrerlösung: zu sehen nur in der Fassung „Lösung“ (Umschalter über dem Blatt).
+    el._showSolutionInk = async (on) => {
+      if (on && hasPaperInk(stand)) return showInkView(el, stand, { landscape });
+      removeInkView(el);
+      return false;
+    };
+    const docEl = el.querySelector('.docspec');
+    if (!docEl || docEl.classList.contains('ds-hide-solutions')) { removeInkView(el); return false; }
   }
   if (!hasPaperInk(stand)) return false;
   // Erst messen, wenn die Ansicht auf der Seite steht.
@@ -101,7 +116,7 @@ let liveDefault = false;
 export function setStudentLiveInk(on) { liveDefault = !!on; }
 export const studentLiveInk = () => liveDefault;
 
-export async function openDocumentInk({ mode, mod, up = null, embedModule = null, store = null, title = null, sourceEl = null, editable = false, onSaved = null, topicModules = null, examMode = false, examRun = false, shuffleKey = null, live = liveDefault && mode === 'student' && !!sourceEl }) {
+export async function openDocumentInk({ mode, mod, up = null, embedModule = null, store = null, title = null, sourceEl = null, editable = false, onSaved = null, topicModules = null, examMode = false, examRun = false, shuffleKey = null, fromTab = false, showSolution = false, tab = null, live = liveDefault && mode === 'student' && !!sourceEl }) {
   const isDoc = (mod?.type || 'document') === 'document';
   if (live) {
     const { closeInkEditor } = await import('../../lm-editor/src/ink/ink-editor.js');
@@ -117,18 +132,30 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
     teacherLayer = opened.teacher?.layer || null;
   }
   // Eigenes Dokument der Lehrkraft: Die Beschriftung ist ihre 🔑 Lehrerlösung (gilt für alle Klassen).
-  let solutionTitle = null;
+  // In der Fassung „Blatt“ ist sie ausgeblendet, der Umschalter in der Leiste zeigt sie.
+  const solutionLayer = !store && mode === 'teacher' && isDoc;
+  let stand = null; // zuletzt geladener bzw. gespeicherter Stand der Lehrerlösung
   if (!store && mode === 'teacher') {
-    store = await teacherStore(mod.id);
-    if (store && !title) solutionTitle = `🔑 Lehrerlösung – ${mod.title || 'Dokument'}`;
+    const own = await teacherStore(mod.id);
+    if (own) {
+      store = {
+        ...own,
+        load: async () => (stand = await own.load()),
+        save: (data) => { stand = data; return own.save(data); },
+      };
+    }
   }
-  // Arbeitsfläche der Lehrkraft: ein Dokument aus einem Lernthema bekommt einen Tab (Tafelbild, Lösung u. Ä. nicht).
-  let wsTeacher = null;
-  if (mode === 'teacher' && !title && mod?.id && mod.topicId) {
+  // Arbeitsfläche: Alles, was im Stift-Editor öffnet, bekommt seinen Tab – gibt es ihn schon (gleiche id), kommt er nach vorn.
+  let wsHost = null;
+  let wsBefore = null; // Tab des Modul-Editors, aus dem geöffnet wurde
+  const wsTab = tab || (mode === 'teacher' && !title && mod?.id && mod.topicId
+    ? { id: `d|${mod.id}`, topicId: mod.topicId, moduleId: mod.id, own: !!editable, title: mod.title || 'Dokument', icon: '📄' } : null);
+  if (wsTab) {
     const { workspace } = await import('../workspace.js');
-    if (workspace.on && String(workspace.key).startsWith('t:')) {
-      wsTeacher = workspace;
-      workspace.mark({ id: `d|${mod.id}`, topicId: mod.topicId, moduleId: mod.id, own: !!editable, title: mod.title || 'Dokument', icon: '📄' });
+    if (workspace.on && (tab || String(workspace.key).startsWith('t:'))) {
+      wsHost = workspace;
+      wsBefore = String(workspace.active).startsWith('m|') ? workspace.active : null;
+      workspace.mark(wsTab);
     }
   }
   const [{ openInkEditor }, { H5pRenderer }, { captureForms, restoreForms }, { assignPathIds, pathId, ensureBlockIds }, { drawLayer }] = await Promise.all([
@@ -396,9 +423,15 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
       if (sourceEl && isDoc) void showSavedInk(sourceEl, { mode, up, moduleId: mod.id, landscape: paper.landscape });
       return;
     }
-    // Lehrkraft: Stift-Editor zu = zurück in der App (Home); der Tab bleibt.
-    if (wsTeacher && wsTeacher.active === `d|${mod.id}` && !wsTeacher.busy) wsTeacher.markHome();
-    if (sourceEl && lastForms) restoreForms(sourceEl, lastForms);
+    // Stift-Editor zu = zurück in der App (Home bzw. Modul-Editor); der Tab bleibt.
+    if (wsHost && wsHost.active === wsTab.id && !wsHost.busy) {
+      const editing = wsBefore && document.getElementById('view-create-module')?.classList.contains('active') && wsHost.tabs.find((t) => t.id === wsBefore);
+      if (editing) wsHost.mark(editing);
+      else if (String(wsHost.key).startsWith('s:')) void wsHost.home(); // Schüler: darunter liegt evtl. noch die vorige Aufgabe
+      else wsHost.markHome();
+    }
+    // Eingaben der Lehrerlösung bleiben in ihr – die Ansicht darunter kann gerade das leere Blatt zeigen.
+    if (sourceEl && lastForms && !solutionLayer) restoreForms(sourceEl, lastForms);
     // Die neue Beschriftung gleich in der Ansicht zeigen.
     if (sourceEl) void showSavedInk(sourceEl, { mode, up, moduleId: mod.id, landscape: paper.landscape });
   };
@@ -408,8 +441,9 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
   // Ebenso aus der Vorschau im Notizbuch: Dort steht die Fassung am Blatt selbst (Feedback 2026-12-11).
   const shown = sourceEl?.querySelector?.('.docspec');
   const solShown = (solBox?.checked && solToggle && solToggle.offsetParent !== null)
-    || (shown && !shown.classList.contains('ds-hide-solutions') && !!shown.querySelector('.ds-solution'));
-  const startVariant = mode === 'teacher' && solShown ? 'loesung' : 'blatt';
+    || (shown && !shown.classList.contains('ds-hide-solutions') );
+  const startVariant = mode === 'teacher' && (showSolution || (fromTab ? lastVariant.get(mod.id) === 'loesung' : solShown)) ? 'loesung' : 'blatt';
+  if (solutionLayer) lastVariant.set(mod.id, startVariant);
   // Wer schreibt hier? In der Leiste: Lehrkraft, Testschüler (Lehrkraft am Schülerlink) oder anonym (Feedback 2026-12-03).
   const role = (() => {
     if (mode === 'teacher') return 'Lehrkraft';
@@ -418,7 +452,7 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
     try { if (localStorage.getItem('lm_token') || sessionStorage.getItem('lm_token')) return 'Testschüler'; } catch (_) { /* Speicher gesperrt */ }
     return null;
   })();
-  const opened = openInkEditor({ title: title || solutionTitle || mod.title || 'Arbeitsblatt', key: `${mode}:${mod.id}`, loadPdf, variant: startVariant, solutions: isDoc && (mode === 'teacher' || JSON.stringify(content.spec || {}).includes('"type":"solution"')), laser: mode === 'teacher', paper, store, onClose, actions: [...runActions(), ...teacherActions()], side, noExport, role,
+  const opened = openInkEditor({ title: title || mod.title || 'Arbeitsblatt', key: `${mode}:${mod.id}`, loadPdf, variant: startVariant, solutions: isDoc && (mode === 'teacher' || JSON.stringify(content.spec || {}).includes('"type":"solution"')), laser: mode === 'teacher', paper, store, onClose, solutionLayer, solutionTitle: solutionLayer ? `🔑 Lehrerlösung – ${mod.title || 'Dokument'}` : '', onVariant: (v) => { if (solutionLayer) lastVariant.set(mod.id, v); }, actions: [...runActions(), ...teacherActions()], side, noExport, role,
     // Quizze auf PC, Tablet und Handy als ganze Seite (⤢) – Dokumente wie bisher (Handy: ganze Breite).
     fit: isDoc ? null : 'page' });
   // Schüler-Link: Anmeldung und Ansicht darunter waren bis hier verborgen (index.html, lm-boot) – weg damit,
@@ -566,7 +600,9 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
         const { solutionSpec, labStatesFromForms } = await import('./solution-sheet.js');
         // Laborstände der Lehrerlösung
         const root = document.querySelector('.ink-overlay');
-        const states = !root ? {} : labStatesFromForms(captureForms(root));
+        // Aus der gespeicherten Lösung: Zu sehen sein kann gerade das leere Blatt.
+        const forms = stand ? stand.forms : root && lastVariant.get(mod.id) === 'loesung' ? captureForms(root) : null;
+        const states = labStatesFromForms(forms || {});
         const spec = solutionSpec(content.spec || { content: [] }, states);
         try {
           const res = await fetch(`/api/topics/${encodeURIComponent(mod.topicId)}/modules`, {
@@ -688,13 +724,41 @@ async function quizPrintPref() {
  * ✍️ Tafelbild der Lehrkraft für Schüler (Antwort von …/boards/:moduleId): das Dokument mit
  * ihrer Beschriftung, nur zum Ansehen. Gespeichert wird nichts – das eigene Blatt bleibt unberührt.
  */
-export async function openBoardView(board, label = '✍️ Tafelbild') {
+export async function openBoardView(board, label = '✍️ Tafelbild', tab = null) {
   return openDocumentInk({
-    mode: 'student',
+    mode: 'student', tab: tab && { ...tab, title: `${label}: ${board.title}`, icon: '✍️' },
     mod: { id: board.moduleId, title: board.title, type: 'document', content: board.content },
     embedModule: (id) => (board.embedded || []).find((m) => m.id === id) || null,
     title: `${label} – ${board.title} (nur zum Ansehen)`,
     store: { label: 'nicht (nur Ansicht)', load: async () => board.data, save: async () => true },
+  });
+}
+
+/**
+ * ✍️ Tafelbild einer Klasse (Lehrkraft): gespeichert nur für diese Klasse, nicht im Dokument.
+ * `onCreated`: Das erste Speichern legt es an – dann erscheint sein Eintrag im Baum.
+ */
+export async function openClassBoard(api, { classId, className = '', topicId, moduleId, onCreated = null }) {
+  const [all, board] = await Promise.all([api.getTopicModules(topicId), api.getClassBoard(classId, moduleId)]);
+  if (!board || board.statusCode >= 400 || board.success === false) throw new Error(board?.message || 'Tafelbild nicht abrufbar');
+  const modules = Array.isArray(all) ? all : [];
+  const mod = modules.find((x) => x.id === moduleId);
+  if (!mod) throw new Error('Das Dokument gibt es nicht mehr.');
+  let created = !onCreated;
+  return openDocumentInk({
+    mode: 'teacher', mod, embedModule: (id) => modules.find((x) => x.id === id) || null,
+    title: `✍️ Tafelbild ${className} – ${mod.title || 'Dokument'}`,
+    tab: { id: `b|${classId}|${moduleId}`, kind: 'board', classId, className, topicId, moduleId, title: `${className}: ${mod.title || 'Dokument'}`, icon: '✍️' },
+    store: {
+      label: `im Tafelbild der Klasse ${className}`,
+      load: async () => board.data || null,
+      async save(data) {
+        const res = await api.saveClassBoard(classId, moduleId, { data });
+        const ok = res?.success === true;
+        if (ok && !created) { created = true; onCreated(); }
+        return ok;
+      },
+    },
   });
 }
 
@@ -719,6 +783,8 @@ export async function openStudentWork(api, work) {
   return openDocumentInk({
     mode: 'teacher',
     mod,
+    // Mit Schülername: nur für diese Sitzung, nie im Browser gespeichert (workspace.js: private).
+    tab: { id: `w|${work.id}`, kind: 'work', workId: work.id, private: true, title: `${work.studentName} – ${mod.title || work.moduleTitle}`, icon: '👁' },
     embedModule: (id) => modules.find((m) => m.id === id) || null,
     title: `${work.studentName} – ${mod.title || work.moduleTitle}`,
     store: { label: 'nicht (nur Ansicht)', load: async () => work.data, save: async () => true },

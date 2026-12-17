@@ -35,7 +35,10 @@ Verwendest du fremde Inhalte, landen die Ergebnisse trotzdem bei dir, denn
 dafür zählt der Eigentümer des Links. Siehe
 [Rechtemodell und Shop](shop-und-rechte.md).
 
-Bei vielen Lernthemen hilft der **Tag-Filter** über der Auswahl: Ohne
+Die Auswahl ist das Notizbuch als aufklappbarer Baum mit Suche, zum Ankreuzen:
+ganze Ordner, Lernthemen, einzelne Module und Untermodule.
+
+Bei vielen Lernthemen hilft zusätzlich der **Tag-Filter** über der Auswahl: Ohne
 angehakten Tag stehen alle Themen da, mit Tags nur die passenden – auch über
 Tags, die ein Thema von seinem Book oder Bereich in den
 [Notebooks](notebooks.md) erbt. Beim Öffnen übernimmt er den Tag-Filter der

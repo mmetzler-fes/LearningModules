@@ -1,4 +1,7 @@
 import { escapeHtml } from './utils.js';
+import { topicEntries } from './target-tree.js';
+import { mountTargetTree } from './views/pick-target.js';
+import { notebookData, placeIn } from './quiz-picker.js';
 import { newBlockId } from '../lm-editor/src/doc/ids.js';
 import { refreshInclude, unlinkInclude } from '../lm-editor/src/doc/include.js';
 
@@ -8,16 +11,8 @@ import { refreshInclude, unlinkInclude } from '../lm-editor/src/doc/include.js';
  * das eigene und keines mit bloßem Nutzungsrecht. Der Baustein trägt eine Abschrift; gepflegt wird an der
  * Quelle, der Server zieht die Abschrift nach jedem Speichern der Quelle nach (src/links/include-sync.ts).
  */
-const SHOW_MAX = 150;
 const token = () => sessionStorage.getItem('lm_token') || localStorage.getItem('lm_token') || '';
 const authed = (init = {}) => ({ ...init, headers: { ...(init.headers || {}), ...(token() ? { Authorization: `Bearer ${token()}` } : {}) } });
-
-async function notebookTree() {
-  try {
-    const res = await fetch('/api/notebooks', authed());
-    return res.ok ? await res.json() : null;
-  } catch (_) { return null; }
-}
 
 /** Das Dokument eines Lernthemas: { title, spec, orientation } – oder ein Fehlertext. */
 export async function fetchIncludeSource(topicId) {
@@ -53,65 +48,40 @@ export async function includeFromSource(include, topicTitle = '') {
   return { block: refreshInclude(include, src.spec, { title: topicTitle || include.title || src.title, sourceOrientation: src.orientation }) };
 }
 
-/** Auswahl: eigene Lernthemen mit Dokument, zuerst die des Abschnitts. Ergebnis: Baustein include oder null. */
+/** Auswahl: eigene Lernthemen mit Dokument im Baum des Notizbuchs, offen bis zum jetzigen Abschnitt. Ergebnis: Baustein include oder null. */
 export async function pickInclude(topicId = null) {
-  const tree = await notebookTree();
-  const nodes = new Map((tree?.nodes || []).map((n) => [n.id, n]));
-  const placeOf = new Map((tree?.placements || []).map((p) => [p.topicId, p.nodeId || null]));
-  const pathOf = (nodeId) => {
-    const parts = [];
-    for (let n = nodes.get(nodeId); n; n = nodes.get(n.parentId)) parts.unshift(n.title);
-    return parts.length ? parts.join(' › ') : 'Unsortiert';
-  };
-  const items = (tree?.topics || [])
-    .filter((t) => t.isOwn !== false && t.id !== topicId && (t.modules || []).some((m) => m && m.type === 'document' && !m.parentId))
-    .map((t) => ({ id: t.id, title: t.title || 'Lernthema', path: pathOf(placeOf.get(t.id)), near: (placeOf.get(t.id) ?? null) === (placeOf.get(topicId) ?? null) }));
-  const groups = [
-    { key: 'near', title: 'In diesem Abschnitt', items: items.filter((x) => x.near) },
-    { key: 'all', title: 'Alle Lernthemen', items: items.filter((x) => !x.near) },
-  ];
+  const data = await notebookData();
+  const entries = topicEntries(data, {
+    here: placeIn(data, topicId),
+    topic: (t) => (t.id !== topicId && (t.modules || []).some((m) => m && m.type === 'document' && !m.parentId) ? { icon: '📄', value: t.id } : null),
+  });
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'confirm-overlay';
-    overlay.innerHTML = `<div class="import-modules-card ds-quiz-picker">
+    overlay.innerHTML = `<div class="import-modules-card nb-dialog">
         <h3>🔗 Dokument einbinden</h3>
-        <p class="hint">${items.length
-          ? 'Das Dokument eines anderen Lernthemas steht hier an dieser Stelle – zum Beispiel einzelne Aufgaben in einer Klassenarbeit. Bearbeitet wird es an der Quelle: Jede Änderung dort kommt beim Speichern von selbst hierher. Klassenarbeiten, die schon zugewiesen sind, behalten ihren Stand, bis du die Änderung übernimmst. Mit „Verbindung lösen“ wird daraus jederzeit eine eigene Kopie.'
-          : 'Es gibt noch kein anderes eigenes Lernthema mit Dokument.'}</p>
-        <input type="search" class="search-input ds-quiz-search" placeholder="Lernthema suchen …" aria-label="Lernthema suchen">
-        <div class="ds-quiz-groups"></div>
+        <p class="hint">Das Dokument eines anderen Lernthemas steht hier an dieser Stelle – zum Beispiel einzelne Aufgaben in einer Klassenarbeit. Bearbeitet wird es an der Quelle: Jede Änderung dort kommt beim Speichern von selbst hierher. Klassenarbeiten, die schon zugewiesen sind, behalten ihren Stand, bis du die Änderung übernimmst. Mit „Verbindung lösen“ wird daraus jederzeit eine eigene Kopie.</p>
+        <div class="pt-box"></div>
         <p class="hint ds-inc-status" role="status"></p>
         <div class="confirm-actions"><button type="button" class="btn btn-secondary ds-q-cancel">Abbrechen</button></div>
       </div>`;
     document.body.appendChild(overlay);
-    const box = overlay.querySelector('.ds-quiz-groups');
-    const search = overlay.querySelector('.ds-quiz-search');
     const status = overlay.querySelector('.ds-inc-status');
-    const render = () => {
-      const q = search.value.trim().toLowerCase();
-      const hit = (x) => !q || `${x.title} ${x.path}`.toLowerCase().includes(q);
-      box.innerHTML = groups.map((g) => {
-        const list = g.items.filter(hit);
-        if (!list.length) return '';
-        const shown = list.slice(0, SHOW_MAX);
-        return `<section class="ds-quiz-group"><h4>${escapeHtml(g.title)}</h4>
-          <div class="ds-quiz-choices">${shown.map((x) => `<button type="button" class="btn btn-secondary ds-quiz-choice" data-id="${escapeHtml(x.id)}" title="${escapeHtml(`${x.path} › ${x.title}`)}">${escapeHtml(x.title)}<small class="ds-quiz-from">${escapeHtml(x.path)}</small></button>`).join('')}</div>
-          ${list.length > shown.length ? `<p class="hint">… und ${list.length - shown.length} weitere – Suche eingrenzen.</p>` : ''}</section>`;
-      }).join('');
-      box.querySelectorAll('.ds-quiz-choice').forEach((btn) => btn.addEventListener('click', async () => {
-        const t = items.find((x) => x.id === btn.dataset.id);
-        status.textContent = `⏳ „${t.title}“ wird geladen …`;
-        const res = await includeFromSource({ type: 'include', id: newBlockId(), topicId: t.id, blocks: [] }, t.title);
-        if (res.error) { status.textContent = `❌ ${res.error}`; return; }
-        done(res.block);
-      }));
-    };
     const done = (v) => { overlay.remove(); resolve(v); };
-    search.addEventListener('input', render);
+    let last = null; // nur der letzte Klick zählt, solange noch geladen wird
+    const view = mountTargetTree(overlay.querySelector('.pt-box'), entries, async (id, e) => {
+      last = id;
+      status.textContent = `⏳ „${e.label}“ wird geladen …`;
+      const res = await includeFromSource({ type: 'include', id: newBlockId(), topicId: id, blocks: [] }, e.label)
+        .catch(() => ({ error: 'Das Lernthema ließ sich nicht laden.' }));
+      if (last !== id || !overlay.isConnected) return;
+      if (res.error) { status.textContent = `❌ ${res.error}`; return; }
+      done(res.block);
+    }, { keepSelected: true, empty: 'Es gibt noch kein anderes eigenes Lernthema mit Dokument.' });
     overlay.querySelector('.ds-q-cancel').addEventListener('click', () => done(null));
     overlay.addEventListener('click', (ev) => { if (ev.target === overlay) done(null); });
-    render();
-    search.focus();
+    overlay.addEventListener('keydown', (ev) => { if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); done(null); } });
+    view.focus();
   });
 }
 

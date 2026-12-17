@@ -122,4 +122,4 @@ Tokens besser weniger Dokumente auf einmal nehmen.
   Texte, Memory-Paare als `["Hund", "dog"]`, Kreuzworträtsel mit `word`/`hint`
   statt `answer`/`clue`.
 
-Code: `src/renderer/js/ai-prompt.js` (auch `docSpecToText`), Seite in `views/ai-prompt-view.js` und `views/doc-prompt-view.js`, Antwortfeld in `views/ai-answer.js`, Prüfung in `views/import-check.js`, Auswahl des Materials in `views/prompt-material.js` (Baum und Filter: `material-tree.js`).
+Code: `src/renderer/js/ai-prompt.js` (auch `docSpecToText`), Seite in `views/ai-prompt-view.js` und `views/doc-prompt-view.js`, Antwortfeld in `views/ai-answer.js`, Prüfung in `views/import-check.js`, Auswahl des Materials in `views/prompt-material.js` (Baum und Filter: `views/pick-target.js`).

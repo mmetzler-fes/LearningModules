@@ -4,6 +4,8 @@ import { TagFilter, TagPicker, renderAreaGroups, chipHtml } from './tags.js';
 import { GRADABLE_TYPES, ARENA_TYPE_SECONDS } from '../../lm-editor/src/modules/answer-eval.js';
 import { saveRedirectFile } from './contest.js';
 import { pickClass } from './classes.js';
+import { notebookEntries } from '../target-tree.js';
+import { mountTargetTree } from './pick-target.js';
 import { downloadBlob } from '../api.js';
 import { helpHint } from './help-view.js';
 import { contentCounts, contentText } from '../../lm-editor/src/doc/doc-quiz.js';
@@ -297,6 +299,8 @@ export class LinksView {
       this._usableTopics = [];
     }
     if (!Array.isArray(this._usableTopics)) this._usableTopics = [];
+    // Ordner und Plätze für den Auswahlbaum; ohne sie stehen alle Themen unter „Unsortiert“.
+    this._notebook = await this.app.api.getNotebooks().catch(() => null);
     this._links = await this.app.api.getLinks();
     if (!Array.isArray(this._links)) this._links = [];
     await this._loadClassBar();
@@ -527,6 +531,7 @@ export class LinksView {
     }
     // Wer die Liste schon auf ein Thema gefiltert hat, will meist genau
     // dessen Lernthemen freigeben – der Filter der Seite gilt deshalb auch hier.
+    this._tree = null; // anderer Link: Baum neu, offen bis zum Angehakten
     this._treeFilter.setSelection(this._filter.selectedIds, this._filter.mode);
     this._renderTree();
     this._syncModeDependentFields();
@@ -691,167 +696,90 @@ export class LinksView {
    */
   _renderTree() {
     const all = this._usableTopics || [];
-    this._treeBox.innerHTML = '';
-
     if (all.length === 0) {
+      this._tree = null;
       this._treeBox.innerHTML = '<div class="empty-state"><p>Noch keine Lernthemen angelegt.</p></div>';
       return;
     }
-
     // Tag-Filter: Angehakte Themen bleiben immer sichtbar – sonst verschwände
     // ein Teil der Auswahl unbemerkt aus dem Blick.
-    const filtered = this._treeFilter.selectedIds.length > 0;
     const topics = all.filter((t) => this._selection.has(t.id) || this._treeFilter.matches(t));
-    if (filtered) {
-      const info = document.createElement('p');
-      info.className = 'hint link-tree-filter-info';
-      info.textContent = topics.length === 0
-        ? 'Kein Lernthema trägt die gewählten Tags.'
-        : `${topics.length} von ${all.length} Themen – gefiltert nach Tags; angehakte bleiben immer sichtbar.`;
-      this._treeBox.appendChild(info);
-      if (topics.length === 0) {
-        this._updateSelectionSummary();
-        return;
-      }
+    const entries = this._treeEntries(topics);
+    if (this._tree) this._tree.update(entries);
+    else {
+      this._treeBox.innerHTML = '<p class="hint link-tree-filter-info"></p><div class="pt-box"></div>';
+      this._tree = mountTargetTree(this._treeBox.querySelector('.pt-box'), entries, null, {
+        checks: { get: (e) => this._checkOf(e.value), set: (e, on) => this._setCheck(e.value, on) },
+        onChange: () => this._updateSelectionSummary(),
+        placeholder: '🔍 Lernthema, Modul oder Ordner suchen …',
+        empty: 'Kein Lernthema trägt die gewählten Tags.',
+      });
     }
+    this._treeBox.querySelector('.link-tree-filter-info').textContent = this._treeFilter.selectedIds.length > 0 && topics.length
+      ? `${topics.length} von ${all.length} Themen – gefiltert nach Tags; angehakte bleiben immer sichtbar.` : '';
+    this._updateSelectionSummary();
+  }
 
-    let foreignHeaderDone = false;
-    for (const topic of topics) {
-      // Fremde Themen stehen hinten und bekommen eine eigene Überschrift.
-      if (!topic.isOwn && !foreignHeaderDone) {
-        foreignHeaderDone = true;
-        const head = document.createElement('div');
-        head.className = 'link-tree-section';
-        head.textContent = '🔗 Zur Nutzung erworben';
-        this._treeBox.appendChild(head);
-      }
+  /** Eigene Themen im Baum des Notizbuchs, darunter die zur Nutzung erworbenen; je Thema Module und Submodule. */
+  _treeEntries(topics) {
+    const rows = (topic) => {
       const modules = (topic.modules || []).slice().sort((a, b) => a.orderIndex - b.orderIndex);
       const roots = modules.filter((m) => !m.parentId);
-      const entry = this._selection.get(topic.id);
-
-      const node = document.createElement('div');
-      node.className = 'link-tree-topic';
-      node.innerHTML = `
-        <div class="link-tree-topic-head">
-          <label class="link-tree-check">
-            <input type="checkbox" class="chk-topic-all" ${entry?.all ? 'checked' : ''} />
-            <strong>${escapeHtml(topic.title)}</strong>
-          </label>
-          ${topic.isOwn ? '' : `<span class="link-tree-owner" title="Inhalt einer anderen Lehrkraft – Ergebnisse landen trotzdem bei dir">von ${escapeHtml(topic.ownerName || 'Unbekannt')}</span>`}
-          <span class="link-tree-count">${roots.length} Modul(e)</span>
-          <button type="button" class="btn btn-secondary btn-sm btn-toggle-modules">Module zeigen</button>
-        </div>
-        <div class="link-tree-modules hidden"></div>`;
-
-      const modulesBox = node.querySelector('.link-tree-modules');
-      const chkAll = node.querySelector('.chk-topic-all');
-
-      const ensureEntry = () => {
-        if (!this._selection.has(topic.id)) {
-          this._selection.set(topic.id, { all: false, moduleIds: new Set() });
-        }
-        return this._selection.get(topic.id);
-      };
-
-      // Ausgegraute Module bei "ganzes Thema" wirkten wie gesperrt – gerade
-      // bei Freigaben aus dem Quick-Link, die immer das ganze Thema enthalten.
-      // Ein Klick auf ein Modul wechselt deshalb zur Einzelauswahl mit allen
-      // Modulen; danach greift die Änderung.
-      const moduleEntry = () => {
-        const cur = ensureEntry();
-        if (cur.all) {
-          cur.all = false;
-          cur.moduleIds = new Set(modules.map((m) => m.id));
-          chkAll.checked = false;
-        }
-        return cur;
-      };
-
-      const renderModules = () => {
-        modulesBox.innerHTML = '';
-        const sel = this._selection.get(topic.id);
-        for (const root of roots) {
-          const kids = modules.filter((m) => m.parentId === root.id);
-          // Nur das Elternmodul gespeichert heißt: das ganze Modul.
-          const wholeRoot = !!sel?.moduleIds.has(root.id) && !kids.some((k) => sel.moduleIds.has(k.id));
-          const row = document.createElement('div');
-          row.className = 'link-tree-module';
-          row.innerHTML = `
-            <label class="link-tree-check">
-              <input type="checkbox" class="chk-module" value="${escapeAttr(root.id)}"
-                ${sel?.all || sel?.moduleIds.has(root.id) ? 'checked' : ''} />
-              <span>${escapeHtml(root.title)}</span>
-            </label>
-            ${kids.length ? '<div class="link-tree-submodules"></div>' : ''}`;
-
-          // Elternmodul und Submodule bleiben im Gleichklang: Das Elternmodul
-          // schaltet alle Submodule mit, und ist das letzte Submodul abgewählt,
-          // fällt auch das Elternmodul heraus – sonst gälte wieder das ganze Modul.
-          const rootChk = row.querySelector('.chk-module');
-          const kidChks = () => [...row.querySelectorAll('.chk-submodule')];
-          rootChk.addEventListener('change', (e) => {
-            const cur = moduleEntry();
-            for (const id of [root.id, ...kids.map((k) => k.id)]) {
-              if (e.target.checked) cur.moduleIds.add(id);
-              else cur.moduleIds.delete(id);
-            }
-            kidChks().forEach((c) => { c.checked = e.target.checked; });
-            this._updateSelectionSummary();
-          });
-
-          const subBox = row.querySelector('.link-tree-submodules');
-          for (const kid of kids) {
-            const sub = document.createElement('label');
-            sub.className = 'link-tree-check link-tree-subcheck';
-            sub.innerHTML = `
-              <input type="checkbox" class="chk-submodule" value="${escapeAttr(kid.id)}"
-                ${sel?.all || wholeRoot || sel?.moduleIds.has(kid.id) ? 'checked' : ''} />
-              <span>${escapeHtml(kid.title)}</span>`;
-            sub.querySelector('input').addEventListener('change', () => {
-              const cur = moduleEntry();
-              for (const c of kidChks()) {
-                if (c.checked) cur.moduleIds.add(c.value);
-                else cur.moduleIds.delete(c.value);
-              }
-              const anyKid = kidChks().some((c) => c.checked);
-              rootChk.checked = anyKid;
-              if (anyKid) cur.moduleIds.add(root.id);
-              else cur.moduleIds.delete(root.id);
-              this._updateSelectionSummary();
-            });
-            subBox.appendChild(sub);
-          }
-
-          modulesBox.appendChild(row);
-        }
-      };
-
-      chkAll.addEventListener('change', (e) => {
-        const cur = ensureEntry();
-        cur.all = e.target.checked;
-        if (cur.all) cur.moduleIds = new Set();
-        if (!cur.all && cur.moduleIds.size === 0) this._selection.delete(topic.id);
-        renderModules();
-        this._updateSelectionSummary();
-      });
-
-      node.querySelector('.btn-toggle-modules').addEventListener('click', (e) => {
-        const hidden = modulesBox.classList.toggle('hidden');
-        e.target.textContent = hidden ? 'Module zeigen' : 'Module verbergen';
-        if (!hidden) renderModules();
-      });
-
-      // Bereits einzeln gewählte Module sofort sichtbar machen.
-      if (entry && !entry.all && entry.moduleIds.size > 0) {
-        modulesBox.classList.remove('hidden');
-        node.querySelector('.btn-toggle-modules').textContent = 'Module verbergen';
-        renderModules();
+      const out = [{
+        value: { topic }, depth: 0,
+        note: `${topic.isOwn ? '' : `von ${topic.ownerName || 'Unbekannt'} · `}${roots.length} ${roots.length === 1 ? 'Modul' : 'Module'}`,
+      }];
+      for (const root of roots) {
+        const kids = modules.filter((m) => m.parentId === root.id);
+        out.push({ key: `m:${topic.id}:${root.id}`, icon: root.type === 'document' ? '📄' : '🧩', label: root.title, value: { topic, root, kids }, depth: 1 });
+        for (const kid of kids) out.push({ key: `m:${topic.id}:${kid.id}`, icon: '▫️', label: kid.title, value: { topic, root, kids, kid }, depth: 2 });
       }
+      return out;
+    };
+    const foreign = topics.filter((t) => !t.isOwn);
+    return [
+      ...notebookEntries({ ...this._notebook, topics: topics.filter((t) => t.isOwn) }, { topic: rows }),
+      ...(foreign.length ? [{ key: 'foreign', icon: '🔗', label: 'Zur Nutzung erworben', depth: 0, disabled: true },
+        ...foreign.flatMap((t) => rows(t).map((e) => ({ key: `t:${t.id}`, icon: '📘', label: t.title, ...e, depth: e.depth + 1 })))] : []),
+    ];
+  }
 
-      this._treeBox.appendChild(node);
+  /** Häkchen eines Themas, Moduls oder Submoduls: true, 'some' (teilweise) oder false. */
+  _checkOf({ topic, root, kids, kid }) {
+    const sel = this._selection.get(topic.id);
+    if (!sel) return false;
+    if (sel.all) return true;
+    if (!root) return sel.moduleIds.size > 0 ? 'some' : false;
+    const on = kids.filter((k) => sel.moduleIds.has(k.id)).length;
+    // Nur das Elternmodul gespeichert heißt: das ganze Modul.
+    const whole = sel.moduleIds.has(root.id) && on === 0;
+    if (kid) return whole || sel.moduleIds.has(kid.id);
+    return whole || (kids.length > 0 && on === kids.length) ? true : on > 0 ? 'some' : sel.moduleIds.has(root.id);
+  }
+
+  _setCheck({ topic, root, kids, kid }, on) {
+    if (!root) {
+      if (on) this._selection.set(topic.id, { all: true, moduleIds: new Set() });
+      else this._selection.delete(topic.id);
+      return;
     }
-
-    this._updateSelectionSummary();
+    const cur = this._selection.get(topic.id) || { all: false, moduleIds: new Set() };
+    this._selection.set(topic.id, cur);
+    // „Ganzes Thema“ wird mit dem Klick auf ein einzelnes Modul zur Einzelauswahl mit allen Modulen.
+    if (cur.all) {
+      cur.all = false;
+      cur.moduleIds = new Set((topic.modules || []).map((m) => m.id));
+    }
+    const ids = cur.moduleIds;
+    const put = (id, yes) => { if (yes) ids.add(id); else ids.delete(id); };
+    if (!kid) for (const id of [root.id, ...kids.map((k) => k.id)]) put(id, on);
+    else {
+      if (ids.has(root.id) && !kids.some((k) => ids.has(k.id))) kids.forEach((k) => ids.add(k.id));
+      put(kid.id, on);
+      // Ist das letzte Submodul abgewählt, fällt auch das Elternmodul heraus – sonst gälte wieder das ganze Modul.
+      put(root.id, kids.some((k) => ids.has(k.id)));
+    }
+    if (!ids.size) this._selection.delete(topic.id);
   }
 
   _buildSelection() {

@@ -1,4 +1,6 @@
 import { escapeHtml, escapeAttr } from '../utils.js';
+import { topicEntries } from '../target-tree.js';
+import { pickTarget } from './pick-target.js';
 import { openFeedbackDialog, ratingBadge } from './feedback.js';
 import { CategoryPicker, categoryChips, categoryOptions, ensureCategories, withDescendants } from './categories.js';
 
@@ -475,15 +477,11 @@ export class ShopView {
     const pick = document.createElement('div');
     pick.className = 'shop-pick-row';
     const own = (Array.isArray(topics) ? topics : []).filter((t) => (t.modules || []).length > 0);
-    pick.innerHTML = `
-      <select id="shopPickTopic">
-        <option value="">— Thema wählen —</option>
-        ${own.map((t) => `<option value="${escapeAttr(t.id)}">${escapeHtml(t.title)}</option>`).join('')}
-      </select>
-      <button class="btn btn-primary btn-sm" id="shopPickOpen">➕ Thema anbieten</button>`;
+    pick.innerHTML = '<button class="btn btn-primary btn-sm" id="shopPickOpen">➕ Thema anbieten…</button>';
     this._content.appendChild(pick);
-    pick.querySelector('#shopPickOpen').addEventListener('click', () => {
-      const id = pick.querySelector('#shopPickTopic').value;
+    pick.querySelector('#shopPickOpen').addEventListener('click', async () => {
+      const notebook = await this.app.api.getNotebooks().catch(() => null);
+      const id = await pickTarget('🏷 Welches Lernthema anbieten?', topicEntries({ ...notebook, topics: own }, { foreign: true }), { empty: 'Noch kein Lernthema mit Inhalt.' });
       if (id) this.openOfferDialog(id);
     });
 

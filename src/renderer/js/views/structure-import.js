@@ -6,6 +6,7 @@
  * Vorschau, was neu entsteht.
  */
 import { escapeHtml, escapeAttr } from '../utils.js';
+import { mountTargetTree } from './pick-target.js';
 import { pathsFromRows, pathsFromOutline, pathsFromFolders, buildTree, limitDepth, countNodes } from '../structure-parse.js';
 
 const ICON = { book: '📕', plan: '📋', folder: '📁', area: '📂', section: '📑' };
@@ -67,12 +68,12 @@ function previewHtml(list) {
 /** Ziele zur Auswahl: oben, dann Books/Bereiche bzw. Ordner/Pläne/Bereiche (keine Abschnitte – die enthalten nur Lernthemen). */
 function targetOptions(where, data) {
   const nodes = where === 'notebook' ? data.nb.nodes : data.plans.nodes.filter((n) => n.kind !== 'include');
-  const out = [{ id: '', label: where === 'notebook' ? '⬆ ganz oben – Ebene 1 wird Book' : '⬆ ganz oben – Ebene 1 wird Plan' }];
+  const out = [{ key: '', value: '', icon: '⬆', label: 'ganz oben', note: where === 'notebook' ? 'Ebene 1 wird Book' : 'Ebene 1 wird Plan', depth: 0 }];
   const walk = (parentId, depth) => {
     for (const n of nodes.filter((x) => (x.parentId ?? null) === parentId).sort((a, b) => a.orderIndex - b.orderIndex)) {
       if (n.kind === 'section') continue;
-      const hint = where === 'plans' && n.kind === 'folder' ? ' – Ebene 1 wird Plan' : ' – Ebene 1 wird Bereich';
-      out.push({ id: n.id, label: `${'   '.repeat(depth + 1)}${ICON[n.kind] || '•'} ${n.title}${hint}` });
+      const hint = where === 'plans' && n.kind === 'folder' ? 'Ebene 1 wird Plan' : 'Ebene 1 wird Bereich';
+      out.push({ key: n.id, value: n.id, icon: ICON[n.kind] || '•', label: n.title, note: hint, depth });
       walk(n.id, depth + 1);
     }
   };
@@ -108,7 +109,7 @@ export async function openStructureImport(app, { where = 'notebook', onDone = nu
     <fieldset class="si-group"><legend>Ziel</legend>
       <label><input type="radio" name="siWhere" value="notebook" ${where === 'notebook' ? 'checked' : ''} /> 📓 Notizbuch</label>
       <label><input type="radio" name="siWhere" value="plans" ${where === 'plans' ? 'checked' : ''} /> 🗂 Planung (z. B. Lehrplan als Plan)</label>
-      <select class="si-target"></select>
+      <div class="si-target pt-box pt-small"></div>
     </fieldset>
     <div class="si-out"><p class="hint">Vorschau erscheint, sobald eine Quelle gewählt ist.</p></div>
     <div class="confirm-actions"><button type="button" class="btn btn-primary si-go" disabled>📥 Anlegen</button><button type="button" class="btn btn-secondary si-cancel">Abbrechen</button></div>
@@ -121,10 +122,11 @@ export async function openStructureImport(app, { where = 'notebook', onDone = nu
 
   let tree = [];
   let current = null;
-  const target = () => ({ where: overlay.querySelector('[name=siWhere]:checked').value, id: $('.si-target').value || null });
+  let targetId = '';
+  const target = () => ({ where: overlay.querySelector('[name=siWhere]:checked').value, id: targetId || null });
   const fillTargets = () => {
-    const t = target();
-    $('.si-target').innerHTML = targetOptions(t.where, data).map((o) => `<option value="${escapeAttr(o.id)}">${escapeHtml(o.label)}</option>`).join('');
+    targetId = '';
+    mountTargetTree($('.si-target'), targetOptions(target().where, data), (id) => { targetId = id; render(); }, { keepSelected: true, selected: '' });
   };
   const render = () => {
     if (!tree.length) { $('.si-out').innerHTML = '<p class="hint">Vorschau erscheint, sobald eine Quelle gewählt ist.</p>'; $('.si-go').disabled = true; current = null; return; }
@@ -158,7 +160,6 @@ export async function openStructureImport(app, { where = 'notebook', onDone = nu
     void load();
   }));
   overlay.querySelectorAll('[name=siWhere]').forEach((r) => r.addEventListener('change', () => { fillTargets(); render(); }));
-  $('.si-target').addEventListener('change', render);
   $('.si-file').addEventListener('change', load);
   $('.si-dir').addEventListener('change', load);
   $('.si-root').addEventListener('change', load);

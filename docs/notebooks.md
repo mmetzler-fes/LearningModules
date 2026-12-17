@@ -223,6 +223,11 @@ Auf Tablets und Handys geht dasselbe über **↔️ Verschieben nach…**. Der D
 Aufklappen; offen ist der Weg zum jetzigen Platz „(hier)“. Der Filter sucht auch im Pfad, z. B. „javascript schleifen“.
 Mit der Tastatur: ↓ in die Liste, ←/→ klappt zu und auf, Eingabe wählt.
 
+Derselbe Baum steht überall, wo etwas aus dem Notizbuch gewählt wird: Klasse zuweisen, Quiz einfügen, Dokument
+einbinden, KI-Assistent, Schülerfreigaben, Struktur-Import, Moodle, Shop und „Im Notizbuch ablegen“. Er beginnt
+zugeklappt, offen ist nur der Weg zum jetzigen Platz oder zu schon Angehaktem. Wo mehreres geht, nimmt ein Häkchen am
+Ordner alles darunter, beim Filtern nur das Sichtbare. Code: `views/pick-target.js` (Ansicht), `target-tree.js` (Logik).
+
 **Ein Modul verschieben oder kopieren:** Ziel ist immer ein Lernthema (📘).
 Books, Bereiche und Abschnitte stehen im Dialog als Überschriften; mit
 **➕ neues Lernthema hier** daneben lässt sich auch ein leerer Abschnitt wählen –

@@ -1,4 +1,6 @@
 import { escapeHtml, escapeAttr } from '../utils.js';
+import { topicEntries } from '../target-tree.js';
+import { mountTargetTree } from './pick-target.js';
 
 // ============ LTI 1.3: Aktivität in Moodle anlegen (Deep Linking) ============
 //
@@ -6,8 +8,9 @@ import { escapeHtml, escapeAttr } from '../utils.js';
 // danach geht die Auswahl signiert an Moodle zurück. Siehe docs/lti.md.
 
 export async function openLtiDeepLink(app, code, contextTitle) {
-  const [topics, classes] = await Promise.all([
+  const [topics, notebook, classes] = await Promise.all([
     app.api.getTopics().catch(() => []),
+    app.api.getNotebooks().catch(() => null),
     app.api.getClasses().catch(() => []),
   ]);
   const own = (Array.isArray(topics) ? topics : []).filter((t) => t && t.id && t.title).sort((a, b) => a.title.localeCompare(b.title, 'de'));
@@ -17,9 +20,8 @@ export async function openLtiDeepLink(app, code, contextTitle) {
   overlay.innerHTML = `<div class="import-modules-card" style="max-width:640px">
     <h3>🎓 Aktivität für Moodle</h3>
     <p class="hint">Kurs: <strong>${escapeHtml(contextTitle || 'Moodle-Kurs')}</strong>. Schüler öffnen das Lernthema aus Moodle ohne Name und PIN; das beste Ergebnis geht ins Moodle-Notenbuch.</p>
-    <div class="form-group"><label for="ltiSearch">Lernthema</label>
-      <input type="search" id="ltiSearch" placeholder="Suchen …" autocomplete="off">
-      <select id="ltiTopic" size="8" style="width:100%; margin-top:6px">${own.map((t) => `<option value="${escapeAttr(t.id)}">${escapeHtml(t.title)}</option>`).join('')}</select></div>
+    <div class="form-group"><label>Lernthema</label>
+      <div id="ltiTopic" class="pt-box pt-small"></div></div>
     <div class="form-group"><label>Klasse in LearningModules</label>
       <label class="login-remember"><input type="radio" name="ltiClass" value="new" checked> Neue Klasse für diesen Kurs <span class="hint">(bzw. die schon verbundene)</span></label>
       <label class="login-remember"><input type="radio" name="ltiClass" value="existing" ${klassen.length ? '' : 'disabled'}> Mit bestehender Klasse verbinden – Schüler werden über ihren Namen zugeordnet, vorhandene Ergebnisse bleiben</label>
@@ -31,14 +33,12 @@ export async function openLtiDeepLink(app, code, contextTitle) {
     </div></div>`;
   document.body.appendChild(overlay);
   const $ = (s) => overlay.querySelector(s);
-  $('#ltiSearch').addEventListener('input', () => {
-    const q = $('#ltiSearch').value.trim().toLowerCase();
-    [...$('#ltiTopic').options].forEach((o) => { o.hidden = !!q && !o.textContent.toLowerCase().includes(q); });
-  });
+  let topicId = null;
+  mountTargetTree($('#ltiTopic'), topicEntries({ ...notebook, topics: own }, { foreign: true }), (id) => { topicId = id; $('#ltiErr').classList.add('hidden'); },
+    { keepSelected: true, empty: 'Noch keine Lernthemen angelegt.' });
   overlay.querySelectorAll('input[name=ltiClass]').forEach((r) => r.addEventListener('change', () => { $('#ltiClassId').disabled = r.value !== 'existing' || !r.checked; }));
   $('#ltiCancel').addEventListener('click', () => overlay.remove());
   $('#ltiOk').addEventListener('click', async () => {
-    const topicId = $('#ltiTopic').value;
     const err = $('#ltiErr');
     if (!topicId) { err.textContent = 'Bitte ein Lernthema wählen.'; err.classList.remove('hidden'); return; }
     const classMode = overlay.querySelector('input[name=ltiClass]:checked')?.value || 'new';

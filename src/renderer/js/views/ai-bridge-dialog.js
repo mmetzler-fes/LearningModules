@@ -14,6 +14,8 @@
  */
 import { escapeHtml, escapeAttr } from '../utils.js';
 import { copyWhenReady } from './ai-answer.js';
+import { notebookEntries } from '../target-tree.js';
+import { mountTargetTree } from './pick-target.js';
 
 const ICON = { book: '📕', plan: '📋', folder: '📁', area: '📂', section: '📑' };
 const bad = (res) => !res || res.success === false || (res.statusCode && res.statusCode >= 400);
@@ -574,62 +576,58 @@ export function mountAiAssistant(app, root, newPanel) {
 /** Auswahl: eigene Dokumente bzw. Quizze aus dem Notizbuch – `kind` legt fest, was dazukommen darf. */
 async function pickItems(app, kind, have) {
   const cached = app.notebooksView?._data;
-  const tree = Array.isArray(cached?.topics) ? cached : await app.api.getNotebooks();
-  const nodes = new Map((tree?.nodes || []).map((n) => [n.id, n]));
-  const placeOf = new Map((tree?.placements || []).map((p) => [p.topicId, p.nodeId || null]));
-  const pathOf = (nodeId) => {
-    const parts = [];
-    for (let n = nodes.get(nodeId); n; n = nodes.get(n.parentId)) parts.unshift(n.title);
-    return parts.length ? parts.join(' › ') : 'Unsortiert';
+  const data = Array.isArray(cached?.topics) ? cached : await app.api.getNotebooks();
+  const kindOf = (m) => (m.type === 'document' && !m.parentId ? 'document' : AI_QUIZZES.includes(m.type) ? 'quiz' : null);
+  const byOrder = (a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0);
+  const chosen = new Map(); // ID → { id, title, kind }
+  // Dokumente und Quizze nicht gemischt: Nach dem ersten Häkchen zeigt der Baum nur noch dieselbe Art.
+  const entriesOf = () => {
+    const only = kind || [...chosen.values()][0]?.kind || null;
+    return notebookEntries(data, {
+      topic: (t) => {
+        const rows = (t.modules || []).filter((m) => m && !have.has(m.id) && kindOf(m) && (!only || kindOf(m) === only)).sort(byOrder).map((m) => {
+          const item = { id: m.id, title: m.title || t.title || '', kind: kindOf(m) };
+          return { key: `m:${m.id}`, icon: item.kind === 'quiz' ? '🧠' : '📄', label: item.title, value: item, depth: 1 };
+        });
+        return rows.length ? [{ disabled: true }, ...rows] : null;
+      },
+    });
   };
-  const all = [];
-  for (const t of tree?.topics || []) {
-    if (t.isOwn === false) continue;
-    for (const m of t.modules || []) {
-      if (!m || have.has(m.id)) continue;
-      const k = m.type === 'document' && !m.parentId ? 'document' : AI_QUIZZES.includes(m.type) ? 'quiz' : null;
-      if (!k || (kind && k !== kind)) continue;
-      all.push({ id: m.id, title: m.title || t.title || '', kind: k, path: `${pathOf(placeOf.get(t.id))} › ${t.title || ''}` });
-    }
-  }
   return new Promise((resolve) => {
     const overlay = document.createElement('div');
     overlay.className = 'confirm-overlay';
-    overlay.innerHTML = `<div class="import-modules-card ds-quiz-picker">
+    overlay.innerHTML = `<div class="import-modules-card nb-dialog">
         <h3>Auswählen, was die KI überarbeiten soll</h3>
-        <p class="hint">${kind ? (kind === 'quiz' ? 'Weitere Quizze' : 'Weitere Dokumente') : 'Dokumente oder Quizze – nicht gemischt'}. Mehrere mit Häkchen.</p>
-        <input type="search" class="search-input ds-quiz-search" placeholder="Suchen …" aria-label="Suchen">
-        <div class="aia-pick-list"></div>
+        <p class="hint">${kind ? (kind === 'quiz' ? 'Weitere Quizze' : 'Weitere Dokumente') : 'Dokumente oder Quizze – nicht gemischt'}. Mehrere mit Häkchen, ein Häkchen am Ordner nimmt alles darunter.</p>
+        <div class="pt-box"></div>
         <div class="confirm-actions">
           <button type="button" class="btn btn-secondary aia-pick-cancel">Abbrechen</button>
           <button type="button" class="btn btn-primary aia-pick-ok" disabled>Übernehmen</button>
         </div>
       </div>`;
     document.body.appendChild(overlay);
-    const list = overlay.querySelector('.aia-pick-list');
-    const search = overlay.querySelector('.ds-quiz-search');
-    const chosen = new Map();
-    const render = () => {
-      const q = search.value.trim().toLowerCase();
-      const k = kind || [...chosen.values()][0]?.kind || null;
-      const hits = all.filter((x) => (!k || x.kind === k) && (!q || `${x.title} ${x.path}`.toLowerCase().includes(q))).slice(0, 200);
-      list.innerHTML = hits.map((x) => `<label class="share-flag aia-pick-item"><input type="checkbox" value="${escapeAttr(x.id)}" ${chosen.has(x.id) ? 'checked' : ''}>
-          <span>${x.kind === 'quiz' ? '🧠' : '📄'} ${escapeHtml(x.title)} <small class="ds-quiz-from">${escapeHtml(x.path)}</small></span></label>`).join('')
-        || '<p class="hint">Nichts gefunden.</p>';
-      overlay.querySelector('.aia-pick-ok').disabled = !chosen.size;
-    };
-    list.addEventListener('change', (e) => {
-      const x = all.find((i) => i.id === e.target.value);
-      if (!x) return;
-      if (e.target.checked) chosen.set(x.id, x); else chosen.delete(x.id);
-      render();
-    });
+    const ok = overlay.querySelector('.aia-pick-ok');
     const done = (v) => { overlay.remove(); resolve(v); };
-    search.addEventListener('input', render);
+    const view = mountTargetTree(overlay.querySelector('.pt-box'), entriesOf(), null, {
+      empty: 'Nichts zum Auswählen da.',
+      checks: {
+        get: (e) => chosen.has(e.value.id),
+        set: (e, on) => {
+          // Häkchen am Ordner mit beidem darin: Die erste Art gilt, die andere bleibt weg.
+          const first = kind || [...chosen.values()][0]?.kind;
+          if (!on) chosen.delete(e.value.id); else if (!first || first === e.value.kind) chosen.set(e.value.id, e.value);
+        },
+      },
+      onChange: () => {
+        ok.disabled = !chosen.size;
+        ok.textContent = chosen.size ? `Übernehmen (${chosen.size})` : 'Übernehmen';
+        view.update(entriesOf());
+      },
+    });
     overlay.querySelector('.aia-pick-cancel').addEventListener('click', () => done(null));
-    overlay.querySelector('.aia-pick-ok').addEventListener('click', () => done([...chosen.values()].map(({ id, title, kind: k }) => ({ id, title, kind: k }))));
+    ok.addEventListener('click', () => done([...chosen.values()]));
     overlay.addEventListener('click', (e) => { if (e.target === overlay) done(null); });
-    render();
-    search.focus();
+    overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(null); } });
+    view.focus();
   });
 }

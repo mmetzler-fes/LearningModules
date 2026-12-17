@@ -1270,7 +1270,7 @@ export class ModulesView {
     } else {
       const tree = await this.app.api.getNotebooks().catch(() => null);
       if (this.app.state.currentTopicId !== currentTopicId) return;
-      const entries = topicEntries({ nodes: tree?.nodes, placements: tree?.placements, topics: available });
+      const entries = topicEntries({ ...tree, topics: available }, { foreign: true });
       mountTargetTree(this._transferTopicList, entries, (id) => {
         this._transferTargetId = id;
         this._syncTransferButtons();

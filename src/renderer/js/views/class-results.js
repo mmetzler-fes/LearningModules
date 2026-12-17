@@ -6,6 +6,7 @@ import { richText } from '../../lm-editor/src/doc/docspec.js';
 import { isDocLike, topicIcon } from '../quiz-usage.js';
 import { NotebookPreview } from './notebook-preview.js';
 import { pickTarget } from './pick-target.js';
+import { notebookEntries } from '../target-tree.js';
 
 // ==================== KLASSENNOTIZBUCH (LEHRKRAFT) ====================
 //
@@ -1980,55 +1981,13 @@ export class ClassResultsView {
   async _pickFromNotebook(title, hint) {
     const tree = await this.app.api.getNotebooks();
     if (failed(tree)) { this.app.showToast('Fehler: ' + (tree?.message || 'Notizbuch nicht abrufbar'), 'error'); return null; }
-    const topics = new Map((tree.topics || []).map((t) => [t.id, t]));
-    const childNodes = new Map();
-    for (const n of tree.nodes || []) {
-      const k = n.parentId || '';
-      if (!childNodes.has(k)) childNodes.set(k, []);
-      childNodes.get(k).push(n);
-    }
-    const childTopics = new Map();
-    for (const p of tree.placements || []) {
-      const k = p.nodeId || '';
-      if (!childTopics.has(k)) childTopics.set(k, []);
-      childTopics.get(k).push(p);
-    }
-    const byOrder = (a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0);
-    const rows = [];
-    const walk = (parent, depth) => {
-      for (const n of (childNodes.get(parent) || []).sort(byOrder)) {
-        rows.push({ type: 'node', id: n.id, title: n.title, icon: NODE_ICON[n.kind] || '📂', depth });
-        walk(n.id, depth + 1);
-      }
-      for (const p of (childTopics.get(parent) || []).sort(byOrder)) {
-        const t = topics.get(p.topicId);
-        if (t) rows.push({ type: 'topic', id: t.id, title: t.title, icon: '📘', depth });
-      }
-    };
-    walk('', 0);
-    const placed = new Set((tree.placements || []).map((p) => p.topicId));
-    for (const t of tree.topics || []) if (!placed.has(t.id)) rows.push({ type: 'topic', id: t.id, title: t.title, icon: '📘', depth: 0 });
-    return new Promise((resolve) => {
-      const overlay = document.createElement('div');
-      overlay.className = 'confirm-overlay';
-      overlay.innerHTML = `<div class="import-modules-card cb-picker" role="dialog" aria-modal="true">
-        <h3>${escapeHtml(title)}</h3><p class="hint">${escapeHtml(hint)}</p>
-        <input type="search" class="search-input cb-picker-search" placeholder="Suchen …" autocomplete="off">
-        <ul class="cb-picker-list">${rows.map((r, i) => `<li data-i="${i}" style="padding-left:${0.4 + r.depth * 1.2}rem">
-          <button type="button" class="cb-picker-row">${r.icon} ${escapeHtml(r.title)}</button></li>`).join('') || '<li class="hint">Dein Notizbuch ist leer.</li>'}</ul>
-        <div class="confirm-actions"><button type="button" class="btn btn-secondary cb-picker-cancel">Abbrechen</button></div>
-      </div>`;
-      document.body.appendChild(overlay);
-      const done = (v) => { overlay.remove(); resolve(v); };
-      overlay.querySelector('.cb-picker-cancel').addEventListener('click', () => done(null));
-      overlay.querySelectorAll('[data-i]').forEach((li) => li.querySelector('button').addEventListener('click', () => done(rows[Number(li.dataset.i)])));
-      const search = overlay.querySelector('.cb-picker-search');
-      search.addEventListener('input', () => {
-        const q = search.value.trim().toLowerCase();
-        overlay.querySelectorAll('[data-i]').forEach((li) => { li.hidden = !!q && !rows[Number(li.dataset.i)].title.toLowerCase().includes(q); });
-      });
-      search.focus();
+    const entries = notebookEntries(tree, {
+      foreign: true,
+      topic: (t) => ({ value: { type: 'topic', id: t.id, title: t.title } }),
+      node: (n) => (n ? { disabled: false, value: { type: 'node', id: n.id, title: n.title } } : { heading: true }),
     });
+    // Ein Klick wählt nur aus: Ein Ordner weist alles darin zu, das soll nicht beim Aufklappen passieren.
+    return (await pickTarget(title, entries, { hint, confirm: 'Zuweisen', empty: 'Dein Notizbuch ist leer.' })) ?? null;
   }
 
   // ---- 📝 Klassenarbeiten ----

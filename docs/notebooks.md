@@ -176,6 +176,7 @@ die Zeile.
 | 🧩 Module auswählen und anbieten | aus allen Lernthemen darin | aus diesem Lernthema | – |
 | ⬇️ Download | ZIP mit Struktur und Lernthemen (JSON) | wie bisher (JSON, Moodle, H5P, verschlüsselt) | – |
 | ↔️ Verschieben | an eine andere Stelle | in ein anderes Book usw. | in ein anderes Lernthema |
+| 🧩 Quizze in eigenes Lernthema | – | trennt die Quizze vom Arbeitsblatt: neue Quiz-Sammlung direkt dahinter | – |
 | 📋 Kopieren | samt Inhalt, direkt dahinter | eigene Kopie, direkt dahinter | Duplizieren oder in ein anderes Lernthema |
 | ✏️ / 🏷 | Umbenennen, Tags (werden vererbt) | Titel, Beschreibung, eigene Tags | Bearbeiten |
 | 🗑 Löschen | nur die Ordner – die Lernthemen rücken eine Ebene höher | Lernthema löschen | Modul löschen |

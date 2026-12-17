@@ -5410,8 +5410,23 @@ details[open] > summary > .cb-twisty::before { content: '▾'; }
 .ai-prompt-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-bottom: 16px; }
 .ai-prompt-row label { display: flex; flex-direction: column; gap: 4px; font-weight: 600; }
 .ai-prompt-types { display: flex; flex-wrap: wrap; gap: 6px 16px; }
-.pm-box .pm-docs { flex-direction: column; flex-wrap: nowrap; gap: 4px; max-height: 16rem; overflow-y: auto; margin-top: 6px; }
-.pm-box .pm-docs:empty { display: none; }
+.pm-box .pm-filter { width: 100%; box-sizing: border-box; margin: 6px 0; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-primary); font: inherit; }
+.pm-tree { max-height: 22rem; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 4px 0; }
+.pm-tree > .hint { margin: 8px 12px; }
+.pm-row { display: flex; align-items: center; padding: 0 8px 0 calc(6px + var(--depth) * 20px); }
+.pm-row:hover { background: var(--accent-light); }
+.ai-prompt-form .form-group .pm-row label, .pm-row label { display: flex; flex-direction: row; align-items: center; gap: 6px; flex: 1; min-width: 0; margin: 0; padding: 4px 0; font-weight: 400; cursor: pointer; }
+.pm-row input { width: auto; flex: none; margin: 0; }
+.pm-hit label > span { font-weight: 600; }
+.pm-hit .hint { font-weight: 400; }
+.pm-twisty { width: 24px; flex: none; padding: 4px 0; border: 0; background: none; color: var(--text-secondary); cursor: pointer; }
+.pm-twisty-space { width: 24px; flex: none; }
+.pm-chosen { display: flex; flex-wrap: wrap; gap: 6px; }
+.pm-chip { border: 1px solid var(--border); border-radius: 999px; padding: 3px 10px; background: var(--accent-light); color: var(--text-primary); font-size: 0.85rem; cursor: pointer; }
+.pm-chip.pm-none { background: none; color: var(--text-secondary); }
+.ai-answer-target { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 16px; margin: 10px 0 4px; }
+.ai-answer-target[hidden] { display: none; }
+.ai-answer-target label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
 .ai-prompt-output { width: 100%; font-family: ui-monospace, monospace; font-size: 0.85em; margin-top: 12px; }
 .class-strict-toggle, .class-strict-choice { align-items: flex-start; gap: 8px; margin: 8px 0 4px; }
 .class-strict-toggle span, .class-strict-choice span { font-size: 0.9em; line-height: 1.4; }

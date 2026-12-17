@@ -1,31 +1,32 @@
 import { escapeHtml, escapeAttr } from '../utils.js';
 import { docSpecToText } from '../ai-prompt.js';
+import { materialTree, filterMaterial } from '../material-tree.js';
 
 // ==================== KI-PROMPT: MATERIAL AUS DEM NOTIZBUCH ====================
 //
 // Beide KI-Prompts (Quiz-Thema, Dokument) können den Inhalt eigener Dokumente
-// mitnehmen: Book, Bereich, Abschnitt oder Lernthema wählen, die Dokumente
-// darunter ankreuzen – ihr Text kommt in den Prompt (ai-prompt.js,
-// docSpecToText). So braucht der KI-Chat keine Anhänge.
+// mitnehmen. Die Auswahl zeigt den Baum des Lernmodul-Notizbuchs mit Häkchen
+// und Filter: ein Häkchen am Book, Bereich oder Abschnitt nimmt alles darunter.
+// Der Text der Dokumente kommt in den Prompt (ai-prompt.js, docSpecToText) –
+// so braucht der KI-Chat keine Anhänge.
 
 const OLD_STORAGE_KEY = 'lm_prompt_material';
 const MAX_DOCS = 80;
-const ICON = { book: '📓', area: '📂', section: '📑', topic: '📘' };
 
 // Die Wahl gilt nur für den nächsten Prompt: Gemerkt rutschte altes Material
 // unbemerkt in den Prompt zu einem ganz anderen Thema.
-let remembered = {};
+let preset = null;
 const instances = new Set();
 try { localStorage.removeItem(OLD_STORAGE_KEY); } catch (_) { /* egal */ }
 
-/** Gewählte Quelle merken – auch für „⋯ → 🤖 KI-Prompt“ im Notizbuch. */
+/** Quelle ('n:<Knoten>' | 't:<Lernthema>') vorwählen – für „⋯ → 🤖 KI-Prompt“ im Notizbuch. */
 export function presetPromptMaterial(source) {
-  remembered = { source, off: [] };
+  preset = source;
 }
 
-/** Auswahl in allen Reitern leeren: beim Öffnen der Seite und nach jedem erzeugten Prompt. */
+/** Auswahl leeren: beim Öffnen der Seite und nach jedem erzeugten Prompt. */
 export function resetPromptMaterial() {
-  remembered = {};
+  preset = null;
   for (const m of instances) m.clear();
 }
 
@@ -33,117 +34,98 @@ export class PromptMaterial {
   constructor(app, box) {
     this.app = app;
     this.box = box;
-    this.docs = [];
+    this.tree = [];
+    this.docs = new Map(); // id → { id, title, path }, in Baumreihenfolge
+    this.on = new Set();
+    this.open = new Set();
     instances.add(this);
   }
 
   clear() {
-    const select = this.box.querySelector('.pm-source');
-    if (!select) return;
-    select.value = '';
-    this._renderDocs([]);
+    this.on.clear();
+    this._draw();
   }
 
-  _load() {
-    return remembered;
-  }
-
-  _save() {
-    const off = [...this.box.querySelectorAll('input[name="pmDoc"]:not(:checked)')].map((b) => b.value);
-    remembered = { source: this.box.querySelector('.pm-source').value, off };
-  }
-
-  /** Auswahl zeichnen; wird auch nach „⋯ → 🤖 KI-Prompt“ erneut gerufen. */
+  /** Baum laden und zeichnen; wird auch nach „⋯ → 🤖 KI-Prompt“ und beim Aufklappen gerufen. */
   async render() {
-    const tree = await this.app.api.getNotebooks().catch(() => null);
-    this.tree = tree && !tree.message ? tree : { nodes: [], placements: [], topics: [] };
-    const nodes = this.tree.nodes || [];
-    const topics = new Map((this.tree.topics || []).filter((t) => t.isOwn !== false).map((t) => [t.id, t]));
-    const kids = new Map();
-    for (const n of nodes) {
-      const k = n.parentId || '';
-      if (!kids.has(k)) kids.set(k, []);
-      kids.get(k).push(n);
+    const data = await this.app.api.getNotebooks().catch(() => null);
+    this.tree = materialTree(data && !data.message ? data : {});
+    this.docs = new Map(this.tree.flatMap((e) => e.docs).map((d) => [d.id, d]));
+    this.on = new Set([...this.on].filter((id) => this.docs.has(id)));
+    if (preset) { this._select(preset); preset = null; }
+    if (!this.box.querySelector('.pm-tree')) {
+      this.box.innerHTML = `
+        <p class="hint">Der Text der angekreuzten Dokumente kommt in den Prompt, Anhänge sind nicht nötig. Ein Häkchen am Ordner nimmt alles darunter.</p>
+        <div class="pm-chosen"></div>
+        <input type="search" class="pm-filter" placeholder="🔍 Lernthema suchen, z. B. „javascript schleifen“" aria-label="Lernthemen filtern" autocomplete="off" />
+        <div class="pm-tree"></div>
+        <span class="hint pm-size"></span>`;
+      this.box.querySelector('.pm-filter').addEventListener('input', () => this._draw());
+      this.box.querySelector('.pm-tree').addEventListener('click', (e) => {
+        const key = e.target.closest('.pm-twisty')?.dataset.key;
+        if (!key) return;
+        if (this.open.has(key)) this.open.delete(key); else this.open.add(key);
+        this._draw();
+      });
+      this.box.querySelector('.pm-tree').addEventListener('change', (e) => {
+        const entry = this._shown.get(e.target.dataset.key);
+        for (const d of entry?.docs || []) if (e.target.checked) this.on.add(d.id); else this.on.delete(d.id);
+        this._draw();
+      });
+      this.box.querySelector('.pm-chosen').addEventListener('click', (e) => {
+        const btn = e.target.closest('button');
+        if (!btn) return;
+        if (btn.dataset.id) this.on.delete(btn.dataset.id); else this.on.clear();
+        this._draw();
+      });
     }
-    const placed = new Map();
-    for (const p of this.tree.placements || []) {
-      if (!topics.has(p.topicId)) continue;
-      const k = p.nodeId || '';
-      if (!placed.has(k)) placed.set(k, []);
-      placed.get(k).push(p);
-    }
-    const byOrder = (a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0);
-    const docCount = (t) => (t.modules || []).filter((m) => m.type === 'document').length;
-    // Quellen in Baumreihenfolge; je Eintrag die Lernthemen darunter (mit Pfad).
-    this.sources = [];
-    const walk = (parent, depth, path) => {
-      const here = [];
-      for (const n of (kids.get(parent) || []).sort(byOrder)) {
-        const entry = { key: `n:${n.id}`, label: n.title, icon: ICON[n.kind] || '📂', depth, topics: [] };
-        this.sources.push(entry);
-        entry.topics = walk(n.id, depth + 1, [...path, n.title]);
-        here.push(...entry.topics);
-      }
-      for (const p of (placed.get(parent) || []).sort(byOrder)) {
-        const t = topics.get(p.topicId);
-        if (!docCount(t)) continue;
-        const item = { topic: t, path: path.join(' › ') };
-        this.sources.push({ key: `t:${t.id}`, label: t.title, icon: ICON.topic, depth, topics: [item] });
-        here.push(item);
-      }
-      return here;
+    this._draw();
+  }
+
+  /** Alles unter einer Quelle ankreuzen und den Weg dorthin aufklappen. */
+  _select(key) {
+    const walk = (list, above) => list.some((e) => {
+      if (e.key !== key) return walk(e.kids, [...above, e.key]);
+      this.on = new Set(e.docs.map((d) => d.id));
+      for (const k of above) this.open.add(k);
+      return true;
+    });
+    walk(this.tree, []);
+  }
+
+  _draw() {
+    const box = this.box.querySelector('.pm-tree');
+    if (!box) return;
+    const focus = box.contains(document.activeElement) ? [document.activeElement.className, document.activeElement.dataset.key] : null;
+    const query = this.box.querySelector('.pm-filter').value.trim();
+    this._shown = new Map();
+    const draw = (e, depth) => {
+      this._shown.set(e.key, e);
+      const n = e.docs.filter((d) => this.on.has(d.id)).length;
+      const open = e.kids.length > 0 && ((query && e.open) || this.open.has(e.key));
+      return `<div class="pm-row ${query && e.hit ? 'pm-hit' : ''}" style="--depth:${depth}">
+          ${e.kids.length ? `<button type="button" class="pm-twisty" data-key="${escapeAttr(e.key)}" aria-expanded="${open}" aria-label="${open ? 'Zuklappen' : 'Aufklappen'}">${open ? '▾' : '▸'}</button>` : '<span class="pm-twisty-space"></span>'}
+          <label><input type="checkbox" class="pm-check" data-key="${escapeAttr(e.key)}" ${n && n === e.docs.length ? 'checked' : ''} ${n && n < e.docs.length ? 'data-some' : ''} />
+            <span>${e.icon} ${escapeHtml(e.title)}${e.kids.length ? ` <span class="hint">${n ? `${n} von ` : ''}${e.docs.length}</span>` : ''}</span></label>
+        </div>${open ? e.kids.map((k) => draw(k, depth + 1)).join('') : ''}`;
     };
-    walk('', 0, []);
-    this.sources = this.sources.filter((s) => s.topics.some((x) => docCount(x.topic)));
+    box.innerHTML = filterMaterial(this.tree, query).map((e) => draw(e, 0)).join('')
+      || `<p class="hint">${query ? 'Kein Lernthema mit Dokument passt zum Filter.' : 'Noch keine eigenen Dokumente im Notizbuch.'}</p>`;
+    box.querySelectorAll('[data-some]').forEach((c) => { c.indeterminate = true; });
+    if (focus) [...box.querySelectorAll('[data-key]')].find((x) => x.className === focus[0] && x.dataset.key === focus[1])?.focus({ preventScroll: true });
 
-    const saved = this._load();
-    this.box.innerHTML = `
-      <label>📓 Inhalte aus dem Notizbuch <span class="hint">– der Text eigener Dokumente kommt in den Prompt; keine Anhänge nötig</span>
-        <select class="pm-source"><option value="">– keine –</option>
-          ${this.sources.map((s) => `<option value="${escapeAttr(s.key)}" ${s.key === saved.source ? 'selected' : ''}>${'  '.repeat(s.depth)}${s.icon} ${escapeHtml(s.label)}</option>`).join('')}
-        </select></label>
-      <div class="pm-docs ai-prompt-types"></div>
-      <span class="hint pm-size"></span>`;
-    const select = this.box.querySelector('.pm-source');
-    if (saved.source && select.value !== saved.source) select.value = '';
-    select.addEventListener('change', () => { this._renderDocs([]); this._save(); });
-    this._renderDocs(saved.off || []);
-  }
-
-  _renderDocs(off) {
-    const key = this.box.querySelector('.pm-source').value;
-    const src = this.sources.find((s) => s.key === key);
-    this.docs = [];
-    for (const { topic, path } of src?.topics || []) {
-      const mods = (topic.modules || []).filter((m) => m.type === 'document').sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0));
-      for (const m of mods) this.docs.push({ id: m.id, title: m.title, path: [path, topic.title].filter(Boolean).join(' › ') });
-    }
-    const skip = new Set(off);
-    const list = this.box.querySelector('.pm-docs');
-    list.innerHTML = this.docs.map((d) => `
-      <label class="tag-filter-option"><input type="checkbox" name="pmDoc" value="${escapeAttr(d.id)}" ${skip.has(d.id) ? '' : 'checked'} />
-        ${d.path ? `<span class="hint">${escapeHtml(d.path)} ›</span> ` : ''}${escapeHtml(d.title || 'Dokument')}</label>`).join('');
-    list.querySelectorAll('input').forEach((b) => b.addEventListener('change', () => { this._save(); this._hint(); }));
-    this._hint();
-  }
-
-  /** Gewähltes Lernthema (Quelle „t:…“) – dorthin gehören die Quizze. */
-  topic() {
-    const key = this.box.querySelector('.pm-source')?.value || '';
-    return key.startsWith('t:') ? this.sources.find((s) => s.key === key)?.topics[0]?.topic || null : null;
+    const chosen = this._chosen();
+    this.box.querySelector('.pm-chosen').innerHTML = chosen.map((d) => `
+      <button type="button" class="pm-chip" data-id="${escapeAttr(d.id)}" title="${escapeAttr(`${d.path} – entfernen`)}">${escapeHtml(d.title)} ✕</button>`).join('')
+      + (chosen.length > 1 ? '<button type="button" class="pm-chip pm-none">Alle entfernen</button>' : '');
+    const n = chosen.length;
+    this.box.querySelector('.pm-size').textContent = !n ? ''
+      : n > MAX_DOCS ? `${n} Dokumente gewählt, höchstens ${MAX_DOCS} auf einmal – bitte weniger ankreuzen.`
+        : `${n} Dokument${n === 1 ? '' : 'e'} gewählt.`;
   }
 
   _chosen() {
-    const on = new Set([...this.box.querySelectorAll('input[name="pmDoc"]:checked')].map((b) => b.value));
-    return this.docs.filter((d) => on.has(d.id));
-  }
-
-  _hint() {
-    const n = this._chosen().length;
-    const hint = this.box.querySelector('.pm-size');
-    hint.textContent = !this.docs.length ? ''
-      : n > MAX_DOCS ? `Höchstens ${MAX_DOCS} Dokumente auf einmal – bitte weniger ankreuzen.`
-        : `${n} von ${this.docs.length} Dokumenten gewählt.`;
+    return [...this.docs.values()].filter((d) => this.on.has(d.id));
   }
 
   /** Hinweis am fertigen Prompt: Was steckt als Material darin? */

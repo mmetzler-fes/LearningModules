@@ -17,7 +17,9 @@ const STORAGE_KEY = 'lm_ai_prompt';
  * Auswahl (📄 Dokument, 🧠 Quiz) ein Schritt: Prompt erzeugen und kopieren,
  * Antwort der KI einfügen, prüfen und übernehmen. Der erste Import legt das
  * Lernthema an (unter „Unsortiert“ oder am gewählten Ort), alle weiteren
- * kommen hinein. Ein übernommenes Dokument ist Material für den Quiz-Prompt.
+ * kommen hinein – oder auf Wunsch in ein neues (Auswahl über „Übernehmen“; nach geändertem
+ * Thema oder geänderter Beschreibung ist „neues Lernthema“ vorgewählt). Ein übernommenes
+ * Dokument ist Material für den Quiz-Prompt.
  *
  * Eingaben bleiben im Browser, Anhänge nur für einen Prompt.
  */
@@ -52,10 +54,14 @@ export class AiPromptView {
     if (this.form) this._updateNextcloud();
     this._syncSteps();
     this._renderRun();
+    void this._locateRun();
     // Anhänge bleiben nicht liegen. Nur die Quelle aus dem ⋯-Menü gilt beim Öffnen.
     this._clearAttachments();
     this._docView?.clearAttachments();
-    if (!this._keepMaterial) resetPromptMaterial();
+    if (!this._keepMaterial) {
+      resetPromptMaterial();
+      if (this.box?.querySelector('.ai-material')?.open) void this._material?.render();
+    }
   }
 
   /** Dateinamen, geteilter Ordner und Nextcloud-Bilder gelten nur für einen Prompt. */
@@ -100,11 +106,16 @@ export class AiPromptView {
 
   /** Eine Antwort ist übernommen: beim ersten Mal Lernthema benennen und einsortieren. */
   async onImported(data, docs) {
+    // Thema unverändert, aber bewusst ein neues Lernthema: Dann gilt der Titel der KI, sonst hießen beide gleich.
+    const before = this.run.topicId && this.run.topicId !== data.topicId ? this.run : null;
+    if (before) this.run = { topicId: null, title: '', count: 0, docs: [] };
     if (!this.run.topicId) {
+      const about = this.shared();
+      this.run.about = { title: about.title, description: about.description };
       this.run.topicId = data.topicId;
       this.run.title = data.topicTitle || '';
       const { title } = this.shared();
-      if (title && title !== this.run.title) {
+      if (title && title !== this.run.title && title !== before?.about?.title) {
         await this.app.api.saveTopic({ id: data.topicId, title }, true);
         this.run.title = title;
       }
@@ -112,11 +123,71 @@ export class AiPromptView {
     }
     this.run.count += data.importedCount || 0;
     this.run.docs.push(...docs.map((d) => ({ title: d.title, path: '', text: docSpecToText(d.spec) })));
+    this.run.next = null;
+    await this._locateRun();
     this._renderRun();
+    return { topicId: this.run.topicId, title: this.run.title, place: this._place() };
+  }
+
+  /** Wo liegt das Lernthema gerade? Es kann inzwischen verschoben, umbenannt oder gelöscht sein. */
+  async _locateRun() {
+    const run = this.run;
+    if (!run.topicId) return;
+    const tree = await this.app.api.getNotebooks().catch(() => null);
+    if (!Array.isArray(tree?.nodes) || !Array.isArray(tree.topics) || run !== this.run) return;
+    const topic = tree.topics.find((t) => t.id === run.topicId);
+    if (!topic) {
+      this.target = { ...this.target, topicId: null, ...(this.target.topicId ? { label: '' } : {}) };
+      this.run = { topicId: null, title: '', count: 0, docs: [] };
+    } else {
+      const nodes = new Map(tree.nodes.map((n) => [n.id, n]));
+      const path = [];
+      const placed = (tree.placements || []).find((p) => p.topicId === run.topicId);
+      for (let n = nodes.get(placed?.nodeId); n; n = nodes.get(n.parentId)) path.unshift(n.title);
+      run.title = topic.title;
+      run.place = path.length ? `📂 ${path.join(' › ')}` : '📥 Unsortiert';
+    }
+    this._renderRun();
+  }
+
+  _place() {
+    return this.run.place || (this.target.label ? `📂 ${this.target.label}` : '📥 Unsortiert');
+  }
+
+  /** Wohin kommt die nächste Antwort: 'same' (angefangenes Lernthema) oder 'new'? */
+  _next() {
+    if (!this.run.topicId) return 'new';
+    if (this.target.topicId === this.run.topicId) return 'same';
+    if (this.run.next) return this.run.next;
+    const { title, description } = this.shared();
+    const about = this.run.about || {};
+    return title !== about.title || description !== about.description ? 'new' : 'same';
+  }
+
+  nextTopicId() {
+    return this._next() === 'same' ? this.run.topicId : null;
+  }
+
+  /** Auswahl über „Übernehmen“ – erst nach der ersten Antwort, nicht bei fest gewähltem Lernthema. */
+  answerTarget() {
+    return {
+      options: () => (!this.run.topicId || this.target.topicId === this.run.topicId ? [] : [
+        { value: 'same', label: `📘 „${this.run.title}“ (weiter)` },
+        { value: 'new', label: `➕ neues Lernthema (${this.target.label ? `📂 ${this.target.label}` : '📥 Unsortiert'})` },
+      ]),
+      value: () => this._next(),
+      choose: (v) => { this.run.next = v; this._refreshTargets(); },
+    };
+  }
+
+  _refreshTargets() {
+    this._answer?.refresh();
+    this._docView?.answer?.refresh();
   }
 
   /** Übernahme rückgängig gemacht (ai-answer.js): Zähler zurück; war das Lernthema neu, beginnt der Lauf neu. */
   onUndone(data) {
+    if (data.topicId !== this.run.topicId) return; // gehörte zu einem früheren Lernthema
     this.run.count = Math.max(0, this.run.count - (data.importedCount || 0));
     if ((data.createdTopicIds || []).includes(this.run.topicId)) {
       this.run = { topicId: this.target.topicId, title: this.target.topicId ? this.run.title : '', count: 0, docs: [] };
@@ -126,9 +197,10 @@ export class AiPromptView {
 
   /** Das Ziel und was schon übernommen ist. */
   _renderRun() {
+    this._refreshTargets();
     const line = this.box?.querySelector('.ai-run');
     if (!line) return;
-    const place = this.target.label ? `📂 ${escapeHtml(this.target.label)}` : '🗂 Unsortiert';
+    const place = escapeHtml(this._place());
     const running = this.run.topicId && (this.run.count || this.target.topicId);
     line.innerHTML = this.target.topicId
       ? `<strong>Ziel:</strong> 📘 Lernthema „${escapeHtml(this.run.title)}“${this.run.count ? ` · ${this.run.count} neue${this.run.count === 1 ? 's Modul' : ' Module'}` : ''}`
@@ -417,20 +489,21 @@ export class AiPromptView {
     this.sharedForm = this.box.querySelector('.ai-shared');
     const form = this.box.querySelector('.ai-quiz-form');
     this.form = form;
-    mountAnswerBox(this.app, this.box.querySelector('.ai-answer'), {
+    this._answer = mountAnswerBox(this.app, this.box.querySelector('.ai-answer'), {
       heading: 'Antwort der KI (Quiz)',
       docsOn: this._docsOn(),
-      getTopicId: () => this.run.topicId,
+      getTopicId: () => this.nextTopicId(),
+      target: this.answerTarget(),
       onImported: (data, docs) => this.onImported(data, docs),
       onUndone: (data) => this.onUndone(data),
     });
     this.sharedForm.addEventListener('submit', (e) => e.preventDefault());
-    this.sharedForm.addEventListener('input', () => this._save());
+    this.sharedForm.addEventListener('input', () => { this._save(); this._refreshTargets(); });
     this.sharedForm.addEventListener('change', () => { this._save(); this._syncSteps(); });
     this.box.querySelector('.btn-new-run').addEventListener('click', () => this._newRun());
     const output = form.querySelector('.ai-prompt-output');
     this._material = this.material = new PromptMaterial(this.app, this.sharedForm.querySelector('.pm-box'));
-    this._material.render();
+    this.box.querySelector('.ai-material').addEventListener('toggle', (e) => { if (e.target.open && !this._keepMaterial) void this._material.render(); });
     form.addEventListener('input', () => this._save());
     // Bilder zu Wörtern von einer KI erzeugen lassen
     form.querySelector('.btn-img-prompt').addEventListener('click', () => {

@@ -859,6 +859,7 @@ export class NotebooksView {
       this._menuOn(group, () => [
         { label: '➕ Neues Modul', run: () => this.app.modulesView.openFrom('teacher-notebooks', topic.id, null) },
         { label: '📥 Module importieren', run: () => this._import(null, topic) },
+        ...this._splitItem(topic),
       ]);
       wrap.appendChild(group);
       if (restOpen) for (const m of shownRest) withKids(topic, m, depth + 2);
@@ -1727,6 +1728,7 @@ export class NotebooksView {
       ] : []),
       '-',
       { label: '↔️ Verschieben nach…', run: () => this._moveTopicDialog(topic) },
+      ...this._splitItem(topic),
       { label: '📋 Kopieren', run: () => this._copyTopic(topic) },
       { label: '🔗 Link anlegen in…', title: 'Das Lernthema zusätzlich an einer anderen Stelle zeigen – gepflegt wird es nur hier', run: () => this._linkTopicDialog(topic) },
       { label: '✏️ Umbenennen / Beschreibung', run: () => this._editTopic(topic) },
@@ -2603,6 +2605,75 @@ export class NotebooksView {
     this._open.add('n:' + (target || ''));
     this._saveOpen();
     await this.refresh();
+  }
+
+  /** Menüeintrag „Quizze herauslösen“ – nur wenn Dokument und Quizze zusammen in einem eigenen Lernthema liegen. */
+  _splitItem(topic) {
+    const roots = (topic.modules || []).filter((m) => !m.parentId);
+    if (!topic.isOwn || !roots.some(isDocLike) || roots.every(isDocLike)) return [];
+    return [{
+      label: '🧩 Quizze in eigenes Lernthema…',
+      title: 'Die Quizze vom Arbeitsblatt trennen: Sie kommen als Quiz-Sammlung in ein neues Lernthema direkt dahinter',
+      run: () => this._splitQuizzes(topic),
+    }];
+  }
+
+  /** Quizze eines Lernthemas auswählen und in ein neues direkt dahinter verschieben. */
+  async _splitQuizzes(topic) {
+    const quizzes = (topic.modules || []).filter((m) => !m.parentId && !isDocLike(m)).sort((a, b) => a.orderIndex - b.orderIndex);
+    // Eingebettete bleiben zunächst beim Dokument, außer es gibt nur solche.
+    const free = quizzes.filter((q) => !this._usesOf(q).length);
+    const checked = new Set((free.length ? free : quizzes).map((q) => q.id));
+    const picked = await new Promise((resolve) => {
+      const overlay = document.createElement('div');
+      overlay.className = 'confirm-overlay';
+      overlay.innerHTML = `
+        <form class="import-modules-card nb-dialog">
+          <h3>🧩 Quizze in eigenes Lernthema</h3>
+          <p class="hint">Das neue Lernthema steht direkt hinter „${escapeHtml(topic.title)}“. Das Arbeitsblatt bleibt, wie es ist; dort eingebettete Quizze erscheinen weiter im Blatt.</p>
+          <label class="nb-field">Name<input type="text" maxlength="120" required value="${escapeAttr(`Quiz: ${topic.title}`.slice(0, 120))}" /></label>
+          <div class="nb-targets nb-pick">${quizzes.map((q) => `
+            <label class="nb-pick-module"><input type="checkbox" value="${escapeAttr(q.id)}" ${checked.has(q.id) ? 'checked' : ''} />
+              ${escapeHtml(q.title)}${this._usesOf(q).length ? ' <span class="hint">in einem Dokument eingebettet</span>' : ''}</label>`).join('')}</div>
+          <div class="confirm-actions">
+            <button type="submit" class="btn btn-primary">Verschieben</button>
+            <button type="button" class="btn btn-secondary btn-cancel">Abbrechen</button>
+          </div>
+        </form>`;
+      document.body.appendChild(overlay);
+      const ids = () => [...overlay.querySelectorAll('.nb-pick input:checked')].map((c) => c.value);
+      const done = (v) => { overlay.remove(); resolve(v); };
+      overlay.querySelector('.nb-pick').addEventListener('change', () => { overlay.querySelector('[type=submit]').disabled = !ids().length; });
+      overlay.querySelector('form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = overlay.querySelector('.nb-field input').value.trim();
+        if (name && ids().length) done({ name, ids: ids() });
+      });
+      overlay.querySelector('.btn-cancel').addEventListener('click', () => done(null));
+      overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') done(null); });
+      overlay.querySelector('.nb-field input').select();
+    });
+    if (!picked) return;
+    const fail = (res, text) => this.app.showToast('Fehler: ' + (res?.message || text), 'error');
+    const created = await this.app.api.saveTopic({ title: picked.name, description: '' });
+    if (failed(created) || !created.id) { fail(created, 'Anlegen fehlgeschlagen'); return; }
+    // Erst die Sperre, dann die Quizze – sonst wären sie kurz für Schüler sichtbar.
+    let res = topic.teacherOnly ? await this.app.api.saveTopic({ id: created.id, teacherOnly: true }, true) : null;
+    if (!failed(res || {})) res = await this.app.api.transferModules(topic.id, created.id, picked.ids, 'move');
+    if (failed(res)) {
+      await this.app.api.deleteTopic(created.id);
+      fail(res, 'Verschieben fehlgeschlagen');
+      return;
+    }
+    if (!topic.selected !== !created.selected) await this.app.api.toggleTopicSelection(created.id, !!topic.selected);
+    const nodeId = this._placeOf.get(topic.id)?.nodeId || null;
+    const at = this._topicsIn(nodeId).findIndex((t) => this._slotOf(t) === 'p:' + topic.id);
+    const moved = await this.app.api.moveInNotebook('topic', created.id, nodeId, at < 0 ? null : at + 1);
+    if (failed(moved)) fail(moved, 'Einordnen fehlgeschlagen – das Lernthema steht unter „Unsortiert“');
+    this._open.add('t:' + created.id);
+    this._saveOpen();
+    await this.refresh();
+    this.app.showToast(`${picked.ids.length === 1 ? '1 Quiz' : `${picked.ids.length} Quizze`} in „${picked.name}“ verschoben.`, 'success');
   }
 
   /** Eigene Lernthemen als Ziel für ein Modul, gruppiert nach ihrem Platz. */

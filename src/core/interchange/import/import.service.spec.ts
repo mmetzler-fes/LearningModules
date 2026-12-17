@@ -40,6 +40,22 @@ describe('Import von KI-Antworten', () => {
   });
 });
 
+describe('Import in ein bestehendes Lernthema', () => {
+  it('hängt die Module hinten an, in ihrer Reihenfolge', async () => {
+    const saved: any[] = [];
+    const topics: any = { findOne: async () => ({ id: 't', title: 'T', ownerId: 'u1' }), save: async (x: any) => x };
+    const modules: any = {
+      find: async () => [{ id: 'd', type: 'document', orderIndex: 0 }, { id: 'q', type: 'trueFalse', orderIndex: 4 }],
+      save: async (x: any) => { saved.push(...x); return x; },
+    };
+    const part = { topic: { title: 'Teil 2', modules: [
+      { title: 'B', type: 'trueFalse', content: {}, orderIndex: 1 }, { title: 'A', type: 'trueFalse', content: {}, orderIndex: 0 },
+    ] } };
+    await new ImportService(topics, modules).importTopicFromJson(JSON.stringify(part), user, 't');
+    expect(saved.sort((a, b) => a.orderIndex - b.orderIndex).map((m) => [m.title, m.orderIndex])).toEqual([['A', 5], ['B', 6]]);
+  });
+});
+
 describe('Reihenfolge, Memory, Kreuzworträtsel im JSON', () => {
   /** Repo, das sich merkt, was gespeichert wurde. */
   function capturing() {

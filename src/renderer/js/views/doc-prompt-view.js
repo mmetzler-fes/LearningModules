@@ -92,10 +92,11 @@ export class DocPromptView {
       <div class="ai-answer"></div>`;
     const form = this.form = this.box.querySelector('form');
     const output = form.querySelector('.ai-prompt-output');
-    mountAnswerBox(this.app, this.box.querySelector('.ai-answer'), {
+    this.answer = mountAnswerBox(this.app, this.box.querySelector('.ai-answer'), {
       heading: 'Antwort der KI (Dokument, je Blatt eine)',
       docsOn: true,
-      getTopicId: () => this.host.run.topicId,
+      getTopicId: () => this.host.nextTopicId(),
+      target: this.host.answerTarget(),
       onImported: (data, docs) => this.host.onImported(data, docs),
       onUndone: (data) => this.host.onUndone?.(data),
     });

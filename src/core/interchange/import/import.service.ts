@@ -184,6 +184,14 @@ export class ImportService {
       return mod;
     });
 
+    // In ein bestehendes Lernthema: hinten anhängen. Jede KI-Antwort zählt wieder ab 0 – sonst
+    // mischten sich die Quizze zweier Antworten (1, 1, 2, 2, …) und rutschten vor das Dokument.
+    if (targetTopicId) {
+      const there = await this.moduleRepo.find({ where: { topicId: savedTopic.id } });
+      let next = Math.max(-1, ...there.map((m) => m.orderIndex ?? 0)) + 1;
+      for (const m of [...newModules].sort((a, b) => (a.orderIndex ?? 0) - (b.orderIndex ?? 0))) m.orderIndex = next++;
+    }
+
     const notes = await this.resolveNextcloudRefs(newModules, user);
     // Dokumente (Modultyp „Dokument“, z. B. aus dem KI-Prompt): Fehler gleich melden.
     for (const m of newModules) {

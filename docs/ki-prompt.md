@@ -27,8 +27,12 @@ entsteht es über **⋯ → 🤖 KI-Lernmodul hinzufügen** an dieser Stelle, am
 3. **🤖 Prompt erzeugen und kopieren.** Der Prompt liegt in der Zwischenablage; sehen musst du ihn nicht
    (eingeklappt unter „Prompt ansehen“). In den KI-Chat einfügen.
 4. **Antwort einfügen,** am besten über den Kopier-Knopf am Codeblock. Das Feld prüft sie sofort.
-5. **✅ Übernehmen.** Die erste Antwort legt das Lernthema an, alle weiteren kommen hinein. Weitere Teile:
-   im Chat „weiter“ schreiben und die nächste Antwort ins selbe Feld einfügen.
+5. **✅ Übernehmen.** Die erste Antwort legt das Lernthema an, alle weiteren kommen hinein, hinter die vorhandenen
+   Module. Weitere Teile: im Chat „weiter“ schreiben und die nächste Antwort ins selbe Feld einfügen.
+
+Über „Übernehmen“ steht ab der zweiten Antwort **Kommt in:** das angefangene Lernthema oder ein **neues Lernthema**.
+Hast du Thema oder Beschreibung geändert, ist „neues Lernthema“ vorgewählt. Danach nennt die Meldung Lernthema und Ort,
+**📓 Im Notizbuch zeigen** springt dorthin.
 
 Ein übernommenes Dokument ist automatisch Material für den Quiz-Prompt danach, das Quiz passt so zum Blatt.
 Dokument und Quiz haben getrennte Prompts: Zusammen in einer Antwort halten KIs das Format oft nicht ein.
@@ -41,7 +45,7 @@ Dokument und Quiz haben getrennte Prompts: Zusammen in einer Antwort halten KIs 
 | Thema | Titel des Lernthemas |
 | Beschreibung * | Was vermittelt oder abgefragt werden soll, gilt für alle Schritte |
 | Klassenstufe / Niveau, Sprache | steuern Schwierigkeit und Sprache |
-| 📓 Material aus dem Notizbuch | Book, Bereich, Abschnitt oder Lernthema wählen und die Dokumente darunter ankreuzen, ihr Text steht dann im Prompt (siehe unten) |
+| 📓 Material aus dem Notizbuch | Baum wie im Notizbuch mit Filter: Lernthemen einzeln oder ganze Ordner ankreuzen, der Text ihrer Dokumente steht dann im Prompt (siehe unten) |
 | 📄 Dokument | Art, Seiten, Anzahl Blätter, Vorbilder; Kurs und KI-Vorgaben des Zielordners fließen ein |
 | 🧠 Quiz | Anzahl Module und Aufgabentypen: Multiple Choice, Wahr/Falsch, Fill in the Blanks, Drag the Words, Mark the Words, Drag and Drop, Formelaufgabe, Reihenfolge, Kreuzworträtsel, dazu Memory als Übungsspiel ohne Bewertung |
 | 📎 Anhänge | Dateinamen der Unterlagen, die du im KI-Chat anhängst; geteilter Ordner; Bilder aus der Nextcloud |
@@ -118,4 +122,4 @@ Tokens besser weniger Dokumente auf einmal nehmen.
   Texte, Memory-Paare als `["Hund", "dog"]`, Kreuzworträtsel mit `word`/`hint`
   statt `answer`/`clue`.
 
-Code: `src/renderer/js/ai-prompt.js` (auch `docSpecToText`), Seite in `views/ai-prompt-view.js` und `views/doc-prompt-view.js`, Antwortfeld in `views/ai-answer.js`, Prüfung in `views/import-check.js`, Auswahl des Materials in `views/prompt-material.js`.
+Code: `src/renderer/js/ai-prompt.js` (auch `docSpecToText`), Seite in `views/ai-prompt-view.js` und `views/doc-prompt-view.js`, Antwortfeld in `views/ai-answer.js`, Prüfung in `views/import-check.js`, Auswahl des Materials in `views/prompt-material.js` (Baum und Filter: `material-tree.js`).

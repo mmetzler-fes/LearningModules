@@ -11,6 +11,7 @@ interface LogikCore {
   logikTiming(st: unknown): any;
   logikScore(st: unknown, sim?: unknown): { fraction: number; right: number; total: number; label: string };
   logikAnswerText(st: unknown, which?: string, sim?: unknown): string;
+  logikExamScore(st: unknown): { fraction: number; label: string; userAnswer: string; correctAnswer: string; builds: boolean } | null;
 }
 const core = (): LogikCore => loadBrowserModule<LogikCore>('../lm-editor/src/labs/lab-core.js');
 
@@ -25,6 +26,9 @@ const strMap = (v: any): Record<string, string> => {
   return out;
 };
 
+/** Gebaute Schaltung aus der Abgabe: nur Listen aus Objekten, begrenzt (die festen Teile setzt labMerge aus dem Dokument). */
+const objList = (v: any, max: number): any[] | undefined => (Array.isArray(v) ? v.filter((x) => x && typeof x === 'object' && !Array.isArray(x)).slice(0, max) : undefined);
+
 /** Antworten aus Logik-Laboren (moduleType 'logikLab', moduleId 'lab:<id>', inDoc) neu bewerten → { details, changed }. */
 export function verifyLogikAnswers(details: any[], docs: any[]): { details: any[]; changed: boolean } {
   const list = Array.isArray(details) ? details : [];
@@ -36,15 +40,18 @@ export function verifyLogikAnswers(details: any[], docs: any[]): { details: any[
     if (!d || d.moduleType !== 'logikLab' || !String(d.moduleId || '').startsWith('lab:') || !d.inDoc) return d;
     const doc = byDoc.get(String(d.inDoc));
     const lab = doc ? findLab(contentOf(doc), String(d.moduleId).slice(4)) : null;
-    if (lab?.lab !== 'logik' || !lab.preset?.timing) return d;
-    // Schaltung immer aus dem Dokument; Eingänge aus der Abgabe nur mit freeInputs (labMerge).
-    const st = c.labMerge('logik', lab.preset, { ...lab.preset, answers: strMap(d.logik?.answers), signals: strMap(d.logik?.signals) });
-    const sim = c.logikTiming(st);
-    const sc = c.logikScore(st, sim);
+    const builds = !!lab?.preset?.goal && !lab.preset.lockAll;
+    if (lab?.lab !== 'logik' || !(lab.preset?.timing || builds)) return d;
+    // Schaltung bedienen: Schaltung aus dem Dokument. Schaltung bauen: die gebaute aus der Abgabe, feste Teile, Soll,
+    // Eingänge und Punkte-Art aus dem Dokument (labMerge). Eingänge aus der Abgabe nur mit freeInputs.
+    const own = builds ? { parts: objList(d.logik?.parts, 200) ?? [], wires: objList(d.logik?.wires, 400) ?? [] } : {};
+    const st = c.labMerge('logik', lab.preset, { ...lab.preset, ...own, answers: strMap(d.logik?.answers), signals: strMap(d.logik?.signals) });
+    const sc = c.logikExamScore(st);
+    if (!sc) return d;
     changed = true;
     return {
-      ...d, pending: false, isCorrect: sc.total > 0 && sc.fraction === 1, points: sc.fraction, score: sc.label,
-      userAnswer: c.logikAnswerText(st, 'answer', sim), correctAnswer: c.logikAnswerText(st, 'sim', sim), serverChecked: true,
+      ...d, pending: false, isCorrect: sc.fraction === 1, points: sc.fraction, score: sc.label,
+      userAnswer: sc.userAnswer, correctAnswer: sc.correctAnswer, serverChecked: true,
     };
   });
   return { details: out, changed };

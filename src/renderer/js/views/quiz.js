@@ -891,7 +891,7 @@ export class QuizView {
               <div class="result-detail-item ${d.pending ? '' : d.isCorrect ? 'correct' : 'wrong'}">
                 <span class="result-detail-icon">${d.pending ? icon('timer', 'lm-ico-muted') : d.isCorrect ? icon('check', 'lm-ico-ok') : icon('cross', 'lm-ico-bad')}</span>
                 <div>
-                  <strong>${i + 1}. ${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleType === 'codeLab' ? 'Programm' : d.moduleType === 'logikLab' ? 'Zeitdiagramm' : d.moduleTitle || 'Antwort')}</strong>${d.pts ? ` <span class="result-detail-pts">${d.pending ? `– / ${String(d.pts.max).replace('.', ',')}` : `${String(d.pts.earned).replace('.', ',')} / ${String(d.pts.max).replace('.', ',')}`} P</span>` : ''}
+                  <strong>${i + 1}. ${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleType === 'codeLab' ? 'Programm' : d.moduleType === 'logikLab' ? (d.moduleTitle || 'Zeitdiagramm') : d.moduleTitle || 'Antwort')}</strong>${d.pts ? ` <span class="result-detail-pts">${d.pending ? `– / ${String(d.pts.max).replace('.', ',')}` : `${String(d.pts.earned).replace('.', ',')} / ${String(d.pts.max).replace('.', ',')}`} P</span>` : ''}
                   ${d.moduleType === 'drawingAnswer' ? '' : d.moduleType === 'logikLab' && d.userAnswer ? `<pre class="ans-shown ans-code">${escapeHtml(String(d.userAnswer))}</pre>` : d.userAnswer ? `<br>${t('common.your.answer')}: <code>${escapeHtml(String(d.userAnswer))}</code>` : ''}
                   <br>${d.pending ? 'Wird von der Lehrkraft bewertet.' : escapeHtml(String(d.score || ''))}
                 </div>

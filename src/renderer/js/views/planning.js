@@ -34,7 +34,7 @@ function bad(res) {
 
 /** Tasten der Fußleiste – zugleich die Kurzhilfe. */
 const KEYS = [
-  ['Tab', 'Spalte'], ['Strg+↓', 'Hinein'], ['Strg+↑ / ⌫', 'Heraus'], ['F2', 'Umbenennen'], ['F3', 'Plan ansehen'], ['F5', 'Verweis →'], ['F6', 'Verschieben'],
+  ['Tab', 'Spalte'], ['Strg+↓', 'Hinein'], ['Strg+↑ / ⌫', 'Heraus'], ['F2', 'Umbenennen'], ['F3', 'Plan ansehen'], ['F5', 'Verweis →'], ['Strg+⇧F5', '🔗 Link'], ['F6', 'Verschieben'],
   ['F7', 'Neu'], ['⇧F7', 'Neuer Plan / Abschnitt'], ['F8', 'Entfernen'], ['Leertaste', 'Markieren'], ['Alt+↑↓', 'Reihenfolge'], ['Strg+F', 'Suchen'],
 ];
 
@@ -987,6 +987,8 @@ export class PlanningView {
     if (this._nbMode()) {
       // Beide Spalten zeigen das Lernnotizbuch: F5 kopiert, F6 verschiebt in die andere Spalte.
       if (e.altKey && (key === 'ArrowUp' || key === 'ArrowDown')) { handled(); void this._nbNudge(key === 'ArrowUp' ? -1 : 1); return; }
+      // Strg+⇧+F5 wie im Double Commander: symbolischer Link (🔗) statt Kopie.
+      if (key === 'F5' && (e.ctrlKey || e.metaKey) && e.shiftKey) { handled(); void this._nbLink(); return; }
       const nb = { F2: () => this._nbRename(), F3: () => this._nbOpen(), F5: () => this._nbTransfer(true), F6: () => this._nbTransfer(false),
         F7: () => this._nbCreate(e.shiftKey ? 'section' : 'area'), F8: () => this._nbRemove(), Delete: () => this._nbRemove() }[key];
       if (nb) { handled(); void nb(); return; }
@@ -1474,6 +1476,34 @@ export class PlanningView {
     await this.refresh();
   }
 
+  /**
+   * Strg+⇧+F5 / Ziehen mit Alt: 🔗 Link auf die markierten Lernthemen am Ziel der anderen Spalte (oder `target`,
+   * an Stelle `index`). Wie ein symbolischer Link unter Linux: Das Lernthema steht zusätzlich dort, bearbeitet
+   * wird immer das Original. Ein Link auf einen Link zeigt aufs Original.
+   */
+  async _nbLink(fromPane = this.active, target = null, index = null) {
+    const to = target || this._nbTarget(fromPane === 'left' ? 'right' : 'left');
+    const all = this._nbItems(fromPane);
+    const items = all.filter((x) => x.type !== 'node' && x.kind !== 'mirror');
+    if (!items.length) {
+      this.app.showToast(all.length ? 'Links gehen auf einzelne Lernthemen, nicht auf Bereiche oder Abschnitte (und nur auf eigene).' : 'Zuerst Lernthemen wählen (Leertaste markiert mehrere).', 'info');
+      return;
+    }
+    if (all.length > items.length) this.app.showToast('Bereiche, Abschnitte und erworbene Lernthemen bekommen keinen Link – nur eigene Lernthemen.', 'info');
+    let done = 0;
+    for (const it of items) {
+      const topicId = it.type === 'link' ? it.topicId : it.id;
+      const res = await this.app.api.createNotebookLink(topicId, to.id, index);
+      if (bad(res)) { this.app.showToast(`„${it.title}“: ${res?.message || 'Link anlegen fehlgeschlagen.'}`, 'error'); continue; }
+      done++;
+      if (index !== null) index++;
+    }
+    this.marked[fromPane].clear();
+    if (to.id) { this.open.add(`n:${to.id}`); this.open.add(`rn:${to.id}`); this._saveOpen(); }
+    if (done) this.app.showToast(`🔗 ${done} ${done === 1 ? 'Link' : 'Links'} in „${to.title}“ – bearbeitet wird das Original.`, 'success');
+    await this.refresh();
+  }
+
   async _nbCreate(kind) {
     const target = this._nbTarget(this.active);
     let parentId = target.kind === 'section' ? target.parentId : target.id;
@@ -1544,7 +1574,8 @@ export class PlanningView {
   _menu(x, y) {
     const pane = this.active;
     const items = this._nbMode()
-      ? [['F5', '📋 Kopie in die andere Spalte …', () => this._nbTransfer(true)], ['F6', '➡ In die andere Spalte verschieben', () => this._nbTransfer(false)],
+      ? [['F5', '📋 Kopie in die andere Spalte …', () => this._nbTransfer(true)], ['Strg+⇧F5', '🔗 Link in die andere Spalte (bearbeitet wird das Original)', () => this._nbLink()],
+        ['F6', '➡ In die andere Spalte verschieben', () => this._nbTransfer(false)],
         ['F2', '✏️ Umbenennen', () => this._nbRename()], ['F3', '📓 Im Notizbuch zeigen', () => this._nbOpen()],
         ['F7', '➕ Neuer Bereich', () => this._nbCreate('area')], ['⇧F7', '➕ Neuer Abschnitt', () => this._nbCreate('section')], ['F8', '🗑 Bereich löschen', () => this._nbRemove()]]
       : pane === 'left'
@@ -1682,7 +1713,7 @@ export class PlanningView {
       if (!this.marked[pane].has(this.rows[pane][i].key)) { this.marked[pane].clear(); this.cursor[pane] = i; }
       this.active = pane;
       from = pane;
-      e.dataTransfer.effectAllowed = pane === 'left' ? 'link' : 'move';
+      e.dataTransfer.effectAllowed = this._nbMode() ? 'all' : pane === 'left' ? 'link' : 'move';
       e.dataTransfer.setData('text/plain', 'plan');
     });
     const clearMarks = () => this.root.querySelectorAll('.pl-row.drop, .pl-row.drop-before, .pl-row.drop-after').forEach((r) => r.classList.remove('drop', 'drop-before', 'drop-after'));
@@ -1705,6 +1736,8 @@ export class PlanningView {
       const w = from === 'left' && !this._nbMode() ? 'into' : where(e, row);
       clearMarks();
       row.classList.add(w === 'into' ? 'drop' : `drop-${w}`);
+      // Notizbuch: Alt (bzw. Strg+⇧ wie im Dateimanager) beim Loslassen = 🔗 Link statt Verschieben
+      if (this._nbMode() && e.dataTransfer) e.dataTransfer.dropEffect = e.altKey || (e.ctrlKey && e.shiftKey) ? 'link' : 'move';
     });
     this.root.addEventListener('dragend', () => { from = null; clearMarks(); });
     this.root.addEventListener('drop', async (e) => {
@@ -1716,6 +1749,18 @@ export class PlanningView {
       const src = from;
       from = null;
       const i = Number(row.dataset.i);
+      if (this._nbMode() && (e.altKey || (e.ctrlKey && e.shiftKey))) {
+        const dest = this.rows[row.dataset.pane][i];
+        const to = this._nbTargetOf(dest);
+        let index = null;
+        if (w !== 'into' && (dest.kind === 'topic' || dest.kind === 'mirror')) {
+          const keys = [...(this.nb.placements || []).map((p) => ({ ...p, key: `t:${p.topicId}` })), ...(this.nb.links || []).map((l) => ({ ...l, key: `l:${l.id}` }))]
+            .filter((p) => (p.nodeId ?? null) === (to.id ?? null)).sort((a, b) => a.orderIndex - b.orderIndex).map((p) => p.key);
+          index = keys.indexOf(dest.nbLink ? `l:${dest.nbLink}` : `t:${dest.id}`) + (w === 'after' ? 1 : 0);
+        }
+        await this._nbLink(src, to, index);
+        return;
+      }
       if (w !== 'into') {
         await this._dropAt(src, this.rows[row.dataset.pane][i], w === 'after');
         return;

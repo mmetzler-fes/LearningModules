@@ -6574,6 +6574,9 @@ details.cb-topic > summary .hint { font-weight: normal; margin-left: 6px; }
 .pl-folder .pl-title, .pl-plan .pl-title { font-weight: 600; }
 .pl-include .pl-title { font-style: italic; }
 .pl-note { margin-left: 8px; font-size: 0.85em; color: var(--text-secondary); }
+/* Titel zuerst sichtbar – ein langer Hinweis (z. B. Weg zum Original eines 🔗 Links) wird gekürzt */
+.pl-title { flex: 0 1 auto; min-width: 3em; }
+.pl-note { flex: 0 10 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .pl-in { margin-left: auto; padding-left: 8px; color: var(--success); font-weight: 600; font-size: 0.9em; }
 .pl-in.via { color: var(--text-secondary); font-weight: normal; }
 .pl-empty { padding: 12px; color: var(--text-secondary); }

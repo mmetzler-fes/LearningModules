@@ -84,6 +84,12 @@ links die alte, rechts die neue Ordnung:
   Ziel der anderen Spalte (die Zeile mit dem Cursor dort; bei einem Lernthema sein Ordner). Ziehen mit der
   Maus verschiebt ebenso, auch innerhalb einer Spalte – an den oberen/unteren Rand einer Zeile gezogen direkt
   davor bzw. dahinter (siehe oben).
+- **Strg+⇧+F5** legt einen **🔗 Link** an (wie ein symbolischer Link unter Linux bzw. im Double Commander):
+  Das Lernthema steht zusätzlich am Ziel, bearbeitet wird immer das Original – z. B. „Grundlagen SPS“ im TG
+  und in der Berufsschule. Mit der Maus: beim Ziehen **Alt** halten; am oberen/unteren Rand einer Zeile
+  losgelassen kommt der Link direkt davor bzw. dahinter. Links gehen nur auf eigene Lernthemen (nicht auf
+  Bereiche); die Zeile zeigt 🔗 und den Weg zum Original. Wieder lösen: im Notizbuch ⋯ am Link → „Verbindung
+  lösen“ (eigene Kopie) oder Link entfernen.
 - **F5** legt eine **Kopie** an – nur nach Rückfrage, denn eine Kopie ist eigenständig (z. B. um ein zweites
   Blatt abzuwandeln); Änderungen am Original gelten dort nicht. Bei Bereichen kommen die eigenen Lernthemen
   darin mit, erworbene nicht.

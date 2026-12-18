@@ -56,7 +56,10 @@ Lernthema am Cursor (Quick-Link, Teilen, GoodNotes, KI, Umbenennen …).
 
 Mit der Maus: Klick setzt den Cursor, Strg+Klick markiert einzeln, Umschalt+Klick einen Bereich,
 Doppelklick klappt auf. Ziehen von links nach rechts legt Verweise an, Ziehen innerhalb der rechten Spalte
-verschiebt. Rechtsklick öffnet ein Menü mit denselben Befehlen.
+verschiebt. Wohin, zeigt die Markierung: an den **oberen oder unteren Rand** einer Zeile gezogen (blaue Linie)
+kommt der Eintrag direkt davor bzw. dahinter – so ordnest du um, z. B. ein Quiz gleich hinter sein Arbeitsblatt.
+Auf die **Mitte** eines Ordners gezogen (gestrichelter Rahmen) kommt er hinein, ans Ende. Einsortiert wird neben
+Gleichartigem: Lernthema neben Lernthema, Ordner neben Ordner. Rechtsklick öffnet ein Menü mit denselben Befehlen.
 
 ## Rechts ein Klassennotizbuch
 
@@ -79,7 +82,8 @@ links die alte, rechts die neue Ordnung:
 
 - **F6** verschiebt die markierten Lernthemen, Books, Bereiche oder Abschnitte aus der aktiven Spalte an das
   Ziel der anderen Spalte (die Zeile mit dem Cursor dort; bei einem Lernthema sein Ordner). Ziehen mit der
-  Maus verschiebt ebenso, auch innerhalb einer Spalte.
+  Maus verschiebt ebenso, auch innerhalb einer Spalte – an den oberen/unteren Rand einer Zeile gezogen direkt
+  davor bzw. dahinter (siehe oben).
 - **F5** legt eine **Kopie** an – nur nach Rückfrage, denn eine Kopie ist eigenständig (z. B. um ein zweites
   Blatt abzuwandeln); Änderungen am Original gelten dort nicht. Bei Bereichen kommen die eigenen Lernthemen
   darin mit, erworbene nicht.

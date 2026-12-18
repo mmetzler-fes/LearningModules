@@ -6568,6 +6568,9 @@ details.cb-topic > summary .hint { font-weight: normal; margin-left: 6px; }
 .pl-row.mark .pl-title { color: var(--danger); font-weight: 600; }
 .pl-pane.active .pl-row.cur.mark .pl-title { color: #fde68a; }
 .pl-row.drop { outline: 2px dashed var(--accent); }
+/* Ziehen an den Rand einer Zeile: Linie zeigt, wohin einsortiert wird */
+.pl-row.drop-before { box-shadow: inset 0 3px 0 var(--accent); }
+.pl-row.drop-after { box-shadow: inset 0 -3px 0 var(--accent); }
 .pl-folder .pl-title, .pl-plan .pl-title { font-weight: 600; }
 .pl-include .pl-title { font-style: italic; }
 .pl-note { margin-left: 8px; font-size: 0.85em; color: var(--text-secondary); }

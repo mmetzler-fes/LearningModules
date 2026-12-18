@@ -1685,21 +1685,41 @@ export class PlanningView {
       e.dataTransfer.effectAllowed = pane === 'left' ? 'link' : 'move';
       e.dataTransfer.setData('text/plain', 'plan');
     });
+    const clearMarks = () => this.root.querySelectorAll('.pl-row.drop, .pl-row.drop-before, .pl-row.drop-after').forEach((r) => r.classList.remove('drop', 'drop-before', 'drop-after'));
+    // Wohin genau: oberer Rand = davor, unterer Rand = dahinter, Mitte eines Ordners = hinein.
+    // Davor/dahinter nur, wo Gleichartiges nebeneinander steht (Lernthema neben Lernthema, Ordner neben Ordner).
+    const where = (e, row) => {
+      const r = this.rows[row.dataset.pane]?.[Number(row.dataset.i)];
+      if (!r || !from || !this._dropPlace(from, r)) return 'into';
+      const box = row.getBoundingClientRect();
+      const y = (e.clientY - box.top) / (box.height || 1);
+      if (!r.folder) return y < 0.5 ? 'before' : 'after';
+      if (y < 0.25) return 'before';
+      if (y > 0.75 && !r.isOpen) return 'after';
+      return 'into';
+    };
     this.root.addEventListener('dragover', (e) => {
       const row = e.target.closest(this._nbMode() ? '.pl-row' : '.pl-pane[data-pane="right"] .pl-row');
       if (!from || !row) return;
       e.preventDefault();
-      this.root.querySelectorAll('.pl-row.drop').forEach((r) => r.classList.remove('drop'));
-      row.classList.add('drop');
+      const w = from === 'left' && !this._nbMode() ? 'into' : where(e, row);
+      clearMarks();
+      row.classList.add(w === 'into' ? 'drop' : `drop-${w}`);
     });
-    this.root.addEventListener('dragend', () => { from = null; this.root.querySelectorAll('.pl-row.drop').forEach((r) => r.classList.remove('drop')); });
+    this.root.addEventListener('dragend', () => { from = null; clearMarks(); });
     this.root.addEventListener('drop', async (e) => {
       const row = e.target.closest(this._nbMode() ? '.pl-row' : '.pl-pane[data-pane="right"] .pl-row');
       if (!from || !row) return;
       e.preventDefault();
+      const w = from === 'left' && !this._nbMode() ? 'into' : where(e, row);
+      clearMarks();
       const src = from;
       from = null;
       const i = Number(row.dataset.i);
+      if (w !== 'into') {
+        await this._dropAt(src, this.rows[row.dataset.pane][i], w === 'after');
+        return;
+      }
       if (this._nbMode()) {
         // Ziehen verschiebt (wie F6), auch innerhalb einer Spalte.
         await this._nbTransfer(false, src, this._nbTargetOf(this.rows[row.dataset.pane][i]));
@@ -1726,6 +1746,77 @@ export class PlanningView {
       this.marked.right.clear();
       await this.refresh();
     });
+  }
+
+  /**
+   * Platz neben der Zeile `r` für die markierten Einträge aus `fromPane`: { parentId, keys (Geschwister in
+   * Reihenfolge), target (Schlüssel von r), items: [{ key, move(index) }] } – oder null, wenn dort nichts
+   * Gleichartiges steht (dann bleibt nur „hinein“).
+   */
+  _dropPlace(fromPane, r) {
+    const byOrder = (a, b) => (a.orderIndex ?? a.order ?? 0) - (b.orderIndex ?? b.order ?? 0);
+    if (this._nbMode()) {
+      const isNode = (k) => k === 'book' || k === 'area' || k === 'section';
+      if (!r || r.kind === 'unsorted') return null;
+      const nb = this.nb || {};
+      const items = this._nbItems(fromPane).map((it) => ({
+        group: it.type === 'node' ? 'node' : 'topic', key: it.type === 'node' ? `n:${it.id}` : it.type === 'link' ? `l:${it.id}` : `t:${it.id}`,
+        title: it.title, move: (parentId, index) => this.app.api.moveInNotebook(it.type, it.id, parentId, index),
+      }));
+      if (isNode(r.kind)) {
+        const parentId = r.parentId ?? null;
+        const keys = (nb.nodes || []).filter((n) => (n.parentId ?? null) === parentId).sort(byOrder).map((n) => `n:${n.id}`);
+        return items.length && items.every((x) => x.group === 'node') ? { parentId, keys, target: `n:${r.id}`, items } : null;
+      }
+      const parentId = r.nodeId ?? null;
+      const keys = [...(nb.placements || []).map((p) => ({ ...p, key: `t:${p.topicId}` })), ...(nb.links || []).map((l) => ({ ...l, key: `l:${l.id}` }))]
+        .filter((p) => (p.nodeId ?? null) === parentId).sort(byOrder).map((p) => p.key);
+      return items.length && items.every((x) => x.group === 'topic') ? { parentId, keys, target: r.nbLink ? `l:${r.nbLink}` : `t:${r.id}`, items } : null;
+    }
+    if (fromPane !== 'right' || !r) return null;
+    const sel = this._selection('right');
+    if (this._classMode()) {
+      const isLink = r.kind === 'link';
+      const parentId = isLink ? r.nodeId ?? null : r.parentId ?? null;
+      if (!sel.length || !sel.every((x) => (x.kind === 'link') === isLink)) return null;
+      const keys = isLink
+        ? this._classLinks().filter((l) => (l.nodeId ?? null) === parentId).sort(byOrder).map((l) => l.id)
+        : (this.cb.nodes || []).filter((n) => (n.parentId ?? null) === parentId).sort(byOrder).map((n) => n.id);
+      return { parentId, keys, target: r.id, items: sel.map((x) => ({ key: x.id, title: x.title,
+        move: (pid, index) => this.app.api.moveInClassbook(this.cb.classId, { type: isLink ? 'link' : 'node', id: x.id, parentId: pid, index }) })) };
+    }
+    const isEntry = r.kind === 'entry';
+    const parentId = isEntry ? r.nodeId : r.parentId ?? null;
+    if (!sel.length || !sel.every((x) => (x.kind === 'entry') === isEntry)) return null;
+    const keys = isEntry
+      ? (this.plans.entries || []).filter((x) => x.nodeId === parentId).sort(byOrder).map((x) => x.id)
+      : (this.plans.nodes || []).filter((n) => (n.parentId ?? null) === parentId).sort(byOrder).map((n) => n.id);
+    return { parentId, keys, target: r.id, items: sel.map((x) => ({ key: x.id, title: x.title,
+      move: (pid, index) => this.app.api.movePlanItem({ type: isEntry ? 'entry' : 'node', id: x.id, parentId: pid, index }) })) };
+  }
+
+  /** Ziehen an den Rand einer Zeile: die markierten Einträge direkt davor bzw. dahinter einsortieren. */
+  async _dropAt(fromPane, r, after) {
+    const place = this._dropPlace(fromPane, r);
+    if (!place) return;
+    const moving = new Set(place.items.map((x) => x.key));
+    if (moving.has(place.target)) return; // auf sich selbst gezogen
+    // Position in der Liste ohne die verschobenen Einträge (so zählt der Server)
+    const rest = place.keys.filter((k) => !moving.has(k));
+    let index = rest.indexOf(place.target);
+    if (index < 0) index = rest.length; else if (after) index++;
+    const ids = new Set(place.items.map((x) => x.key.replace(/^[ntl]:/, '')));
+    for (const it of place.items) {
+      const res = await it.move(place.parentId, index);
+      if (bad(res)) { this.app.showToast(`„${it.title}“: ${res?.message || 'Das ging nicht.'}`, 'error'); continue; }
+      index++;
+    }
+    this.marked[fromPane].clear();
+    await this.refresh();
+    // Cursor auf den ersten verschobenen Eintrag
+    const pane = this._nbMode() ? r.pane || 'right' : 'right';
+    const i = this.rows[pane].findIndex((x) => (x.nbLink ? ids.has(x.nbLink) : ids.has(x.id)));
+    if (i >= 0) this._setCursor(pane, i);
   }
 
   // ---- Kleine Dialoge (mit Tastatur bedienbar) ----

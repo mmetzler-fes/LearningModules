@@ -453,6 +453,8 @@ export async function openDocumentInk({ mode, mod, up = null, embedModule = null
     return null;
   })();
   const opened = openInkEditor({ title: title || mod.title || 'Arbeitsblatt', key: `${mode}:${mod.id}`, loadPdf, variant: startVariant, solutions: isDoc && (mode === 'teacher' || JSON.stringify(content.spec || {}).includes('"type":"solution"')), laser: mode === 'teacher', paper, store, onClose, solutionLayer, solutionTitle: solutionLayer ? `🔑 Lehrerlösung – ${mod.title || 'Dokument'}` : '', onVariant: (v) => { if (solutionLayer) lastVariant.set(mod.id, v); }, actions: [...runActions(), ...teacherActions()], side, noExport, role,
+    // Lehrkraft: ✕ fragt nach Änderungen „Speichern oder Verwerfen?“ – Ausprobieren muss nicht bleiben (Wunsch 2026-12-18).
+    askOnClose: mode === 'teacher',
     // Quizze auf PC, Tablet und Handy als ganze Seite (⤢) – Dokumente wie bisher (Handy: ganze Breite).
     fit: isDoc ? null : 'page' });
   // Schüler-Link: Anmeldung und Ansicht darunter waren bis hier verborgen (index.html, lm-boot) – weg damit,

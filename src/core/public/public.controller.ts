@@ -10,6 +10,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { rescoreExam } from '../../results/exam-points';
 import { verifyEspAnswers } from '../../results/esp-check';
+import { verifyLogikAnswers } from '../../results/logik-check';
 import { User } from '../entities/user.entity';
 import { LearningTopic } from '../entities/learning-topic.entity';
 import { LearningModule } from '../entities/learning-module.entity';
@@ -99,6 +100,26 @@ export class PublicController {
       return { score: next.score, maxScore: next.maxScore, payload: { ...payload, details: next.details, percentage: next.percentage, espChecked: true } };
     } catch (err: any) {
       console.warn(`ESP32-Prüfung auf dem Server: ${err?.message || err}`);
+      return { score, maxScore, payload };
+    }
+  }
+
+  /**
+   * Antworten aus Logik-Laboren (Zeitdiagramm) mit der Schaltung des gespeicherten Dokuments neu bewerten
+   * (src/results/logik-check.ts), danach die Punkte nachrechnen. Scheitert etwas, bleibt die Abgabe unverändert.
+   */
+  private async checkLogikAnswers(score: number, maxScore: number, payload: any): Promise<{ score: number; maxScore: number; payload: any }> {
+    const details: any[] = Array.isArray(payload?.details) ? payload.details : [];
+    if (!details.some((d) => d?.moduleType === 'logikLab') || payload?.jokersUsed !== undefined) return { score, maxScore, payload };
+    try {
+      const ids = [...new Set(details.map((d) => d?.inDoc).filter(Boolean))].map(String);
+      const docs = ids.length ? await this.moduleRepo.find({ where: { id: In(ids) } }) : [];
+      const v = verifyLogikAnswers(details, docs);
+      if (!v.changed) return { score, maxScore, payload };
+      const next = rescoreExam({ score, maxScore, payload: { ...payload, details: v.details } } as any, docs);
+      return { score: next.score, maxScore: next.maxScore, payload: { ...payload, details: next.details, percentage: next.percentage, logikChecked: true } };
+    } catch (err: any) {
+      console.warn(`Logik-Prüfung auf dem Server: ${err?.message || err}`);
       return { score, maxScore, payload };
     }
   }
@@ -833,7 +854,9 @@ export class PublicController {
     }
 
     // ESP32-Labor: Prüfungen auf dem Server wiederholen – Punkte aus dem Browser zählen nicht (Klassenarbeit, Übung).
-    const checked = await this.checkEspAnswers(body.score, body.maxScore, body.payload || null);
+    const espChecked = await this.checkEspAnswers(body.score, body.maxScore, body.payload || null);
+    // Logik-Labor (Zeitdiagramm): Punkte gegen die Schaltung im gespeicherten Dokument.
+    const checked = await this.checkLogikAnswers(espChecked.score, espChecked.maxScore, espChecked.payload);
 
     const result = this.resultRepo.create({
       id: crypto.randomUUID(),

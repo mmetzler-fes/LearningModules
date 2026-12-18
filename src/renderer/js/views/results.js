@@ -415,11 +415,12 @@ export class ResultsView {
                   <strong>${escapeHtml(d.moduleType === 'sqlLab' ? 'SQL-Abfrage' : d.moduleType === 'codeLab' ? (d.moduleTitle || 'Programm') : d.moduleName || d.moduleTitle || d.title || '')}</strong>${d.pts && !d.informational ? `<span class="result-detail-pts">${d.pending && !d.graded ? `offen / ${fmtPts(d.pts.max)}` : `${fmtPts(d.pts.earned)} / ${fmtPts(d.pts.max)}`} P</span>` : ''}
                   ${d.moduleType === 'textAnswer' ? `<div class="ans-shown${d.answerFormat === 'code' ? ' ans-code' : ''}" data-answer="${di}"></div>`
                     : d.moduleType === 'drawingAnswer' ? (d.drawing && /^data:image\/svg\+xml;base64,/.test(String(d.drawing.src || '')) ? `<div class="ans-drawing"><img src="${escapeHtml(d.drawing.src)}" alt="Zeichnung" style="max-width:100%"></div>` : '<br><em>nichts gezeichnet</em>')
+                    : d.moduleType === 'logikLab' ? `<pre class="ans-shown ans-code ans-logik">Gezeichnet:\n${escapeHtml(String(d.userAnswer ?? ''))}\n\nRichtig:\n${escapeHtml(String(d.correctAnswer ?? ''))}</pre>`
                     : d.moduleType === 'codeLab' ? `<pre class="ans-shown ans-code">${escapeHtml(String(d.userAnswer ?? ''))}</pre>${Array.isArray(d.codeItems) && d.codeItems.length ? `<ul class="result-code-tests">${d.codeItems.map((x) => `<li class="${x.ok ? 'ok' : 'bad'}">${x.ok ? '✓' : '✗'} ${escapeHtml(String(x.label || ''))}${!x.ok && x.msg ? ` – <em>${escapeHtml(String(x.msg))}</em>` : ''}</li>`).join('')}</ul>` : ''}`
                     : d.userAnswer !== undefined ? `<br>Antwort: ${d.moduleType === 'sqlLab' ? `<code>${escapeHtml(String(d.userAnswer))}</code>` : escapeHtml(String(d.userAnswer))}` : ''}
                   ${d.comment ? `<br><span class="result-detail-comment">💬 ${escapeHtml(String(d.comment))}</span>` : ''}
                   ${d.score && !(d.graded && d.pending) ? `<br>Auswertung: ${escapeHtml(String(d.score))}` : ''}
-                  ${d.correctAnswer !== undefined && d.correctAnswer !== '' ? `<br>Korrekt: ${escapeHtml(String(d.correctAnswer))}` : ''}
+                  ${d.correctAnswer !== undefined && d.correctAnswer !== '' && d.moduleType !== 'logikLab' ? `<br>Korrekt: ${escapeHtml(String(d.correctAnswer))}` : ''}
                 </div>
               </div>`).join('')}
           </div>
@@ -643,7 +644,7 @@ export class ResultsView {
     card.querySelectorAll('.result-detail-item[data-di]').forEach((item) => {
       const d = r.details[Number(item.dataset.di)];
       if (!d || d.informational || !d.pts || !d.moduleId) return;
-      const manual = d.moduleType === 'textAnswer' || d.moduleType === 'drawingAnswer' || d.moduleType === 'sqlLab' || d.moduleType === 'codeLab';
+      const manual = d.moduleType === 'textAnswer' || d.moduleType === 'drawingAnswer' || d.moduleType === 'sqlLab' || d.moduleType === 'codeLab' || d.moduleType === 'logikLab';
       if (!manual) return;
       const max = Number(d.pts.max) || 0;
       const box = document.createElement('div');
@@ -652,7 +653,7 @@ export class ResultsView {
       box.innerHTML = `<label>Punkte <input type="number" class="search-input result-grade-pts" min="0" max="${max}" step="0.5" value="${value}" style="width:5.5em"> / ${fmtPts(max)}</label>
         <input type="text" class="search-input result-grade-comment" maxlength="2000" placeholder="Kommentar (optional)" value="${escapeHtml(d.comment || '')}">
         <button type="button" class="btn btn-primary btn-sm result-grade-save">Speichern</button>
-        ${d.graded && (d.moduleType === 'sqlLab' || (d.moduleType === 'codeLab' && !d.pending)) ? '<button type="button" class="btn btn-secondary btn-sm result-grade-auto" title="Wieder die automatische Bewertung">automatisch</button>' : ''}
+        ${d.graded && (d.moduleType === 'sqlLab' || d.moduleType === 'logikLab' || (d.moduleType === 'codeLab' && !d.pending)) ? '<button type="button" class="btn btn-secondary btn-sm result-grade-auto" title="Wieder die automatische Bewertung">automatisch</button>' : ''}
         <span class="hint result-grade-msg"></span>`;
       item.querySelector('div')?.appendChild(box);
       const send = async (earned) => {

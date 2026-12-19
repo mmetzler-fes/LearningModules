@@ -691,6 +691,23 @@ describe('AiBridgeService (15-Minuten-KI-Token, Scope & Undo)', () => {
       await expect(service.executeBatch(s, { operations: [{ op: 'update_document', moduleId: 'mod-doc-1', spec: newSpec }] })).rejects.toThrow(/Entwurf der Lehrkraft/);
     });
 
+    it('ein alter Entwurf ohne Unterschied zum gespeicherten Stand blockiert nicht, er wird ersetzt', async () => {
+      topics.find((t) => t.id === 'top-ohm').selected = true;
+      const s = await service.authenticateToken((await service.createSession(user, scope)).token);
+      // wie aus dem Editor: als Text gespeichert, andere Schlüsselreihenfolge, Baustein-IDs
+      const stale = JSON.stringify({ spec: { content: [{ text: 'Alter Inhalt', type: 'text', id: 'pos0' }] }, kind: 'arbeitsblatt' });
+      drafts.push({ id: 'd1', userId, draftKey: 'mod-doc-1', topicId: 'top-ohm', moduleId: 'mod-doc-1', title: 'AB 1: Alt', data: { title: 'AB 1: Alt', type: 'document', content: stale } });
+      await service.executeBatch(s, { operations: [{ op: 'update_document', moduleId: 'mod-doc-1', spec: newSpec }] });
+      expect(drafts).toHaveLength(1);
+      expect(drafts[0].data.aiRun).toBeTruthy();
+      // mit echter Änderung (anderer Text oder Titel) bleibt es beim Schutz
+      drafts.length = 0;
+      drafts.push({ id: 'd2', userId, draftKey: 'mod-doc-1', topicId: 'top-ohm', moduleId: 'mod-doc-1', title: 'AB 1: Alt', data: { title: 'AB 1: Alt', type: 'document', content: stale.replace('Alter Inhalt', 'Mein Text') }, updatedAt: new Date('2026-10-26T18:35:00Z') });
+      await expect(service.executeBatch(s, { operations: [{ op: 'update_document', moduleId: 'mod-doc-1', spec: newSpec }] })).rejects.toThrow(/Entwurf der Lehrkraft vom 26\.10\.2026, 19:35 \(1 Baustein anders, z\. B\. „Mein Text“\)/);
+      drafts[0].data = { title: 'Neuer Titel', type: 'document', content: stale };
+      await expect(service.executeBatch(s, { operations: [{ op: 'update_document', moduleId: 'mod-doc-1', spec: newSpec }] })).rejects.toThrow(/Entwurf der Lehrkraft/);
+    });
+
     it('selbst geändert seit dem Lauf: Ablehnen fragt nach (force)', async () => {
       const { token, session: info } = await service.createSession(user, scope);
       await service.executeBatch(await service.authenticateToken(token), { operations: [{ op: 'update_document', moduleId: 'mod-doc-1', spec: newSpec }] });

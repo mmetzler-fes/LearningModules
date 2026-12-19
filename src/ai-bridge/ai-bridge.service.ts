@@ -900,8 +900,14 @@ export class AiBridgeService {
   private async writeDraft(userId: string, mod: LearningModule, title: string, content: any, run: AiBridgeRun) {
     if (!this.draftRepo) throw new BadRequestException('Entwürfe sind hier nicht verfügbar.');
     const own = await this.draftRepo.findOne({ where: { userId, draftKey: mod.id } });
-    if (own && !own.data?.aiRun) {
-      throw new ConflictException(`„${mod.title}“ hat einen offenen Entwurf der Lehrkraft (im Editor) – erst speichern oder verwerfen, dann erneut versuchen.`);
+    // Ein Entwurf ohne Unterschied zum gespeicherten Stand (z. B. ein alter Rest aus dem Editor) ist keine
+    // Arbeit der Lehrkraft – er wird ersetzt statt zu blockieren.
+    if (own && !own.data?.aiRun && !this.sameAsSaved(own.data, mod)) {
+      const when = own.updatedAt ? new Date(own.updatedAt as any).toLocaleString('de-DE', { timeZone: 'Europe/Berlin', dateStyle: 'medium', timeStyle: 'short' }) : '';
+      throw new ConflictException(
+        `„${mod.title}“ hat einen offenen Entwurf der Lehrkraft${when ? ` vom ${when}` : ''}${this.draftDiff(own.data, mod)} – `
+        + 'erst speichern oder verwerfen (im Modul-Editor öffnen; beim Hinweis auf den Entwurf verwirft „Abbrechen“ ihn), dann erneut versuchen.',
+      );
     }
     const data = { title, type: mod.type, description: mod.description || '', content, tagIds: mod.tagIds || [], aiRun: run.id };
     if (own) {
@@ -913,6 +919,43 @@ export class AiBridgeService {
       await this.draftRepo.save(this.draftRepo.create({ id: crypto.randomUUID(), userId, draftKey: mod.id, topicId: mod.topicId, moduleId: mod.id, title, data }));
     }
     if (!run.drafts.some((d) => d.moduleId === mod.id)) run.drafts.push({ moduleId: mod.id, topicId: mod.topicId, title });
+  }
+
+  /**
+   * Hat ein Entwurf denselben Titel und Inhalt wie das gespeicherte Modul? Reihenfolge der Schlüssel und
+   * Baustein-IDs zählen nicht – die vergibt der Editor beim Öffnen neu.
+   */
+  private sameAsSaved(data: any, mod: LearningModule): boolean {
+    if (!data || typeof data !== 'object') return false;
+    if ((data.title ?? mod.title) !== mod.title) return false;
+    const canon = (v: any): any => {
+      if (Array.isArray(v)) return v.map(canon);
+      if (!v || typeof v !== 'object') return v ?? null;
+      const out: Record<string, any> = {};
+      for (const k of Object.keys(v).sort()) if (k !== 'id' && v[k] !== undefined) out[k] = canon(v[k]);
+      return out;
+    };
+    return JSON.stringify(canon(this.parsed(data.content))) === JSON.stringify(canon(this.parsed(mod.content)));
+  }
+
+  /** Kurz, was ein Entwurf gegenüber dem gespeicherten Stand ändert – für die Fehlermeldung. */
+  private draftDiff(data: any, mod: LearningModule): string {
+    const blocks = (c: any) => {
+      const v = this.parsed(c);
+      return Array.isArray(v?.spec?.content) ? v.spec.content : null;
+    };
+    const a = blocks(data?.content);
+    const b = blocks(mod.content);
+    const parts: string[] = [];
+    if (data?.title && data.title !== mod.title) parts.push(`Titel „${String(data.title).slice(0, 60)}“`);
+    if (a && b) {
+      const key = (x: any) => JSON.stringify(x, (k, v) => (k === 'id' ? undefined : v));
+      const changed = a.filter((x: any, i: number) => key(x) !== key(b[i]));
+      const label = (x: any) => String(x?.title || x?.text || x?.type || '').split('\n')[0].trim().slice(0, 40);
+      if (changed.length) parts.push(`${changed.length} Baustein${changed.length === 1 ? '' : 'e'} anders, z. B. „${label(changed[0])}“`);
+      if (a.length !== b.length) parts.push(`${a.length} statt ${b.length} Bausteine`);
+    }
+    return parts.length ? ` (${parts.join(', ')})` : '';
   }
 
   /** Offene KI-Entwürfe (der dauerhafte Zugang liest seinen eigenen Stand): Modul-ID → Entwurf. */

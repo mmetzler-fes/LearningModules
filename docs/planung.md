@@ -82,6 +82,8 @@ linken Spalte wählst du statt **📓 Lernnotizbuch** eine Klasse (**📒 10a**)
 
 - **F5** oder Ziehen nach rechts: Die markierten Bereiche, Abschnitte und Lernthemen kommen ins Ziel, als
   **Verweise** auf dein Lernnotizbuch, in derselben Reihenfolge. Links zeigt **✓**, was schon im Plan steht.
+- Steht rechts der Cursor auf einem **📁 Ordner**, legt F5 dort einen **neuen Plan** an (die App fragt nach dem
+  Namen) und übernimmt das Markierte hinein. Das gilt ebenso, wenn links das Lernnotizbuch steht.
 - **🗂 Als neuen Plan übernehmen** (Knopf oben oder Rechtsklick links; auch im 📒 Klassennotizbuch neben „🗂 Plan“)
   legt das ganze Klassennotizbuch als neuen Plan an. Name und Ordner wählst du im Dialog. Vorgewählt ist
   **„Klasse folgt danach diesem Plan“**: Ihre Bereiche gelten dann als aus dem Plan (🗂). Neues im Plan kommt bei ihr

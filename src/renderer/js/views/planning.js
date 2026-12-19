@@ -1119,9 +1119,7 @@ export class PlanningView {
   async _copyRight() {
     if (this._leftClass()) return this._cbToPlan();
     if (this._classMode()) return this._cbCopy();
-    const target = this._target();
-    if (!target) { this.app.showToast('Rechts zuerst einen Plan wählen – oder mit ⇧F7 einen anlegen.', 'error'); return; }
-    if (target.kind === 'folder') { this.app.showToast('In einen Ordner kommen Pläne. Rechts einen Plan, Bereich oder Abschnitt wählen.', 'error'); return; }
+    let target = this._target();
     const items = [];
     for (const r of this._selection('left')) {
       if (r.kind === 'topic') items.push({ type: 'topic', id: r.id });
@@ -1129,6 +1127,16 @@ export class PlanningView {
       else if (r.kind === 'unsorted') for (const p of (this.nb.placements || []).filter((x) => !x.nodeId && !x.topicId.startsWith('offer:'))) items.push({ type: 'topic', id: p.topicId });
     }
     if (!items.length) return;
+    if (!target || target.kind === 'folder') {
+      // Ordner (oder nichts) als Ziel: Dort entsteht ein neuer Plan mit dem Markierten.
+      const sel = this._selection('left');
+      const title = await this._ask(target ? `Neuer Plan in „${target.title}“` : 'Neuer Plan (ganz oben)', 'In einen Ordner kommen Pläne – Name des neuen Plans', sel.length === 1 ? sel[0].title : '');
+      if (!title) return;
+      const made = await this.app.api.createPlanNode({ kind: 'plan', title, parentId: target?.id || null });
+      if (bad(made)) { this.app.showToast(made?.message || 'Das ging nicht.', 'error'); return; }
+      if (target) this.open.add(`p:${target.id}`);
+      target = { id: made.id, kind: 'plan', title };
+    }
     const res = await this.app.api.addToPlan({ parentId: target.id, items });
     if (bad(res)) { this.app.showToast(res?.message || 'Das ging nicht.', 'error'); return; }
     this.marked.left.clear();
@@ -1379,10 +1387,14 @@ export class PlanningView {
   /** F5 / Ziehen von links (Klassennotizbuch): Bereiche, Abschnitte und Zuweisungen als Verweise ins Ziel rechts. */
   async _cbToPlan() {
     const target = this._target();
-    if (!target) { this.app.showToast('Rechts zuerst einen Plan wählen – oder mit „🗂 Als neuen Plan übernehmen“ das ganze Klassennotizbuch als Plan anlegen.', 'error'); return; }
-    if (target.kind === 'folder') { this.app.showToast('In einen Ordner kommen Pläne. Rechts einen Plan, Bereich oder Abschnitt wählen – oder „🗂 Als neuen Plan übernehmen“.', 'error'); return; }
-    const items = this._selection('left').map((r) => (r.kind === 'link' ? { type: 'link', id: r.id } : r.folder ? { type: 'node', id: r.id } : null)).filter(Boolean);
+    const sel = this._selection('left').filter((r) => r.kind === 'link' || r.folder);
+    const items = sel.map((r) => ({ type: r.kind === 'link' ? 'link' : 'node', id: r.id }));
     if (!items.length) return;
+    // Ordner (oder nichts) als Ziel: Dort entsteht ein neuer Plan mit dem Markierten.
+    if (!target || target.kind === 'folder') {
+      await this.askClassAsPlan(this.cbLeft, { items, folderId: target?.id || null, title: sel.length === 1 ? sel[0].title : this.cbLeft.className });
+      return;
+    }
     const res = await this.app.api.classbookToPlan(this.cbLeft.classId, { parentId: target.id, items });
     if (bad(res)) { this.app.showToast(res?.message || 'Das ging nicht.', 'error'); return; }
     this.marked.left.clear();
@@ -1397,22 +1409,26 @@ export class PlanningView {
    * danach dem Plan folgt (vorgewählt). Auch aus dem Klassennotizbuch aufrufbar.
    * Liefert die Antwort des Servers oder null.
    */
-  async askClassAsPlan(cb) {
+  async askClassAsPlan(cb, opts = {}) {
     const plans = this.plans && !bad(this.plans) ? this.plans : await this.app.api.getPlans();
     const nodes = bad(plans) ? [] : plans.nodes || [];
+    // Nur Markiertes (F5 auf einen Ordner): ohne „Klasse folgt“, das gilt nur für das ganze Klassennotizbuch.
+    const part = Array.isArray(opts.items) && opts.items.length ? opts.items : null;
     // Vorgewählt: der Ordner, in dem rechts der Cursor steht.
-    let folder = this._visible() && this.rightMode === 'plans' ? this._target() : null;
+    let folder = 'folderId' in opts ? nodes.find((n) => n.id === opts.folderId) || null : this._visible() && this.rightMode === 'plans' ? this._target() : null;
     while (folder && folder.kind !== 'folder') folder = folder.parentId ? nodes.find((n) => n.id === folder.parentId) : null;
+    const name = opts.title || cb.className;
     const folders = this._targets((n) => n.kind === 'folder', undefined, nodes).filter((o) => o.node.kind === 'folder');
     const choice = await new Promise((resolve) => {
       const overlay = document.createElement('div');
       overlay.className = 'confirm-overlay pl-dialog';
-      overlay.innerHTML = `<form class="import-modules-card nb-dialog" role="dialog" aria-label="Als neuen Plan übernehmen"><h3>🗂 ${escapeHtml(cb.className)} als neuen Plan</h3>
+      overlay.innerHTML = `<form class="import-modules-card nb-dialog" role="dialog" aria-label="Als neuen Plan übernehmen"><h3>🗂 ${part ? `${part.length === 1 ? `„${escapeHtml(name)}“` : `${part.length} Einträge`} aus ${escapeHtml(cb.className)}` : escapeHtml(cb.className)} als neuen Plan</h3>
+        ${part ? '<p>In einen Ordner kommen Pläne – das Markierte kommt in einen neuen Plan.</p>' : ''}
         <p class="hint">Bereiche und Abschnitte kommen in derselben Reihenfolge, die Lernthemen als Verweise aufs Notizbuch. Nicht mit: klasseneigene Lernthemen, Klassenarbeiten, ● / ○.</p>
-        <label class="nb-field">Name<input type="text" name="title" maxlength="200" required value="${escapeAttr(cb.className)}" /></label>
+        <label class="nb-field">Name<input type="text" name="title" maxlength="200" required value="${escapeAttr(name)}" /></label>
         <label class="nb-field">Ordner<select name="folder"><option value="">ganz oben</option>${folders.map((o) => `<option value="${escapeAttr(o.value)}"${folder?.id === o.value ? ' selected' : ''}>${'\u00a0\u00a0'.repeat(o.depth)}📁 ${escapeHtml(o.label)}</option>`).join('')}</select></label>
-        <label class="nb-check"><input type="checkbox" name="follow" checked /> ${escapeHtml(cb.className)} folgt danach diesem Plan</label>
-        <p class="hint">Neues im Plan kommt dann ausgeschaltet ins Klassennotizbuch; die Bereiche der Klasse gelten als aus dem Plan (🗂).${cb.plan ? ` Bisher folgt die Klasse „${escapeHtml(cb.plan.title || '?')}“ – das endet; ihr Inhalt bleibt.` : ''}</p>
+        ${part ? '' : `<label class="nb-check"><input type="checkbox" name="follow" checked /> ${escapeHtml(cb.className)} folgt danach diesem Plan</label>
+        <p class="hint">Neues im Plan kommt dann ausgeschaltet ins Klassennotizbuch; die Bereiche der Klasse gelten als aus dem Plan (🗂).${cb.plan ? ` Bisher folgt die Klasse „${escapeHtml(cb.plan.title || '?')}“ – das endet; ihr Inhalt bleibt.` : ''}</p>`}
         <div class="confirm-actions"><button type="submit" class="btn btn-primary">🗂 Plan anlegen</button><button type="button" class="btn btn-secondary btn-cancel">Abbrechen</button></div></form>`;
       document.body.appendChild(overlay);
       const form = overlay.querySelector('form');
@@ -1422,14 +1438,15 @@ export class PlanningView {
       const done = (v) => { overlay.remove(); resolve(v); };
       form.addEventListener('submit', (e) => {
         e.preventDefault();
-        done({ title: input.value.trim() || cb.className, folderId: form.elements.folder.value || null, follow: form.elements.follow.checked });
+        done({ title: input.value.trim() || name, folderId: form.elements.folder.value || null, follow: !part && !!form.elements.follow?.checked });
       });
       overlay.querySelector('.btn-cancel').addEventListener('click', () => done(null));
       overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } });
     });
     if (!choice) return null;
-    const res = await this.app.api.classbookToPlan(cb.classId, { newPlan: { title: choice.title, folderId: choice.folderId }, follow: choice.follow });
+    const res = await this.app.api.classbookToPlan(cb.classId, { newPlan: { title: choice.title, folderId: choice.folderId }, follow: choice.follow, ...(part ? { items: part } : {}) });
     if (bad(res)) { this.app.showToast(res?.message || 'Das ging nicht.', 'error'); return null; }
+    if (part) this.marked.left.clear();
     this.app.showToast(`🗂 Plan „${choice.title}“: ${this._toPlanText(res, choice.title)}${res.follows ? ` · ${cb.className} folgt ihm` : ''}.`, 'success');
     if (choice.folderId) this.open.add(`p:${choice.folderId}`);
     this.open.add(`p:${res.planId}`);

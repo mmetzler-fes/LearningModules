@@ -21,7 +21,7 @@ allen Plänen verbessert.
 
 ## Zwei Spalten
 
-Links steht dein **📓 Lernnotizbuch**, rechts stehen die **🗂 Pläne**. Die aktive Spalte hat einen blauen
+Links steht dein **📓 Lernnotizbuch** (oder ein Klassennotizbuch, siehe unten), rechts stehen die **🗂 Pläne**. Die aktive Spalte hat einen blauen
 Rahmen. Rechts gilt die Zeile mit dem Cursor als **Ziel**: Sie steht oben im Kopf („Ziel: LF 5“). Steht der
 Cursor auf einem Lernthema, ist das Ziel sein Bereich.
 
@@ -74,6 +74,24 @@ ihrem Klassennotizbuch, mit denselben Tasten:
   **F8** entfernt (Ergebnisse und Blätter der Schüler bleiben).
 - **F3** öffnet das Klassennotizbuch der Klasse, z. B. zum Ein- und Ausschalten (● / ○).
 - **🗂** an einem Bereich heißt: Er kommt aus dem Plan der Klasse.
+
+## Links ein Klassennotizbuch (als Plan übernehmen)
+
+Hast du Themen in einem Klassennotizbuch schon sortiert, übernimmst du diese Ordnung in die Planung. Oben in der
+linken Spalte wählst du statt **📓 Lernnotizbuch** eine Klasse (**📒 10a**). Rechts stehen dann die **🗂 Pläne**.
+
+- **F5** oder Ziehen nach rechts: Die markierten Bereiche, Abschnitte und Lernthemen kommen ins Ziel, als
+  **Verweise** auf dein Lernnotizbuch, in derselben Reihenfolge. Links zeigt **✓**, was schon im Plan steht.
+- **🗂 Als neuen Plan übernehmen** (Knopf oben oder Rechtsklick links; auch im 📒 Klassennotizbuch neben „🗂 Plan“)
+  legt das ganze Klassennotizbuch als neuen Plan an. Name und Ordner wählst du im Dialog. Vorgewählt ist
+  **„Klasse folgt danach diesem Plan“**: Ihre Bereiche gelten dann als aus dem Plan (🗂). Neues im Plan kommt bei ihr
+  ausgeschaltet dazu, ohne dass etwas doppelt entsteht. Folgte sie vorher einem anderen Plan, endet das; ihr
+  Inhalt bleibt.
+- Was in der Klasse aus dem Notizbuch mitwächst, wächst auch im Plan mit (🌱), ab jetzt.
+- **Nicht übernommen** werden klasseneigene Lernthemen (die gibt es nur in dieser Klasse; die Meldung nennt sie),
+  Klassenarbeiten, ausgeblendete Einträge sowie ● / ○. Was tiefer liegt, als ein Plan erlaubt, steht eine Ebene höher.
+- Links wird nichts geändert: Umbenennen, Verschieben und Entfernen gehen im 📒 Klassennotizbuch oder rechts im
+  Plan. Wählst du rechts etwas anderes als die Pläne, zeigt links wieder das Lernnotizbuch.
 
 ## Rechts das Lernnotizbuch (Fachebene umsortieren)
 

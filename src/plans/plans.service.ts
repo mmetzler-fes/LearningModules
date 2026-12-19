@@ -22,6 +22,16 @@ import {
 type AddItem = { type?: string; id?: string };
 
 /**
+ * Baum zum Übernehmen in einen Plan (z. B. aus einem Klassennotizbuch):
+ * Bereiche/Abschnitte mit ihrer Herkunft (`sourceNodeId`, wie in der Klasse
+ * gespeichert) und Verweise auf Lernthemen. `ref` kennzeichnet den Knoten beim
+ * Aufrufer; zurück kommt, welcher Plan-Knoten daraus wurde.
+ */
+export type PlanImportItem =
+  | { type: 'topic'; topicId: string }
+  | { type: 'node'; kind: 'area' | 'section'; title: string; sourceNodeId?: string | null; ref?: string; children: PlanImportItem[] };
+
+/**
  * Planungsebene (docs/planung.md): Pläne je Bildungsgang und Beruf, in Ordnern,
  * mit Bereichen, Abschnitten, Teilplänen und Verweisen auf Lernthemen des
  * Notizbuchs. Aus dem Notizbuch übernommene Bereiche wachsen mit.
@@ -313,6 +323,60 @@ export class PlansService {
       } else throw new BadRequestException('Unbekannte Art.');
     }
     return { added, present };
+  }
+
+  /**
+   * Baum als Verweise in den Plan-Knoten `parentId` übernehmen (Planung ← Klassennotizbuch).
+   * Bereiche und Abschnitte entstehen neu in derselben Reihenfolge; was zu tief
+   * liegt oder nicht passt, kommt ins Elternteil. Stammt ein Bereich aus dem
+   * Notizbuch (direkt oder über einen Plan), wächst er im Plan weiter mit – ab
+   * jetzt: Was dort heute schon steht, gilt als gesehen.
+   */
+  async importTree(user: any, parentId: string, items: PlanImportItem[]): Promise<{ added: number; present: string[]; nodes: Record<string, string>; flattened: number }> {
+    const parent = await this.ownNode(parentId, user);
+    if (!canHoldTopic(parent.kind)) throw new BadRequestException('Bitte einen Plan, Bereich oder Abschnitt als Ziel wählen.');
+    const nbNodes = await this.nbNodeRepo.find({ where: { ownerId: user.userId } });
+    const nbIds = new Set(nbNodes.map((n) => n.id));
+    const out = { added: 0, present: [] as string[], nodes: {} as Record<string, string>, flattened: 0 };
+    const sourceOf = async (raw: string | null | undefined): Promise<string | null> => {
+      if (!raw) return null;
+      if (raw.startsWith('plan:')) {
+        // `plan:<Plan>:<Schlüssel>` – der Plan-Knoten ist das letzte Glied des Schlüssels.
+        const key = raw.split(':').slice(2).join(':');
+        const planNodeId = key.split('/').pop() || '';
+        const src = (await this.nodesOf(user)).find((n) => n.id === planNodeId);
+        return src?.sourceNodeId && nbIds.has(src.sourceNodeId) ? src.sourceNodeId : null;
+      }
+      return nbIds.has(raw) ? raw : null;
+    };
+    const walk = async (list: PlanImportItem[], pid: string) => {
+      for (const it of list) {
+        if (it.type === 'topic') {
+          const r = await this.addTopic(user, pid, it.topicId, null).catch(() => undefined);
+          if (r) out.added++;
+          else if (r === null) out.present.push((await this.topicRepo.findOne({ where: { id: it.topicId } }))?.title || it.topicId);
+          continue;
+        }
+        const nodes = await this.nodesOf(user);
+        let id = pid;
+        if (!placeError(nodes, it.kind, pid)) {
+          const sourceNodeId = await sourceOf(it.sourceNodeId);
+          const seen = sourceNodeId
+            ? [...nbNodes.filter((n) => n.parentId === sourceNodeId).map((n) => n.id), ...(await this.topicsIn(user, sourceNodeId))]
+            : null;
+          const made = await this.nodeRepo.save(this.nodeRepo.create({
+            id: crypto.randomUUID(), ownerId: user.userId, kind: it.kind, title: this.cleanTitle(it.title, 'Bereich'), parentId: pid,
+            orderIndex: 0, refId: null, sourceNodeId, seen,
+          }));
+          await this.placeNode(nodes, made, pid, null);
+          id = made.id;
+          if (it.ref) out.nodes[it.ref] = id;
+        } else out.flattened++;
+        await walk(it.children || [], id);
+      }
+    };
+    await walk(items, parent.id);
+    return out;
   }
 
   /** Lernthema aus dem eigenen Notizbuch? Eigene, erworbene und per Use genutzte, die dort einen Platz haben. */

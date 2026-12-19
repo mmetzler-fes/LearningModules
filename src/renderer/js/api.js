@@ -480,6 +480,8 @@ export class BrowserApi {
   addToPlan(body) { return this._fetch('/api/plans/add', { method: 'POST', body: JSON.stringify(body) }); }
   /** Klasse folgt dem Plan (`planId`) bzw. keinem (null) → `{ planId, added, present, notReleased }`. */
   /** `on: false` – Inhalte des Plans kommen ausgeschaltet ins Klassennotizbuch. */
+  /** 🗂 Klassennotizbuch in die Planung: `{ parentId, items }` oder `{ newPlan: { title, folderId }, follow }`. */
+  classbookToPlan(classId, body) { return this._fetch(`/api/classbook/${encodeURIComponent(classId)}/to-plan`, { method: 'POST', body: JSON.stringify(body) }); }
   setClassPlan(classId, planId, on = true) { return this._fetch(`/api/classbook/${encodeURIComponent(classId)}/plan`, { method: 'POST', body: JSON.stringify({ planId, on }) }); }
   createNotebookNode(kind, title, parentId = null) {
     return this._fetch('/api/notebooks/nodes', { method: 'POST', body: JSON.stringify({ kind, title, parentId }) });

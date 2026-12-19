@@ -114,4 +114,45 @@ describe('Planungsebene: Dienst', () => {
     expect(copy).toMatchObject({ kind: 'plan', title: 'Mech (Kopie)' });
     expect(entries.rows.filter((e) => e.nodeId === copy.id)).toHaveLength(1);
   });
+  it('Baum aus einem Klassennotizbuch übernehmen: Reihenfolge, Herkunft wächst ab jetzt mit, Doppeltes nur einmal', async () => {
+    const { svc, nodes, entries, nbPlaces, topics } = setup();
+    const plan = (await svc.createNode(USER, { kind: 'plan', title: 'P' })).id;
+    // „Grundlagen“ stammt aus dem Notizbuch, „Eigenes“ nicht; „Strom“ liegt in der Klasse unter „Grundlagen“.
+    const r = await svc.importTree(USER, plan, [
+      { type: 'node', kind: 'area', title: 'Grundlagen', sourceNodeId: 'grund', ref: 'c1', children: [
+        { type: 'node', kind: 'section', title: 'Strom', sourceNodeId: 'strom', ref: 'c2', children: [{ type: 'topic', topicId: 'reihe' }, { type: 'topic', topicId: 'ohm' }] },
+      ] },
+      { type: 'node', kind: 'area', title: 'Eigenes', sourceNodeId: null, ref: 'c3', children: [{ type: 'topic', topicId: 'sps' }, { type: 'topic', topicId: 'ohm' }] },
+    ]);
+    expect(r).toMatchObject({ added: 3, present: ['Ohmsches Gesetz'], flattened: 0 });
+    expect(Object.keys(r.nodes).sort()).toEqual(['c1', 'c2', 'c3']);
+    const ex: any = await svc.expanded(USER, plan);
+    expect(ex.items.map((x: any) => x.title)).toEqual(['Grundlagen', 'Eigenes']);
+    expect(ex.items[0].children[0].children.map((x: any) => x.topicId)).toEqual(['reihe', 'ohm']);
+    expect(nodes.rows.find((n) => n.id === r.nodes.c1)).toMatchObject({ sourceNodeId: 'grund' });
+    expect(nodes.rows.find((n) => n.id === r.nodes.c3)).toMatchObject({ sourceNodeId: null });
+    // Neues im Notizbuch kommt dazu, Vorhandenes (schon gesehen) nicht noch einmal.
+    nbPlaces.rows.push({ id: 'p4', ownerId: 't1', topicId: 'neu', nodeId: 'strom', orderIndex: 2 });
+    topics.rows.push({ id: 'neu', ownerId: 't1', title: 'Neu' });
+    await svc.tree(USER);
+    expect(entries.rows.filter((e) => e.nodeId === r.nodes.c2).map((e) => e.topicId)).toEqual(['reihe', 'ohm', 'neu']);
+    expect(nodes.rows.filter((n) => n.kind === 'section')).toHaveLength(1);
+  });
+
+  it('Herkunft „plan:…“ aus der Klasse führt zum Notizbuch-Bereich des Plans; Abschnitt im Abschnitt wird flach', async () => {
+    const { svc, nodes } = setup();
+    const a = (await svc.createNode(USER, { kind: 'plan', title: 'A' })).id;
+    await svc.add(USER, { parentId: a, items: [{ type: 'nbnode', id: 'grund' }] });
+    const grundInA = nodes.rows.find((n) => n.sourceNodeId === 'grund').id;
+    const b = (await svc.createNode(USER, { kind: 'plan', title: 'B' })).id;
+    const r = await svc.importTree(USER, b, [
+      { type: 'node', kind: 'section', title: 'S', sourceNodeId: `plan:${a}:${grundInA}`, ref: 'x', children: [
+        { type: 'node', kind: 'section', title: 'innen', ref: 'y', children: [{ type: 'topic', topicId: 'sps' }] },
+      ] },
+    ]);
+    expect(nodes.rows.find((n) => n.id === r.nodes.x)).toMatchObject({ sourceNodeId: 'grund' });
+    expect(r.flattened).toBe(1);
+    expect(r.nodes.y).toBeUndefined();
+    await expect(svc.importTree(USER, (await svc.createNode(USER, { kind: 'folder', title: 'F' })).id, [])).rejects.toThrow(/Ziel/);
+  });
 });

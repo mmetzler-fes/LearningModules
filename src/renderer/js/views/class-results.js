@@ -606,9 +606,15 @@ export class ClassResultsView {
         ? `🗂 Plan: <strong>${escapeHtml(cb.plan.title || '?')}</strong>
            <button type="button" class="btn btn-secondary btn-sm" data-plan-pick title="Anderen Plan wählen oder den Plan lösen (der Inhalt bleibt)">Ändern</button>
            <button type="button" class="btn btn-secondary btn-sm" data-plan-open title="Den Plan in der 🗂 Planung öffnen">🗂 Öffnen</button>`
-        : `🗂 <span class="hint">Kein Plan</span> <button type="button" class="btn btn-secondary btn-sm" data-plan-pick title="Einen Plan aus der Planung zuweisen (z. B. Mechatroniker, 1. Ausbildungsjahr) – das Klassennotizbuch folgt ihm">Plan zuweisen …</button>`}</span>`;
+        : `🗂 <span class="hint">Kein Plan</span> <button type="button" class="btn btn-secondary btn-sm" data-plan-pick title="Einen Plan aus der Planung zuweisen (z. B. Mechatroniker, 1. Ausbildungsjahr) – das Klassennotizbuch folgt ihm">Plan zuweisen …</button>`}
+        <button type="button" class="btn btn-secondary btn-sm" data-plan-from title="Die Ordnung dieses Klassennotizbuchs als neuen Plan anlegen (Bereiche, Abschnitte, Lernthemen als Verweise) – z. B. für die Parallelklasse oder das nächste Schuljahr">🗂 Als neuen Plan …</button></span>`;
     bar.querySelector('[data-plan-pick]')?.addEventListener('click', () => this._pickPlan(cb));
     bar.querySelector('[data-plan-open]')?.addEventListener('click', () => this.app.navigateToView('teacher-planning'));
+    bar.querySelector('[data-plan-from]')?.addEventListener('click', async () => {
+      if (!(await this.app.planningView.askClassAsPlan(cb))) return;
+      await this._classbook(true);
+      this._render();
+    });
     bar.querySelector('[data-follow]')?.addEventListener('click', async (e) => {
       const on = e.currentTarget.dataset.follow === 'on';
       const res = await this.app.api.setClassbookFollow(this._classId, on);

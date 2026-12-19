@@ -5787,7 +5787,7 @@ details[open] > summary > .cb-twisty::before { content: '▾'; }
 
 .nb-dialog { min-width: min(460px, 92vw); max-width: 620px; }
 .nb-field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-weight: 600; font-size: 0.9rem; }
-.nb-field input, .nb-field textarea { font: inherit; font-weight: normal; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-primary); }
+.nb-field input, .nb-field textarea, .nb-field select { font: inherit; font-weight: normal; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-primary); color: var(--text-primary); }
 .nb-targets { display: flex; flex-direction: column; max-height: 55vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); margin-bottom: 12px; }
 .nb-target-row {
   --depth: 0;
@@ -6600,6 +6600,7 @@ details.cb-topic > summary .hint { font-weight: normal; margin-left: 6px; }
 .pl-classmode [data-pl-new="folder"], .pl-classmode [data-pl-new="plan"], .pl-classmode [data-pl-act="include"],
 .pl-classmode [data-pl-act="classes"], .pl-classmode [data-pl-act="view"] { display: none; }
 .pl-link .pl-note { color: var(--success); }
+.pl-dialog .nb-check { display: block; font-weight: normal; margin: 8px 0 4px; }
 .nb-sicherung-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 6px 0; padding: 6px 10px; border: 1px solid var(--warning); border-radius: var(--radius-sm); background: var(--bg-secondary); }
 .nb-sich-list { list-style: none; padding: 0; margin: 8px 0; max-height: 55vh; overflow: auto; }
 .nb-sich-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }

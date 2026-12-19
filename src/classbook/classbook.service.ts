@@ -37,7 +37,7 @@ import { embeddedQuizIds } from '../core/public/student-view';
 import { ContestService } from '../contest/contest.service';
 import { ClassbookLive, LiveTarget } from './classbook-live';
 import type { Response } from 'express';
-import { PlansService } from '../plans/plans.service';
+import { PlansService, type PlanImportItem } from '../plans/plans.service';
 import { planTopicIds, type PlanItem } from '../plans/plan-rules';
 import { newClassCode, normalizeClassCode, formatClassCode, endOfDay, firstLoginOpen, loginDecision, unitCells, quizPlaces, Unit, DetailLike, classbookTicketKey, examState, toggleSelection, explicitSelection, moduleOn, AvailTopic, SelEntry } from './classbook-rules';
 
@@ -930,6 +930,93 @@ export class ClassbookService {
   }
 
   // ---- Plan der Klasse (Planungsebene, docs/planung.md) ----
+
+  /**
+   * 🗂 Klassennotizbuch (ganz oder markierte Teile) als Verweise in die Planung
+   * übernehmen: Bereiche und Abschnitte in derselben Reihenfolge, je Zuweisung
+   * ihre Lernthemen. Nicht mit: klasseneigene Lernthemen (die gibt es nur hier;
+   * die Antwort nennt sie), Klassenarbeiten, ausgeblendete Zuweisungen, ● / ○.
+   * `items`: `[{ type: 'node'|'link', id }]`, ohne = alles. Ziel: `parentId`
+   * (Plan, Bereich, Abschnitt) oder `newPlan: { title, folderId }`; mit
+   * `follow` folgt die Klasse danach dem neuen Plan – ihre Bereiche gelten
+   * dann als aus dem Plan (🗂), damit nichts doppelt kommt.
+   */
+  async toPlan(user: any, classId: string, body: {
+    parentId?: string | null; newPlan?: { title?: string; folderId?: string | null } | null; follow?: boolean; items?: Array<{ type?: string; id?: string }>;
+  }, req?: any) {
+    if (!this.plans) throw new BadRequestException('Planung nicht verfügbar.');
+    const klasse = await this.classes.ownedClass(classId, user);
+    const data = await this.forTeacher(user, classId, req);
+    const own = await this.classTopicIds(klasse.id);
+    const nodes = data.nodes;
+    const links = data.links.filter((l: any) => l.inTree !== false && !('examModuleIds' in l) && (l.practice?.length || l.classTopicId));
+    const byOrder = (a: { orderIndex: number }, b: { orderIndex: number }) => a.orderIndex - b.orderIndex;
+    const skipped = new Set<string>();
+    const linkItems = (l: any): PlanImportItem[] => {
+      const ids = [...new Set<string>((l.available || []).map((a: any) => a.topicId))];
+      const usable = ids.filter((id) => !own.has(id) && id !== l.classTopicId);
+      if (usable.length < ids.length || l.classTopicId) skipped.add(l.name);
+      return usable.map((topicId) => ({ type: 'topic' as const, topicId }));
+    };
+    const linksIn = (nodeId: string | null) => links.filter((l: any) => (l.nodeId ?? null) === nodeId).sort((a: any, b: any) => a.order - b.order);
+    const nodeItem = (n: (typeof nodes)[number], depth = 0): PlanImportItem => ({
+      type: 'node', kind: n.kind, title: n.title, sourceNodeId: n.sourceNodeId, ref: n.id,
+      children: depth > 16 ? [] : [
+        ...nodes.filter((k) => k.parentId === n.id).sort(byOrder).map((k) => nodeItem(k, depth + 1)),
+        ...linksIn(n.id).flatMap(linkItems),
+      ],
+    });
+    let items: PlanImportItem[];
+    const wanted = Array.isArray(body?.items) ? body!.items!.filter((x) => x?.id) : [];
+    if (wanted.length) {
+      // Steckt etwas in einem ebenfalls gewählten Bereich, kommt es nur einmal (mit dem Bereich).
+      const chosen = new Set(wanted.filter((x) => x.type === 'node').map((x) => String(x.id)));
+      const byId = new Map(nodes.map((n) => [n.id, n]));
+      const inChosen = (parentId: string | null) => {
+        for (let c = parentId ? byId.get(parentId) : undefined, i = 0; c && i < 32; c = c.parentId ? byId.get(c.parentId) : undefined, i++) if (chosen.has(c.id)) return true;
+        return false;
+      };
+      items = [];
+      for (const w of wanted) {
+        if (w.type === 'node') {
+          const n = byId.get(String(w.id));
+          if (n && !inChosen(n.parentId)) items.push(nodeItem(n));
+        } else if (w.type === 'link') {
+          const l = links.find((x: any) => x.id === w.id);
+          if (l && !inChosen(l.nodeId ?? null)) items.push(...linkItems(l));
+        }
+      }
+    } else {
+      items = [...nodes.filter((n) => !n.parentId).sort(byOrder).map((n) => nodeItem(n)), ...linksIn(null).flatMap(linkItems)];
+    }
+    let parentId = body?.parentId ? String(body.parentId) : null;
+    let planId: string | null = null;
+    if (body?.newPlan) {
+      const made = await this.plans.createNode(user, { kind: 'plan', title: body.newPlan.title || klasse.name, parentId: body.newPlan.folderId || null });
+      parentId = planId = made.id;
+    }
+    if (!parentId) throw new BadRequestException('Bitte ein Ziel in der Planung wählen.');
+    const res = await this.plans.importTree(user, parentId, items);
+    let follows = false;
+    if (planId && body?.follow) {
+      const nb = await this.ensure(klasse);
+      const expanded = (await this.plans.expanded(user, planId)).items;
+      const keys: string[] = [];
+      const collect = (list: PlanItem[]) => {
+        for (const it of list) {
+          if (it.type === 'node') { keys.push(it.key); collect(it.children); } else keys.push(`t:${it.topicId}`);
+        }
+      };
+      collect(expanded);
+      for (const [classNodeId, planNodeId] of Object.entries(res.nodes)) {
+        await this.nodeRepo.update({ id: classNodeId, classId: klasse.id }, { sourceNodeId: `plan:${planId}:${planNodeId}`, sourceTitle: null, seen: null } as any);
+      }
+      await this.repo.update({ id: nb.id }, { planId, planSeen: keys } as any);
+      follows = true;
+    }
+    return { planId, parentId, added: res.added, present: res.present, flattened: res.flattened, skipped: [...skipped], follows };
+  }
+
 
   /**
    * Plan zuweisen (`planId`) oder lösen (null). Beim Zuweisen kommt der ganze

@@ -1,6 +1,7 @@
 /**
  * 🗂 Planung (docs/planung.md): zwei Spalten wie im Double Commander. Links das
- * Lernnotizbuch (fachlich), rechts die Pläne je Bildungsgang und Beruf. Mit
+ * Lernnotizbuch (fachlich) oder ein Klassennotizbuch (dessen Ordnung als Plan
+ * übernehmen), rechts die Pläne je Bildungsgang und Beruf. Mit
  * Tastatur: Tab wechselt die Spalte, F5 legt Verweise an, F6 verschiebt, F7
  * legt an, F8 entfernt, F2 benennt um, F3 zeigt den Plan, wie die Klasse ihn
  * bekommt. Server: src/plans.
@@ -13,6 +14,7 @@ import { contentCounts, contentText } from '../../lm-editor/src/doc/doc-quiz.js'
 
 const EXPAND_KEY = 'lm_plan_open';
 const RIGHT_KEY = 'lm_plan_right';
+const LEFT_KEY = 'lm_plan_left';
 const VIEW_KEY = 'lm_pl_view';
 const PREVIEW_KEY = 'lm_pl_preview';
 const WIDTHS_KEY = 'lm_pl_widths';
@@ -46,6 +48,8 @@ export class PlanningView {
     this.plans = null;
     /** Rechte Spalte: 'plans' oder die ID einer Klasse (ihr Klassennotizbuch). */
     try { this.rightMode = localStorage.getItem(RIGHT_KEY) || 'plans'; } catch (_) { this.rightMode = 'plans'; }
+    /** Linke Spalte: 'notebook' oder die ID einer Klasse (ihr Klassennotizbuch, nur zum Übernehmen in Pläne). */
+    try { this.leftMode = localStorage.getItem(LEFT_KEY) || 'notebook'; } catch (_) { this.leftMode = 'notebook'; }
     try {
       const v = localStorage.getItem(VIEW_KEY) || localStorage.getItem('lm_nb_view');
       this.view = VIEWS.includes(v) ? v : 'all';
@@ -53,6 +57,7 @@ export class PlanningView {
       this.view = 'all';
     }
     this.cb = null;
+    this.cbLeft = null;
     this.classList = [];
     this.active = 'left';
     this.cursor = { left: 0, right: 0 };
@@ -81,10 +86,18 @@ export class PlanningView {
     const classes = year?.current ? await this.app.api.getClasses(year.current) : [];
     this.classList = Array.isArray(classes) ? classes : [];
     if (this.rightMode !== 'plans' && this.rightMode !== 'notebook' && !this.classList.some((c) => c.id === this.rightMode)) this.rightMode = 'plans';
+    if (this.leftMode !== 'notebook' && !this.classList.some((c) => c.id === this.leftMode)) this.leftMode = 'notebook';
+    // Links eine Klasse: rechts stehen die Pläne (dorthin wird übernommen).
+    if (this.leftMode !== 'notebook') this.rightMode = 'plans';
     this.cb = null;
+    this.cbLeft = null;
     if (this.rightMode !== 'plans' && this.rightMode !== 'notebook') {
       const cb = await this.app.api.getClassbook(this.rightMode);
       if (bad(cb)) this.rightMode = 'plans'; else this.cb = cb;
+    }
+    if (this.leftMode !== 'notebook') {
+      const cb = await this.app.api.getClassbook(this.leftMode);
+      if (bad(cb)) this.leftMode = 'notebook'; else this.cbLeft = cb;
     }
     this._modeSelect();
     if (bad(nb) || bad(plans)) {
@@ -105,6 +118,7 @@ export class PlanningView {
         <button class="btn btn-secondary btn-sm" data-pl-new="area" title="Bereich im Plan, z. B. ein Lernfeld (F7 im Plan)">➕ Bereich</button>
         <button class="btn btn-secondary btn-sm" data-pl-new="section" title="Abschnitt im Plan – enthält nur Lernthemen (⇧F7 im Plan)">➕ Abschnitt</button>
         <button class="btn btn-secondary btn-sm" data-pl-act="include" title="Einen anderen Plan als Teilplan hier einbinden – ändert er sich, ändert er sich überall">🧩 Teilplan einbinden</button>
+        <button class="btn btn-secondary btn-sm pl-always" data-pl-act="class-as-plan" hidden title="Das Klassennotizbuch links als neuen Plan anlegen: Bereiche, Abschnitte und Lernthemen als Verweise – auf Wunsch folgt die Klasse danach diesem Plan">🗂 Als neuen Plan übernehmen</button>
         <button class="btn btn-secondary btn-sm pl-always" data-pl-act="structure" title="Books bzw. Pläne, Bereiche und Abschnitte aus einer Tabelle (.ods, .xlsx, .csv), einer Ordnerstruktur oder einer Gliederung anlegen – ins Notizbuch oder in die Planung">🧱 Struktur importieren</button>
         <button class="btn btn-secondary btn-sm pl-always" data-pl-act="ai-bridge" title="Zeitbeschränkten Zugriff und Anleitung für deine eigene KI erzeugen (Sortieren, Planen & Material-Import)">🤖 KI-Assistent</button>
         <span class="nb-view-tabs" role="group" aria-label="Ansicht">
@@ -118,7 +132,7 @@ export class PlanningView {
       </div>
       <div class="pl-panes ${this.previewOpen ? 'pl-with-preview' : ''}">
         <section class="pl-pane" data-pane="left" aria-label="Lernnotizbuch">
-          <div class="pl-head"><span>📓 Lernnotizbuch</span><input type="search" class="pl-filter" data-pane="left" placeholder="Suchen… (Strg+F)" /></div>
+          <div class="pl-head"><select class="pl-right-mode pl-left-mode" title="Linke Spalte: dein Lernnotizbuch oder das Klassennotizbuch einer Klasse – dessen Ordnung übernimmst du mit F5 als Verweise in einen Plan"></select><input type="search" class="pl-filter" data-pane="left" placeholder="Suchen… (Strg+F)" /></div>
           <nav class="pl-crumbs" data-pane="left" aria-label="Pfad"></nav>
           <div class="pl-list" role="tree" tabindex="-1"></div>
         </section>
@@ -159,9 +173,21 @@ export class PlanningView {
     }
     this._dragSetup();
     this._splitSetup();
-    this.root.querySelector('.pl-right-mode').addEventListener('change', (e) => {
+    this.root.querySelector('.pl-left-mode').addEventListener('change', (e) => {
+      this.leftMode = e.target.value;
+      // Ein Klassennotizbuch links übernimmt in die Pläne rechts.
+      if (this.leftMode !== 'notebook') this.rightMode = 'plans';
+      try { localStorage.setItem(LEFT_KEY, this.leftMode); localStorage.setItem(RIGHT_KEY, this.rightMode); } catch (_) { /* egal */ }
+      this.cursor.left = 0;
+      this.marked.left.clear();
+      this.active = 'left';
+      e.target.blur();
+      void this.refresh();
+    });
+    this.root.querySelector('.pl-right-mode:not(.pl-left-mode)').addEventListener('change', (e) => {
       this.rightMode = e.target.value;
-      try { localStorage.setItem(RIGHT_KEY, this.rightMode); } catch (_) { /* egal */ }
+      if (this.rightMode !== 'plans') this.leftMode = 'notebook';
+      try { localStorage.setItem(RIGHT_KEY, this.rightMode); localStorage.setItem(LEFT_KEY, this.leftMode); } catch (_) { /* egal */ }
       this.cursor.right = 0;
       this.marked.right.clear();
       this.active = 'right';
@@ -175,27 +201,47 @@ export class PlanningView {
     return this.rightMode !== 'plans' && this.rightMode !== 'notebook' && !!this.cb;
   }
 
+  /** Links ein Klassennotizbuch (zum Übernehmen in einen Plan)? */
+  _leftClass() {
+    return this.leftMode !== 'notebook' && !!this.cbLeft;
+  }
+
+  /** Klassennotizbuch einer Spalte. */
+  _cbOf(pane) {
+    return pane === 'left' ? this.cbLeft : this.cb;
+  }
+
   /** Rechts ebenfalls das Lernnotizbuch (zum Umsortieren der Fachebene)? */
   _nbMode() {
     return this.rightMode === 'notebook';
   }
 
   _modeSelect() {
-    const sel = this.root?.querySelector('.pl-right-mode');
+    const sel = this.root?.querySelector('.pl-right-mode:not(.pl-left-mode)');
     if (!sel) return;
-    sel.innerHTML = `<option value="plans">🗂 Pläne</option><option value="notebook">📓 Lernnotizbuch</option>${this.classList.length ? `<optgroup label="📒 Klassennotizbuch">${this.classList.map((c) => `<option value="${escapeAttr(c.id)}">📒 ${escapeHtml(c.name)}</option>`).join('')}</optgroup>` : ''}`;
+    const classes = this.classList.length ? `<optgroup label="📒 Klassennotizbuch">${this.classList.map((c) => `<option value="${escapeAttr(c.id)}">📒 ${escapeHtml(c.name)}</option>`).join('')}</optgroup>` : '';
+    sel.innerHTML = `<option value="plans">🗂 Pläne</option><option value="notebook">📓 Lernnotizbuch</option>${classes}`;
     sel.value = this.rightMode;
+    const left = this.root.querySelector('.pl-left-mode');
+    if (left) {
+      left.innerHTML = `<option value="notebook">📓 Lernnotizbuch</option>${classes}`;
+      left.value = this.leftMode;
+    }
+    const asPlan = this.root.querySelector('[data-pl-act="class-as-plan"]');
+    if (asPlan) asPlan.hidden = this.leftMode === 'notebook';
     this.root.classList.toggle('pl-classmode', this.rightMode !== 'plans');
   }
 
   // ---- Hineinwechseln ----
 
   _scope(pane) {
-    return pane === 'left' ? 'left' : `right:${this.rightMode}`;
+    if (pane === 'left') return this.leftMode === 'notebook' ? 'left' : `left:${this.leftMode}`;
+    return `right:${this.rightMode}`;
   }
 
   /** Knoten des Baums in dieser Spalte. */
   _paneNodes(pane) {
+    if (pane === 'left' && this._leftClass()) return this.cbLeft?.nodes || [];
     if (pane === 'left' || this._nbMode()) return this.nb?.nodes || [];
     if (this._classMode()) return this.cb?.nodes || [];
     return this.plans?.nodes || [];
@@ -249,7 +295,8 @@ export class PlanningView {
   _crumbsHtml(pane) {
     const focus = this._focusOf(pane);
     const chain = focus ? this._chain(pane, focus) : [];
-    const rootLabel = pane === 'left' || this._nbMode() ? '📓 Alle' : this._classMode() ? `📒 ${this.cb.className}` : '🗂 Alle Pläne';
+    const rootLabel = pane === 'left' && this._leftClass() ? `📒 ${this.cbLeft.className}`
+      : pane === 'left' || this._nbMode() ? '📓 Alle' : this._classMode() ? `📒 ${this.cb.className}` : '🗂 Alle Pläne';
     const crumb = (id, label, last) => `<button type="button" class="nb-crumb" data-pl-crumb="${escapeAttr(id || '')}" data-pane="${pane}"${last ? ' aria-current="location"' : ''} title="${escapeAttr(last ? label : `Zu „${label}“`)}">${escapeHtml(label)}</button>`;
     const parts = [
       `<button type="button" class="nb-crumb nb-crumb-up" data-pl-up data-pane="${pane}" ${chain.length ? '' : 'disabled'} title="Eine Ebene heraus (Strg+↑ oder ⌫)" aria-label="Eine Ebene heraus">⤴</button>`,
@@ -305,7 +352,7 @@ export class PlanningView {
   _inCurrentPlan() {
     if (this._nbMode()) return { plan: null, direct: new Set(), via: new Set() };
     if (this._classMode()) {
-      const direct = new Set(this._classLinks().flatMap((l) => (l.available || []).map((a) => a.topicId)));
+      const direct = new Set(this._classLinks(this.cb).flatMap((l) => (l.available || []).map((a) => a.topicId)));
       return { plan: { title: this.cb.className }, direct, via: new Set() };
     }
     const row = this.rows.right[this.cursor.right];
@@ -337,7 +384,7 @@ export class PlanningView {
   }
 
   _leftRows() {
-    return this._nbRows('left');
+    return this._leftClass() ? this._classRows('left') : this._nbRows('left');
   }
 
   /** Baum des Lernnotizbuchs als Zeilen – links immer, rechts im Modus „📓 Lernnotizbuch“. */
@@ -414,15 +461,17 @@ export class PlanningView {
   }
 
   /** Zuweisungen im Baum der Klasse – wie die Inhaltsübersicht (class-results.js). */
-  _classLinks() {
-    return (this.cb?.links || []).filter((l) => (l.practice?.length || l.classTopicId) && l.inTree !== false);
+  _classLinks(cb = this.cb) {
+    return (cb?.links || []).filter((l) => (l.practice?.length || l.classTopicId) && l.inTree !== false);
   }
 
-  _classRows() {
-    const cb = this.cb;
+  /** Baum eines Klassennotizbuchs als Zeilen – rechts zum Bearbeiten, links (nur lesen) zum Übernehmen in einen Plan. */
+  _classRows(pane = 'right') {
+    const cb = this._cbOf(pane);
+    const pre = pane === 'left' ? 'L' : '';
     const nodes = (cb.nodes || []).slice().sort((a, b) => a.orderIndex - b.orderIndex);
-    const links = this._classLinks().slice().sort((a, b) => a.order - b.order);
-    const f = this.filter.right;
+    const links = this._classLinks(cb).slice().sort((a, b) => a.order - b.order);
+    const f = this.filter[pane];
     const match = (t) => !f || String(t || '').toLowerCase().includes(f);
     const linkInView = (l) => {
       if (this.view === 'all' || !l.available) return true;
@@ -449,19 +498,19 @@ export class PlanningView {
       for (const node of nodes.filter((x) => (x.parentId ?? null) === parentId)) {
         if (!nodeInView(node)) continue;
         if (f && !match(node.title) && !hasHit(node.id)) continue;
-        const key = `c:${node.id}`;
+        const key = `${pre}c:${node.id}`;
         const isOpen = f ? true : this.open.has(key);
-        rows.push({ pane: 'right', kind: node.kind, id: node.id, parentId: node.parentId ?? null, title: node.title, depth, key, folder: true, isOpen, fromPlan: (node.sourceNodeId || '').startsWith('plan:') });
+        rows.push({ pane, kind: node.kind, id: node.id, parentId: node.parentId ?? null, title: node.title, depth, key, folder: true, isOpen, fromPlan: (node.sourceNodeId || '').startsWith('plan:') });
         if (isOpen) walk(node.id, depth + 1);
       }
       for (const l of links.filter((x) => (x.nodeId ?? null) === parentId)) {
         if (!linkInView(l)) continue;
         if (!match(l.name)) continue;
-        rows.push({ pane: 'right', kind: 'link', id: l.id, nodeId: l.nodeId ?? null, title: l.name, depth, key: `l:${l.id}`,
-          on: (l.available || []).some((a) => a.enabled), own: !!l.classTopicId });
+        rows.push({ pane, kind: 'link', id: l.id, nodeId: l.nodeId ?? null, title: l.name, depth, key: `${pre}l:${l.id}`,
+          on: (l.available || []).some((a) => a.enabled), own: !!l.classTopicId, topicIds: (l.available || []).map((a) => a.topicId) });
       }
     };
-    walk(this._focusOf('right'), 0);
+    walk(this._focusOf(pane), 0);
     return rows;
   }
 
@@ -539,7 +588,7 @@ export class PlanningView {
   /** 📄 ein Dokument, 🧩 nur Quizze, 📘 Mappe – wie im Notizbuch. */
   _topicRowIcon(r) {
     if (r.kind === 'link') {
-      const link = (this.cb?.links || []).find((l) => l.id === r.id);
+      const link = (this._cbOf(r.pane)?.links || []).find((l) => l.id === r.id);
       return link?.available?.length === 1 ? topicIcon(link.available[0].modules) : '📘';
     }
     const topic = this._topicMap().get(r.kind === 'entry' ? r.topicId : r.id);
@@ -553,6 +602,14 @@ export class PlanningView {
     if (pane === 'left' && r.kind === 'topic' && plan.plan) {
       if (plan.direct.has(r.id)) extra = `<span class="pl-in" title="Steht im Plan „${escapeAttr(plan.plan.title)}“">✓</span>`;
       else if (plan.via.has(r.id)) extra = `<span class="pl-in via" title="Kommt über einen Teilplan in „${escapeAttr(plan.plan.title)}“">✓ Teilplan</span>`;
+    }
+    if (pane === 'left' && r.kind === 'link') {
+      const ids = r.topicIds || [];
+      if (r.own) extra = '<span class="pl-note" title="Klasseneigenes Lernthema – gibt es nur in diesem Klassennotizbuch, kommt nicht in einen Plan">nur diese Klasse</span>';
+      else if (plan.plan && ids.length && ids.every((id) => plan.direct.has(id))) extra = `<span class="pl-in" title="Steht im Plan „${escapeAttr(plan.plan.title)}“">✓</span>`;
+      else if (plan.plan && ids.length && ids.every((id) => plan.direct.has(id) || plan.via.has(id))) extra = `<span class="pl-in via" title="Kommt über einen Teilplan in „${escapeAttr(plan.plan.title)}“">✓ Teilplan</span>`;
+    } else if (pane === 'left' && r.fromPlan) {
+      extra = '<span class="pl-note" title="Aus dem Plan der Klasse">🗂</span>';
     }
     if (pane === 'right' && r.kind === 'link') {
       extra = `<span class="pl-note" title="${r.on ? 'Eingeschaltet – Schüler sehen es' : 'Ausgeschaltet – im Klassennotizbuch mit ● einschalten'}">${r.on ? '●' : '○'}${r.own ? ' nur diese Klasse' : ''}</span>`;
@@ -699,7 +756,7 @@ export class PlanningView {
     if (row.kind === 'topic') topicId = row.id;
     else if (row.kind === 'entry') topicId = row.topicId;
     else if (row.kind === 'link') {
-      const linkObj = (this.cb?.links || []).find((l) => l.id === row.id);
+      const linkObj = (this._cbOf(row.pane)?.links || []).find((l) => l.id === row.id);
       topicId = linkObj?.available?.[0]?.topicId || linkObj?.classTopicId || null;
     }
 
@@ -927,6 +984,10 @@ export class PlanningView {
         this._togglePreview();
         return;
       }
+      if (a === 'class-as-plan') {
+        if (this.cbLeft) void this.askClassAsPlan(this.cbLeft);
+        return;
+      }
       void (a === 'include' ? this._includePicker() : a === 'classes' ? this._assignClasses() : this._viewPlan());
       return;
     }
@@ -1056,6 +1117,7 @@ export class PlanningView {
 
   /** F5 von links: Verweise im Ziel rechts anlegen. */
   async _copyRight() {
+    if (this._leftClass()) return this._cbToPlan();
     if (this._classMode()) return this._cbCopy();
     const target = this._target();
     if (!target) { this.app.showToast('Rechts zuerst einen Plan wählen – oder mit ⇧F7 einen anlegen.', 'error'); return; }
@@ -1125,7 +1187,10 @@ export class PlanningView {
   }
 
   async _remove() {
-    if (this.active !== 'right') { this.app.showToast('Links ist dein Notizbuch – hier wird nichts gelöscht. Entfernen geht rechts im Plan.', 'info'); return; }
+    if (this.active !== 'right') {
+      this.app.showToast(this._leftClass() ? 'Links steht das Klassennotizbuch nur zum Übernehmen – geändert wird es im 📒 Klassennotizbuch. Entfernen geht rechts im Plan.' : 'Links ist dein Notizbuch – hier wird nichts gelöscht. Entfernen geht rechts im Plan.', 'info');
+      return;
+    }
     const sel = this._selection('right');
     if (!sel.length) return;
     if (this._classMode()) return this._cbRemove(sel);
@@ -1298,6 +1363,83 @@ export class PlanningView {
     }
     if (notes.length) this.app.showToast(notes.join(' · '), 'success');
     await this.refresh();
+  }
+
+  // ---- Links: Klassennotizbuch → Plan ----
+
+  /** Meldung nach dem Übernehmen aus einem Klassennotizbuch. */
+  _toPlanText(res, where) {
+    const parts = [`${res.added} Verweis${res.added === 1 ? '' : 'e'} in „${where}“`];
+    if (res.present?.length) parts.push(`schon im Plan: ${[...new Set(res.present)].slice(0, 5).join(', ')}${res.present.length > 5 ? ' …' : ''}`);
+    if (res.skipped?.length) parts.push(`nur in der Klasse, nicht übernommen: ${res.skipped.join(', ')}`);
+    if (res.flattened) parts.push(`${res.flattened} Bereich${res.flattened === 1 ? '' : 'e'} zu tief – Inhalt steht eine Ebene höher`);
+    return parts.join(' · ');
+  }
+
+  /** F5 / Ziehen von links (Klassennotizbuch): Bereiche, Abschnitte und Zuweisungen als Verweise ins Ziel rechts. */
+  async _cbToPlan() {
+    const target = this._target();
+    if (!target) { this.app.showToast('Rechts zuerst einen Plan wählen – oder mit „🗂 Als neuen Plan übernehmen“ das ganze Klassennotizbuch als Plan anlegen.', 'error'); return; }
+    if (target.kind === 'folder') { this.app.showToast('In einen Ordner kommen Pläne. Rechts einen Plan, Bereich oder Abschnitt wählen – oder „🗂 Als neuen Plan übernehmen“.', 'error'); return; }
+    const items = this._selection('left').map((r) => (r.kind === 'link' ? { type: 'link', id: r.id } : r.folder ? { type: 'node', id: r.id } : null)).filter(Boolean);
+    if (!items.length) return;
+    const res = await this.app.api.classbookToPlan(this.cbLeft.classId, { parentId: target.id, items });
+    if (bad(res)) { this.app.showToast(res?.message || 'Das ging nicht.', 'error'); return; }
+    this.marked.left.clear();
+    this.open.add(`p:${target.id}`);
+    this._saveOpen();
+    this.app.showToast(this._toPlanText(res, target.title), res.added ? 'success' : 'info');
+    await this.refresh();
+  }
+
+  /**
+   * 🗂 Ganzes Klassennotizbuch als neuen Plan: Name, Ordner und ob die Klasse
+   * danach dem Plan folgt (vorgewählt). Auch aus dem Klassennotizbuch aufrufbar.
+   * Liefert die Antwort des Servers oder null.
+   */
+  async askClassAsPlan(cb) {
+    const plans = this.plans && !bad(this.plans) ? this.plans : await this.app.api.getPlans();
+    const nodes = bad(plans) ? [] : plans.nodes || [];
+    // Vorgewählt: der Ordner, in dem rechts der Cursor steht.
+    let folder = this._visible() && this.rightMode === 'plans' ? this._target() : null;
+    while (folder && folder.kind !== 'folder') folder = folder.parentId ? nodes.find((n) => n.id === folder.parentId) : null;
+    const folders = this._targets((n) => n.kind === 'folder', undefined, nodes).filter((o) => o.node.kind === 'folder');
+    const choice = await new Promise((resolve) => {
+      const overlay = document.createElement('div');
+      overlay.className = 'confirm-overlay pl-dialog';
+      overlay.innerHTML = `<form class="import-modules-card nb-dialog" role="dialog" aria-label="Als neuen Plan übernehmen"><h3>🗂 ${escapeHtml(cb.className)} als neuen Plan</h3>
+        <p class="hint">Bereiche und Abschnitte kommen in derselben Reihenfolge, die Lernthemen als Verweise aufs Notizbuch. Nicht mit: klasseneigene Lernthemen, Klassenarbeiten, ● / ○.</p>
+        <label class="nb-field">Name<input type="text" name="title" maxlength="200" required value="${escapeAttr(cb.className)}" /></label>
+        <label class="nb-field">Ordner<select name="folder"><option value="">ganz oben</option>${folders.map((o) => `<option value="${escapeAttr(o.value)}"${folder?.id === o.value ? ' selected' : ''}>${'\u00a0\u00a0'.repeat(o.depth)}📁 ${escapeHtml(o.label)}</option>`).join('')}</select></label>
+        <label class="nb-check"><input type="checkbox" name="follow" checked /> ${escapeHtml(cb.className)} folgt danach diesem Plan</label>
+        <p class="hint">Neues im Plan kommt dann ausgeschaltet ins Klassennotizbuch; die Bereiche der Klasse gelten als aus dem Plan (🗂).${cb.plan ? ` Bisher folgt die Klasse „${escapeHtml(cb.plan.title || '?')}“ – das endet; ihr Inhalt bleibt.` : ''}</p>
+        <div class="confirm-actions"><button type="submit" class="btn btn-primary">🗂 Plan anlegen</button><button type="button" class="btn btn-secondary btn-cancel">Abbrechen</button></div></form>`;
+      document.body.appendChild(overlay);
+      const form = overlay.querySelector('form');
+      const input = form.elements.title;
+      input.focus();
+      input.select();
+      const done = (v) => { overlay.remove(); resolve(v); };
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        done({ title: input.value.trim() || cb.className, folderId: form.elements.folder.value || null, follow: form.elements.follow.checked });
+      });
+      overlay.querySelector('.btn-cancel').addEventListener('click', () => done(null));
+      overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); done(null); } });
+    });
+    if (!choice) return null;
+    const res = await this.app.api.classbookToPlan(cb.classId, { newPlan: { title: choice.title, folderId: choice.folderId }, follow: choice.follow });
+    if (bad(res)) { this.app.showToast(res?.message || 'Das ging nicht.', 'error'); return null; }
+    this.app.showToast(`🗂 Plan „${choice.title}“: ${this._toPlanText(res, choice.title)}${res.follows ? ` · ${cb.className} folgt ihm` : ''}.`, 'success');
+    if (choice.folderId) this.open.add(`p:${choice.folderId}`);
+    this.open.add(`p:${res.planId}`);
+    this._saveOpen();
+    if (this._visible()) {
+      await this.refresh();
+      const i = this.rows.right.findIndex((r) => r.id === res.planId);
+      if (i >= 0) this._setCursor('right', i);
+    }
+    return res;
   }
 
   // ---- Rechts: Klassennotizbuch einer Klasse ----
@@ -1578,6 +1720,9 @@ export class PlanningView {
         ['F6', '➡ In die andere Spalte verschieben', () => this._nbTransfer(false)],
         ['F2', '✏️ Umbenennen', () => this._nbRename()], ['F3', '📓 Im Notizbuch zeigen', () => this._nbOpen()],
         ['F7', '➕ Neuer Bereich', () => this._nbCreate('area')], ['⇧F7', '➕ Neuer Abschnitt', () => this._nbCreate('section')], ['F8', '🗑 Bereich löschen', () => this._nbRemove()]]
+      : pane === 'left' && this._leftClass()
+      ? [['F5', '➡ Als Verweis in den Plan', () => this._copyRight()],
+        ['', `🗂 Ganzes Klassennotizbuch ${this.cbLeft.className} als neuen Plan …`, () => this.askClassAsPlan(this.cbLeft)]]
       : pane === 'left'
       ? [['F5', this._classMode() ? '➡ Ins Klassennotizbuch zuweisen' : '➡ Als Verweis in den Plan', () => this._copyRight()],
         ['', '☰ Notizbuch-Menü …', () => this._notebookMenu(x, y)]]

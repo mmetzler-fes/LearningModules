@@ -198,6 +198,13 @@ export class ClassbookController {
     return this.classbook.setPlan(req.user, classId, body?.planId ?? null, req, body?.on !== false);
   }
 
+  /** 🗂 In die Planung übernehmen: `{ parentId? | newPlan: { title, folderId }, follow?, items?: [{ type: 'node'|'link', id }] }`. */
+  @Post(':classId/to-plan')
+  @HttpCode(200)
+  toPlan(@Request() req: any, @Param('classId') classId: string, @Body() body: any) {
+    return this.classbook.toPlan(req.user, classId, body || {}, req);
+  }
+
   @Post(':classId/assign')
   @HttpCode(200)
   assign(@Request() req: any, @Param('classId') classId: string, @Body() body: { type?: string; id?: string; nodeId?: string | null }) {

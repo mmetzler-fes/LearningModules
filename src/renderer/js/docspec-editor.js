@@ -884,6 +884,9 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     headKey = key;
     const run = ++headRun;
     if (!on) { dropHead(); return; }
+    // Kurz warten: Beim Bearbeiten wechseln Seitenzahl und Punkte oft schnell – nur der letzte Stand geht an den Renderer.
+    await new Promise((r) => setTimeout(r, 800));
+    if (run !== headRun) return;
     try {
       const res = await fetch('/api/worksheets/render', {
         method: 'POST',
@@ -898,7 +901,10 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       }
       const { headStripFromPdf } = await import('../lm-editor/src/ink/template-head.js');
       const strip = await headStripFromPdf(await res.arrayBuffer());
-      if (run !== headRun || !pm?.el) return; // inzwischen anders
+      if (!pm?.el) return;
+      // Inzwischen neu angefragt: verwerfen nur, wenn schon ein Streifen steht. Sonst erschien bei laufend neuen
+      // Anfragen (Seitenzahl wechselt beim Bearbeiten) nie einer – der Renderer lieferte, das Blatt blieb leer.
+      if (run !== headRun && headBox?.isConnected) return;
       if (!headBox) {
         headBox = document.createElement('div');
         headBox.className = 'ds-template-head';

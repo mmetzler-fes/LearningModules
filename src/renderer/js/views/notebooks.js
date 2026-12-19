@@ -3058,7 +3058,8 @@ export class NotebooksView {
       return into || before;
     }
     if (drag.type === 'topic' || drag.type === 'link') {
-      if (target.type === 'node') return { mode: 'into', parentId: target.id };
+      // Am Rand eines Bereichs: „davor/danach“ gibt es für Lernthemen nicht – sie stehen immer nach den Bereichen.
+      if (target.type === 'node') return { mode: 'into', parentId: target.id, ...(zone !== 'middle' ? { edgeHint: true } : {}) };
       if (target.type === 'topic' || target.type === 'link') {
         // Lernthemen und 🔗 Links teilen sich die Reihenfolge; Original und Link haben dieselbe ID → Schlüssel.
         const dragSlot = (drag.type === 'link' ? 'l:' : 'p:') + drag.id;
@@ -3137,7 +3138,7 @@ export class NotebooksView {
     line.style.width = `${Math.max(40, r.right - left)}px`;
     line.style.top = `${plan.mode === 'into' ? r.top : plan.edge === 'bottom' ? r.bottom : r.top}px`;
     line.style.height = plan.mode === 'into' ? `${r.height}px` : '';
-    line.firstChild.textContent = plan.mode === 'into' ? `⤵ hinein in „${short}“` : plan.edge === 'bottom' ? `↓ nach „${short}“` : `↑ vor „${short}“`;
+    line.firstChild.textContent = plan.mode === 'into' ? `⤵ hinein in „${short}“${plan.edgeHint ? ' – Lernthemen stehen immer nach den Bereichen' : ''}` : plan.edge === 'bottom' ? `↓ nach „${short}“` : `↑ vor „${short}“`;
     line.hidden = false;
   }
 

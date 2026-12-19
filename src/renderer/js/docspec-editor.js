@@ -859,6 +859,13 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
     headBox.style.marginLeft = el.style.marginLeft;
     headBox.style.marginRight = el.style.marginRight;
   };
+  // Warum der Streifen fehlt: ⚠ hinter „Kopfzeile im Druck“, der Grund beim Darüberfahren.
+  const headNote = (why) => {
+    if (!headerEl || headerEl.hidden) return;
+    const base = headerEl.textContent.replace(/ ⚠$/, '');
+    headerEl.textContent = why ? `${base} ⚠` : base;
+    headerEl.title = why ? `${base}\nDie Kopfzeile lässt sich gerade nicht als Bild zeigen: ${why}` : base;
+  };
   const dropHead = () => {
     headBox?.remove();
     headBox = null;
@@ -885,7 +892,10 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
           kind: document.querySelector('select[name="content_kind"]')?.value,
           templateId: templateSelect ? templateSelect.value : undefined, ...(moduleId ? { moduleId } : {}) }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const why = await res.json().then((j) => j?.message || j?.error).catch(() => '');
+        throw new Error(`Renderer antwortet mit HTTP ${res.status}${why ? `: ${why}` : ''}`);
+      }
       const { headStripFromPdf } = await import('../lm-editor/src/ink/template-head.js');
       const strip = await headStripFromPdf(await res.arrayBuffer());
       if (run !== headRun || !pm?.el) return; // inzwischen anders
@@ -898,9 +908,10 @@ export function mountDocSpecEditor(parent, { name, label, value }) {
       pm.el.before(headBox);
       pm.el.classList.add('ds-with-head');
       fitHead();
-    } catch (_) {
-      // Ohne Streifen (Vorlage ohne Kopfzeile, Renderer nicht erreichbar): Blatt wie bisher.
-      if (run === headRun) dropHead();
+      headNote('');
+    } catch (err) {
+      // Ohne Streifen (Vorlage ohne Kopfzeile, Renderer nicht erreichbar): Blatt wie bisher – den Grund aber zeigen.
+      if (run === headRun) { dropHead(); headNote(err?.message || String(err)); }
     }
   };
   const onSettings = () => {

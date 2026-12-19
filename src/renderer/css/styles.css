@@ -6582,8 +6582,8 @@ details.cb-topic > summary .hint { font-weight: normal; margin-left: 6px; }
 .pl-empty { padding: 12px; color: var(--text-secondary); }
 .pl-keys { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 8px; font-size: 0.85rem; color: var(--text-secondary); }
 .pl-keys kbd, .pl-menu kbd, .pl-empty kbd, #view-teacher-planning .subtitle kbd { font: inherit; font-size: 0.85em; padding: 0 4px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--bg-primary); color: var(--text-primary); }
-.pl-menu { position: fixed; z-index: 3000; display: flex; flex-direction: column; min-width: 240px; padding: 4px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); }
-.pl-menu button { display: flex; justify-content: space-between; gap: 16px; padding: 6px 10px; border: none; background: none; font: inherit; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: 4px; }
+.pl-menu { position: fixed; z-index: 3000; display: flex; flex-direction: column; min-width: 240px; overflow-y: auto; overscroll-behavior: contain; padding: 4px; background: var(--bg-secondary); border: 1px solid var(--border); border-radius: var(--radius-sm); box-shadow: var(--shadow-lg); }
+.pl-menu button { flex-shrink: 0; display: flex; justify-content: space-between; gap: 16px; padding: 6px 10px; border: none; background: none; font: inherit; color: var(--text-primary); text-align: left; cursor: pointer; border-radius: 4px; }
 .pl-menu button:hover { background: var(--accent-light); }
 .pl-dialog-card { max-width: 720px; }
 .pl-switch-card { max-width: 560px; }

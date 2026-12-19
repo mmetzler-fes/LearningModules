@@ -1758,9 +1758,24 @@ export class PlanningView {
     const menu = document.createElement('div');
     menu.className = 'pl-menu';
     menu.innerHTML = items.map(([k, t], i) => `<button type="button" data-i="${i}">${escapeHtml(t)}${k ? `<kbd>${k}</kbd>` : ''}</button>`).join('');
-    menu.style.left = `${x}px`;
-    menu.style.top = `${y}px`;
+    // Im Bildschirm halten: unten zu wenig Platz → nach oben aufklappen; höher als der Bildschirm → scrollen.
+    // Erst oben links messen, sonst ist es am Rand schmaler gequetscht, als es wird.
+    const PAD = 8;
+    menu.style.left = '0px';
+    menu.style.top = '0px';
+    menu.style.maxHeight = `${window.innerHeight - 2 * PAD}px`;
     document.body.appendChild(menu);
+    const fit = () => {
+      menu.style.left = '0px';
+      menu.style.top = '0px';
+      const box = menu.getBoundingClientRect();
+      const top = y + box.height <= window.innerHeight - PAD ? y : y - box.height >= PAD ? y - box.height : window.innerHeight - PAD - box.height;
+      menu.style.top = `${Math.max(PAD, top)}px`;
+      menu.style.left = `${Math.max(PAD, Math.min(x, window.innerWidth - PAD - box.width))}px`;
+    };
+    fit();
+    // Die Symbole (iconize) kommen erst danach und machen das Menü etwas breiter.
+    requestAnimationFrame(fit);
     const close = () => { menu.remove(); document.removeEventListener('pointerdown', outside, true); };
     const outside = (e) => { if (!menu.contains(e.target)) close(); };
     document.addEventListener('pointerdown', outside, true);
